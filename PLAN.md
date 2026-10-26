@@ -19,7 +19,7 @@ Build this as an independent company. Element Holding gives access to a real wor
 
 A game-style 3D view of the factory, like a strategy game, running in a web browser. Simple shapes, not a detailed copy.
 
-- The factory floor with each step: rebar, molds, casting, curing, storage, dispatch.
+- The factory floor with each step: receiving & sorting, cutting & bending, cage assembly, into mold, pouring, curing, out & stacking. Trucks take stacked pieces to sites.
 - Pieces moving through, with queues that turn red when they back up.
 - Cranes and molds shown as free, busy or broken.
 - Click a step to see its card: time, waiting, defects.
