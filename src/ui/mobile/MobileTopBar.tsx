@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Building2, Check, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { SPEEDS, useTwinStore } from '@/store/useTwinStore';
+import { speedsFor, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
 import { Mark } from '../primitives';
 import { KeyChips } from './KeyChips';
@@ -134,8 +134,9 @@ function PlaceMenu() {
 function Playback() {
   const playing = useTwinStore((s) => s.playing);
   const speed = useTwinStore((s) => s.speed);
+  const speeds = useTwinStore((s) => speedsFor(s.demo));
   const { togglePlay, setSpeed } = useTwinStore.getState();
-  const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!;
+  const next = speeds[(speeds.indexOf(speed) + 1) % speeds.length]!;
   return (
     <div className="m-playback">
       <button type="button" className="m-icon-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>

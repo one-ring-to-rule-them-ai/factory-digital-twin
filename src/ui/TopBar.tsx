@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { Check, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
-import { SPEEDS, useTwinStore } from '@/store/useTwinStore';
+import { speedsFor, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
 import { baselineScenario } from '@/data/samplePlant';
 import { bottleneckTitle } from '@/sim/bottleneck';
@@ -210,6 +210,7 @@ function KeyNumbers() {
 function Playback() {
   const playing = useTwinStore((s) => s.playing);
   const speed = useTwinStore((s) => s.speed);
+  const speeds = useTwinStore((s) => speedsFor(s.demo));
   const { togglePlay, setSpeed, reset } = useTwinStore.getState();
   return (
     <div className="ui-playback">
@@ -223,7 +224,7 @@ function Playback() {
         {playing ? <Pause size={15} /> : <Play size={15} />}
       </button>
       <span title="Sim minutes per real second">
-        <Segmented label="Speed" options={SPEEDS} value={speed} onChange={setSpeed} render={(s) => `${s}×`} />
+        <Segmented label="Speed" options={speeds} value={speed} onChange={setSpeed} render={(s) => `${s}×`} />
       </span>
       <button type="button" className="ui-icon-btn" onClick={() => reset()} title="Restart the simulation" aria-label="Restart">
         <RotateCcw size={14} />

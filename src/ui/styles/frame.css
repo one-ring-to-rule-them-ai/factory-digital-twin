@@ -524,3 +524,8 @@
     overflow: hidden;
   }
 }
+
+/* The demo adds a speed button: the sample flag drops its second word to make room. */
+.ui-hud.is-demo .ui-sample-word {
+  display: none;
+}

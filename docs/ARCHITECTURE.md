@@ -61,6 +61,11 @@ a second while the map shows. While the map covers the scene the canvas stops re
 (`frameloop: 'never'`). Locations: `src/data/geo.ts` (`DEFAULT_LOCATIONS`, sample spots in Georgia;
 "Move pins" drags them, kept in localStorage). Sim travel times do not follow the map distances.
 
+**Build from zero** (demo): the store's `setDemo(true)` swaps `factory` to `plantFromZero`
+(`src/data/sites.ts`: the same sites with no `before` work), restarts the sim and sets the speed to
+`DEMO_SPEED` (720×, offered in the speed control only while the demo runs: `speedsFor(demo)`).
+`setDemo(false)` goes back to `plantWithSites`.
+
 ## Building sites
 
 ```

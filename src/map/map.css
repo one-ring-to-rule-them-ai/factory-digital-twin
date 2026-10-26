@@ -246,3 +246,27 @@ html.is-mobile .map-hint {
 html.is-mobile .map-pin.is-customer .map-pin-body b {
   font-size: 12px;
 }
+
+/* The "build from zero" demo control in the info card. */
+.map-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+}
+.map-demo span {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.map-demo.is-on span {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.map-demo.is-on b {
+  font-family: var(--font);
+  color: var(--orange-ink);
+}

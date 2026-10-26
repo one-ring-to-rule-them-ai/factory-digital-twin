@@ -17,6 +17,11 @@ down onto it and opens its 3D view; the map tab in the top bar comes back. The l
 spots in Georgia: change them in [src/data/geo.ts](src/data/geo.ts), or click "Move pins" and drag
 them (moved pins are kept in your browser). `?view=3d` in the URL skips the map.
 
+**Build from zero.** The button on the map's card restarts the twin with both building sites empty and
+runs it at 720×, so you can watch the plant make every piece and both buildings go up (about two
+minutes; Movie Studio finishes around day 31, Maxima around day 50). "Back to today" returns to
+today's state.
+
 **Building sites.** The switcher in the top bar (Factory · Movie Studio · Maxima) swaps the 3D view and
 the left rail to one of two building sites. These are two real precast buildings, exported read-only
 from Buildable (the precast design tool): 718 and 644 pieces with their real shapes, positions and

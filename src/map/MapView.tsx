@@ -12,7 +12,8 @@ import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import maplibregl, { type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Factory, Move, RotateCcw } from 'lucide-react';
+import { Factory, Move, Play, RotateCcw, Undo2 } from 'lucide-react';
+import { dayOf } from '@/lib/time';
 import { useShallow } from 'zustand/react/shallow';
 import type { ProjectDef, TruckState } from '@/types/factory';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
@@ -233,6 +234,7 @@ export default function MapView() {
             <i /> Truck going back
           </span>
         </div>
+        <DemoControl />
         <div className="map-card-actions">
           <button type="button" className={clsx('ui-btn', editing && 'is-active')} onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
             <Move size={14} />
@@ -247,6 +249,39 @@ export default function MapView() {
         </div>
         {editing && <p className="map-hint">Drag a pin to its real place. Kept in this browser; defaults are in src/data/geo.ts.</p>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The "build from zero" demo: both buildings start from an empty site and the sim runs fast, so you
+ * can watch the factory make every piece and the cranes put them up.
+ */
+function DemoControl() {
+  const demo = useTwinStore((s) => s.demo);
+  const day = useTwinStore((s) => dayOf(s.snapshot.t));
+  const done = useTwinStore((s) => Object.values(s.snapshot.sites ?? {}).filter((x) => x.complete >= 1).length);
+  const total = useTwinStore((s) => s.factory.sites?.length ?? 0);
+  const setDemo = useTwinStore((s) => s.setDemo);
+  if (!demo)
+    return (
+      <div className="map-demo">
+        <button type="button" className="ui-btn ui-btn-primary" onClick={() => setDemo(true)}>
+          <Play size={14} />
+          Build from zero
+        </button>
+        <span>Watch both buildings go up from an empty site, fast: about 2 minutes.</span>
+      </div>
+    );
+  return (
+    <div className="map-demo is-on">
+      <span>
+        <b>Building from zero</b> · day {day} · {done}/{total} finished
+      </span>
+      <button type="button" className="ui-btn" onClick={() => setDemo(false)} title="Restart from today's state of both sites">
+        <Undo2 size={14} />
+        Back to today
+      </button>
     </div>
   );
 }
@@ -343,6 +378,7 @@ function SiteBody({ siteId, name, km, coords }: { siteId: string; name: string; 
         pct: Math.round((st?.complete ?? 0) * 100),
         today: st?.installedToday ?? 0,
         waiting: st?.waiting && st.waiting.factory > 0 ? st.waiting.text : '',
+        finishedDay: st && st.complete >= 1 && st.forecastAt != null ? dayOf(st.forecastAt) : 0,
       };
     }),
   );
@@ -356,7 +392,15 @@ function SiteBody({ siteId, name, km, coords }: { siteId: string; name: string; 
         <i style={{ width: `${v.pct}%` }} />
       </span>
       <small>
-        <b>{v.pct}%</b> built · {v.today} lifted today
+        {v.finishedDay ? (
+          <>
+            <b>Finished</b> on day {v.finishedDay}
+          </>
+        ) : (
+          <>
+            <b>{v.pct}%</b> built · {v.today} lifted today
+          </>
+        )}
       </small>
       {v.waiting && <small className="map-pin-wait">{v.waiting}</small>}
       {coords}

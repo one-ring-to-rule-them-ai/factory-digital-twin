@@ -13,15 +13,22 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FactoryDef, Scenario, ScenarioResult, Selection, Sim, SimSnapshot } from '@/types/factory';
 import { baselineScenario } from '@/data/samplePlant';
-import { plantWithSites } from '@/data/sites';
+import { plantFromZero, plantWithSites } from '@/data/sites';
 import { createSim } from '@/sim';
 import { runScenarioAvgAsync } from '@/sim/runAsync';
 
 /** Sim-minutes per real second. */
-export const SPEEDS = [1, 10, 60, 300] as const;
+export const SPEEDS = [1, 10, 60, 300, 720] as const;
 export type Speed = (typeof SPEEDS)[number];
 
 export const DEFAULT_SEED = 42;
+
+/** Speed of the "build from zero" demo: both buildings go up in about two minutes. */
+export const DEMO_SPEED: Speed = 720;
+
+/** The speeds offered: the demo speed only while the demo runs (it would crowd the top bar otherwise). */
+const EVERYDAY_SPEEDS: readonly Speed[] = SPEEDS.filter((s) => s !== DEMO_SPEED);
+export const speedsFor = (demo: boolean): readonly Speed[] => (demo ? SPEEDS : EVERYDAY_SPEEDS);
 
 /** What-if runs are averaged over this many seeds (DEFAULT_SEED, +1, ...) so noise does not read as a result. */
 export const COMPARE_SEEDS = 3;
@@ -51,6 +58,8 @@ export function placeOf(sel: Selection): Place {
 export interface TwinState {
   factory: FactoryDef;
   place: Place;
+  /** Demo: both buildings start from an empty site and the sim runs fast, to watch them go up. */
+  demo: boolean;
   /** The map of the plant and its sites is on screen (over the 3D view). The app opens on it. */
   mapOpen: boolean;
   /** Scenario the live sim is running. */
@@ -80,6 +89,8 @@ export interface TwinState {
   select(sel: Selection | null): void;
   /** Switch the view between the plant and a building site (clears the selection). */
   setPlace(place: Place): void;
+  /** Start the "build from zero" demo (true), or go back to today's state (false). Restarts the sim. */
+  setDemo(on: boolean): void;
   /** Show the map (true) or go back to the 3D view of the current place (false). */
   setMapOpen(open: boolean): void;
   setHover(sel: Selection | null): void;
@@ -101,6 +112,7 @@ const initialSim = createSim(plantWithSites, baselineScenario, DEFAULT_SEED);
 export const useTwinStore = create<TwinState>()((set, get) => ({
   factory: plantWithSites,
   place: 'factory',
+  demo: false,
   mapOpen: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') !== '3d',
   scenario: baselineScenario,
   seed: DEFAULT_SEED,
@@ -131,6 +143,11 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   setPlace: (place) => {
     if (place === get().place) return set({ mapOpen: false });
     set({ place, mapOpen: false, selection: null, hover: null });
+  },
+  setDemo: (demo) => {
+    set({ demo, factory: demo ? plantFromZero : plantWithSites, comparison: [] });
+    get().reset();
+    set({ playing: true, speed: demo ? DEMO_SPEED : 10 });
   },
   setMapOpen: (mapOpen) => set(mapOpen ? { mapOpen, selection: null, hover: null } : { mapOpen }),
   setHover: (hover) => {

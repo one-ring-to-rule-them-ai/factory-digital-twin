@@ -216,4 +216,10 @@ export const plantWithSites: FactoryDef = {
   sites: sampleSites,
 };
 
+/** The same plant and sites with both buildings starting from an empty site (the "build from zero" demo). */
+export const plantFromZero: FactoryDef = {
+  ...plantWithSites,
+  sites: sampleSites.map((s) => ({ ...s, before: undefined })),
+};
+
 export const siteById = (f: FactoryDef, id: string) => f.sites?.find((s) => s.id === id);
