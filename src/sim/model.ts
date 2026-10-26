@@ -1,0 +1,240 @@
+/** Runtime (mutable, engine-internal) state. Snapshots copy what the UI needs out of these. */
+import type {
+  CraneCargo,
+  CraneDef,
+  CranePhase,
+  CraneStatus,
+  CraneTask,
+  MoldDef,
+  MoldKind,
+  MoldPhase,
+  Piece,
+  StageKind,
+  StationDef,
+  TruckDef,
+  Vec2,
+  Vec3,
+} from '@/types/factory';
+import { RollingMean } from './stats';
+
+/** Tuning constants (sample values). */
+export const C = {
+  /** Largest internal time step, minutes. */
+  maxDt: 1,
+  /** Utilization rolling window, on-shift minutes. */
+  utilTau: 480,
+  /** How many recent pieces the wait averages use. */
+  waitWindow: 30,
+  /** Transfer times, minutes. */
+  cageToBuffer: 1,
+  moldTransfer: 2,
+  rackTransfer: 3,
+  moldReturn: 4,
+  forklift: 5,
+  /** Extra time for a careful first lift out of the mold. */
+  demoldLift: 3,
+  /** Discharging one bucket of concrete into the mold. */
+  pourPerBatch: 4,
+  /** QC failure: repair takes this multiple of the finishing time. */
+  reworkFactor: 1.5,
+  /** Truck speed on the plant roads, m/min (walking pace so trucks are visible). */
+  truckSpeed: 80,
+  /** Unloading at the building site: fixed + per piece, minutes. */
+  siteUnloadFixed: 15,
+  siteUnloadPerPiece: 5,
+  /** A truck is sent once this share of its capacity is waiting for one project... */
+  minLoadShare: 0.7,
+  /** ...or when the earliest piece for that project is due within this many minutes. */
+  urgentMin: 18 * 60,
+  /** ...or when the delivery window closes within this many minutes. */
+  windowEndMin: 120,
+  /** Delivered pieces stay in the snapshot this long (for the journey card). */
+  keepDeliveredMin: 60,
+  /** Bottleneck: recomputed every N sim minutes. */
+  bottleneckEvery: 10,
+  /** Stack height in the yard. */
+  yardStackMax: 4,
+} as const;
+
+export type JobPhase = 'arrive' | 'crane' | 'work';
+
+export interface Job {
+  pr: PieceRt;
+  /** Slot index at the station (where it is drawn). */
+  slot: number;
+  /** Crew index at the station, -1 for unmanned steps. */
+  crew: number;
+  phase: JobPhase;
+  /** Phase 'arrive' ends at this minute (mold or piece transferred into the slot). */
+  arriveAt: number;
+  /** Work advanced during the last tick (for utilization and status). */
+  progressed: boolean;
+  /** Minutes of work needed and done. */
+  work: number;
+  done: number;
+  /** Casting: concrete batches needed / delivered. */
+  batches: number;
+  batchesIn: number;
+  /** Set after a QC failure. */
+  rework: boolean;
+}
+
+export interface PieceRt {
+  p: Piece;
+  moldKind: MoldKind;
+  orderedAt: number;
+  /** Can be started at its current station from this minute (transfer finished). */
+  readyAt: number;
+  /** Transfer animation of the piece itself (cages, forklift to the yard). */
+  from?: Vec3;
+  fromT: number;
+  toT: number;
+  carriedBy?: CraneRt;
+  /** Mold carrying the piece (from placement until it is lifted out). */
+  mold?: MoldRt;
+  /** Place in the curing rack while curing / waiting for demolding. */
+  rackSlot?: number;
+  /** Yard stack index while in storage. */
+  yardSlot?: number;
+  /** On-shift minutes waited at the current station because its crews were busy / it was down. */
+  waitOwn: number;
+  /** On-shift minutes waited for an input (a free mold). */
+  waitInput: number;
+  /** On-shift minutes waited because the station's slots were held by jobs waiting for a crane / concrete. */
+  waitCrane?: number;
+  waitConcrete?: number;
+  job?: Job;
+  truck?: TruckRt;
+  /** Reserved for a truck that is loading. */
+  reserved?: boolean;
+  deliveredAt?: number;
+}
+
+export interface Failure {
+  mtbfMin: number;
+  mttrMin: number;
+  /** Operating minutes so far and the operating minute of the next failure. */
+  clock: number;
+  nextAt: number;
+  downUntil: number;
+}
+
+export interface StationRt {
+  def: StationDef;
+  kind: StageKind;
+  queue: PieceRt[];
+  active: Job[];
+  /** Effective parallel slots (min of capacity and crews; capacity for unmanned steps). */
+  slots: number;
+  crews: number;
+  manual: boolean;
+  util: number;
+  waits: RollingMean;
+  ownWaits: RollingMean;
+  processedToday: number;
+  defectsToday: number;
+  failure?: Failure;
+  note?: string;
+}
+
+export interface MoldRt {
+  def: MoldDef;
+  index: number;
+  phase: MoldPhase;
+  piece?: PieceRt;
+  stationId?: string;
+  /** Becomes claimable when it is back in the store. */
+  readyAt: number;
+  from?: Vec3;
+  fromT: number;
+  toT: number;
+  /** Last drawn position. */
+  pos: Vec3;
+  cyclesToday: number;
+  util: number;
+  /** Utilization that ignores time spent waiting in a station queue on shift. */
+  effUtil: number;
+}
+
+export interface CraneReq {
+  id: number;
+  kind: 'cage' | 'bucket' | 'demold' | 'load';
+  taskKind: CraneTask['kind'];
+  cargo: CraneCargo;
+  priority: number;
+  stationId: string;
+  pieceId?: string;
+  pick: () => Vec2;
+  drop: () => Vec2;
+  pickMin: number;
+  dropMin: number;
+  /** Load attached to the hook (halfway through the pick). */
+  onAttach?: (crane: CraneRt) => void;
+  /** Load set down (halfway through the drop). */
+  onRelease?: (crane: CraneRt) => void;
+  createdAt: number;
+  // progress
+  phase: CranePhase;
+  phaseT: number;
+  attached: boolean;
+  released: boolean;
+  from: Vec2;
+  startedAt: number;
+}
+
+export interface CraneRt {
+  def: CraneDef;
+  enabled: boolean;
+  /** Effective runway and served stations in this scenario. */
+  runway: { xMin: number; xMax: number; zMin: number; zMax: number; height: number };
+  serves: Set<string>;
+  x: number;
+  z: number;
+  hookY: number;
+  status: CraneStatus;
+  queue: CraneReq[];
+  cur?: CraneReq;
+  util: number;
+  waits: RollingMean;
+  liftsToday: number;
+  failure?: Failure;
+}
+
+export type TruckPhase = 'parked' | 'toBay' | 'atBay' | 'toExit' | 'away' | 'atSite' | 'back' | 'toPark';
+
+export interface TruckRt {
+  def: TruckDef;
+  phase: TruckPhase;
+  pos: Vec2;
+  heading: number;
+  path: Vec2[];
+  parking: Vec2;
+  projectId?: string;
+  pieces: PieceRt[];
+  loadT: number;
+  legStart: number;
+  legEnd: number;
+  tripsToday: number;
+}
+
+export interface BatchReq {
+  job: Job;
+  /** Batches still to mix for this pour. */
+  batches: number;
+  m3PerBatch: number;
+  queuedAt: number;
+  started: boolean;
+}
+
+export interface BatchingRt {
+  status: 'idle' | 'mixing' | 'delivering' | 'down';
+  queue: BatchReq[];
+  cur?: BatchReq;
+  mixLeft: number;
+  mixTotal: number;
+  batchesToday: number;
+  m3Today: number;
+  util: number;
+  waits: RollingMean;
+  failure?: Failure;
+}

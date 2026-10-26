@@ -1,0 +1,37 @@
+/**
+ * Dev-only handles for scripted screenshots / debugging: `window.__twin` (the store) and
+ * `window.__twinCamera` ({ zoom, focus(x, z) }). No-op in production builds.
+ */
+import { useEffect } from 'react';
+import { useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useTwinStore } from '@/store/useTwinStore';
+import { cameraFocus } from './registry';
+
+declare global {
+  interface Window {
+    __twin?: typeof useTwinStore;
+    __twinCamera?: { setZoom(z: number): void; focus(x: number, z: number): void };
+    __twinThree?: unknown;
+  }
+}
+
+export default function DevHooks() {
+  const camera = useThree((s) => s.camera);
+  const three = useThree();
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    window.__twin = useTwinStore;
+    window.__twinThree = three;
+    window.__twinCamera = {
+      setZoom: (z) => {
+        if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+          (camera as THREE.OrthographicCamera).zoom = z;
+          camera.updateProjectionMatrix();
+        }
+      },
+      focus: (x, z) => Object.assign(cameraFocus, { x, z, pending: true }),
+    };
+  }, [camera, three]);
+  return null;
+}

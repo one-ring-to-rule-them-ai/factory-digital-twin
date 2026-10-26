@@ -1,0 +1,1609 @@
+/**
+ * Precast plant simulation: fine time-step (<= 1 sim minute per sub-step), seeded and
+ * deterministic.
+ *
+ * Flow of one piece:
+ *   plan (backlog) -> rebar cage -> cage buffer -> [mold claimed] mold prep -> placement
+ *   (crane lifts the cage in) -> casting (concrete batches, crane bucket) -> curing (hours,
+ *   no crew, runs off shift) -> demolding (strip, crane lifts the piece out, mold returns to the
+ *   store) -> finishing & QC (some rework) -> forklift to the yard -> gantry loads a truck ->
+ *   building site.
+ *
+ * Shared resources: crews per station (only on shift), molds per kind, hall cranes, the yard
+ * gantry, the batching plant and the trucks.
+ */
+import type {
+  Bottleneck,
+  EventLevel,
+  FactoryDef,
+  MoldKind,
+  Piece,
+  PieceStatus,
+  Scenario,
+  SelectionKind,
+  Sim,
+  SimEvent,
+  SimSnapshot,
+  StageKind,
+  StationDef,
+  Vec2,
+  Vec3,
+} from '@/types/factory';
+import { MOLD_KINDS, STAGE_ORDER } from '@/types/factory';
+import { makeMolds } from '@/data/samplePlant';
+import { createRng, type Rng } from '@/lib/rng';
+import { MIN_PER_DAY, dayOf, formatDuration, isShiftActive, minuteOfDay } from '@/lib/time';
+import { type Candidate, pickBottleneck } from './bottleneck';
+import { assignCrane, makeCranes, stepCrane } from './cranes';
+import {
+  benchSlot,
+  dist2,
+  lerp3,
+  moldQueuePos,
+  moldStorePos,
+  rackSlot,
+  stackPos,
+  stationSlot,
+  v3,
+} from './geometry';
+import {
+  type BatchReq,
+  type BatchingRt,
+  C,
+  type CraneReq,
+  type CraneRt,
+  type Failure,
+  type Job,
+  type MoldRt,
+  type PieceRt,
+  type StationRt,
+  type TruckRt,
+} from './model';
+import { buildSnapshot } from './snapshot';
+import { RollingMean, ewma, mean } from './stats';
+
+export interface SimOptions {
+  /** Minutes simulated before the first snapshot so the plant is busy. Default: to Day 3 09:00. */
+  warmupMinutes?: number;
+}
+
+/** Height of a mold's deck: a piece in a mold is drawn this far above the mold's base. */
+const MOLD_DECK = 0.35;
+
+/** Run statistics collected while `recording` (used by runScenario). */
+export interface RunStats {
+  finishedPerDay: number[];
+  delivered: number;
+  onTime: number;
+  leadSumH: number;
+  wipSum: number;
+  minutes: number;
+  shiftMinutes: number;
+  stationBusy: Record<string, number>;
+  moldBusy: number;
+  craneBusy: number;
+  bnCount: Record<string, number>;
+  bnReason: Record<string, string>;
+  bnSamples: number;
+  truckTrips: number;
+}
+
+const emptyStats = (): RunStats => ({
+  finishedPerDay: [],
+  delivered: 0,
+  onTime: 0,
+  leadSumH: 0,
+  wipSum: 0,
+  minutes: 0,
+  shiftMinutes: 0,
+  stationBusy: {},
+  moldBusy: 0,
+  craneBusy: 0,
+  bnCount: {},
+  bnReason: {},
+  bnSamples: 0,
+  truckTrips: 0,
+});
+
+const isDown = (f?: Failure): boolean => !!f && f.downUntil > 0;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export class PrecastSim implements Sim {
+  readonly factory: FactoryDef;
+  readonly scenario: Scenario;
+  readonly seed: number;
+
+  t = 0;
+  private readonly rngDemand: Rng;
+  private readonly rngProcess: Rng;
+  private readonly rngFail: Rng;
+  private readonly rngTrucks: Rng;
+
+  /** Released pieces (on the floor, on trucks) and recently delivered ones. */
+  readonly pieces = new Map<string, PieceRt>();
+  /** Ordered, not yet released (in due order). */
+  readonly backlog: PieceRt[] = [];
+  readonly st: Record<StageKind, StationRt>;
+  readonly stationList: StationRt[];
+  private readonly downstream: StationRt[];
+  readonly molds: MoldRt[];
+  readonly cranes: CraneRt[];
+  readonly trucks: TruckRt[];
+  readonly batching: BatchingRt;
+  /** Finished cages waiting to be lifted into a mold, in order. */
+  readonly cageBuffer: PieceRt[] = [];
+  /** Yard stacks, one per layout yard slot. */
+  readonly yard: PieceRt[][];
+  readonly moldWaits: Record<MoldKind, RollingMean>;
+  readonly moldWaitAll = new RollingMean(C.waitWindow);
+  /** Per station: crane request waits, and queue waits behind slots blocked by a crane. */
+  readonly craneWaitsAt: Record<string, RollingMean> = {};
+  readonly craneQueueWaitsAt: Record<string, RollingMean> = {};
+  /** Casting queue waits behind slots blocked by missing concrete. */
+  readonly concreteQueueWaits = new RollingMean(C.waitWindow);
+  private readonly releaseCap: Record<MoldKind, number>;
+  private readonly rackUsed = new Set<number>();
+  /** Set during a tick when a load was ready but no truck was parked. */
+  private noTruck = false;
+
+  events: SimEvent[] = [];
+  bottleneck: Bottleneck | null = null;
+  /** Share of time an eligible load found no parked truck (rolling). */
+  truckShort = 0;
+  truckUtil = 0;
+
+  // counters
+  private pieceSeq = 0;
+  private orderSeq = 0;
+  private eventSeq = 0;
+  private reqSeq = 0;
+  private planAcc = 0;
+  createdTotal = 0;
+  releasedTotal = 0;
+  deliveredTotal = 0;
+  purgedTotal = 0;
+  reworkTotal = 0;
+  finishedToday = 0;
+  finishedYesterday = 0;
+  deliveredToday = 0;
+  readonly onTimeRecent = new RollingMean(200);
+  readonly leadRecent = new RollingMean(200);
+  private wasOn = false;
+  private lastBnAt = -Infinity;
+
+  recording = false;
+  stats: RunStats = emptyStats();
+
+  constructor(factory: FactoryDef, scenario: Scenario, seed = 1, opts: SimOptions = {}) {
+    this.factory = factory;
+    this.scenario = scenario;
+    this.seed = seed;
+    const s = (seed >>> 0) * 7919;
+    this.rngDemand = createRng(s + 1);
+    this.rngProcess = createRng(s + 2);
+    this.rngFail = createRng(s + 3);
+    this.rngTrucks = createRng(s + 4);
+
+    const moldDefs = MOLD_KINDS.flatMap((k) => makeMolds(k, Math.max(0, Math.round(scenario.molds[k] ?? 0))));
+    this.molds = moldDefs.map((def, index) => ({
+      def,
+      index,
+      phase: 'empty',
+      readyAt: 0,
+      fromT: 0,
+      toT: 0,
+      pos: { x: 0, y: 0, z: 0 },
+      cyclesToday: 0,
+      util: 0,
+      effUtil: 0,
+    }));
+
+    const stations = {} as Record<StageKind, StationRt>;
+    for (const def of factory.stations) {
+      const manual = def.crews > 0;
+      const crews = manual ? Math.max(1, Math.round(scenario.crews[def.id] ?? def.crews)) : 0;
+      let slots = manual ? Math.min(def.capacity, crews) : def.capacity;
+      if (def.kind === 'curing') slots = Math.max(def.capacity, this.molds.length);
+      stations[def.kind] = {
+        def,
+        kind: def.kind,
+        queue: [],
+        active: [],
+        slots,
+        crews,
+        manual,
+        util: 0,
+        waits: new RollingMean(C.waitWindow),
+        ownWaits: new RollingMean(C.waitWindow),
+        processedToday: 0,
+        defectsToday: 0,
+        failure: this.makeFailure(def.breakdown),
+      };
+    }
+    for (const k of STAGE_ORDER) if (!stations[k]) throw new Error(`Factory has no station for stage ${k}`);
+    this.st = stations;
+    this.stationList = STAGE_ORDER.map((k) => stations[k]);
+    this.downstream = [...this.stationList].reverse();
+
+    this.moldWaits = Object.fromEntries(MOLD_KINDS.map((k) => [k, new RollingMean(C.waitWindow)])) as Record<
+      MoldKind,
+      RollingMean
+    >;
+    this.releaseCap = Object.fromEntries(
+      MOLD_KINDS.map((k) => {
+        const n = this.molds.filter((m) => m.def.kind === k).length;
+        return [k, n === 0 ? 0 : Math.ceil(n / 2) + 1];
+      }),
+    ) as Record<MoldKind, number>;
+
+    this.cranes = makeCranes(factory, scenario);
+    for (const c of this.cranes) c.failure = this.makeFailure(c.def.breakdown);
+
+    const L = factory.layout;
+    const nTrucks = Math.min(factory.trucks.length, Math.max(0, Math.round(scenario.trucks)));
+    this.trucks = factory.trucks.slice(0, nTrucks).map((def, i) => {
+      const parking = L.truckParking[i % L.truckParking.length] ?? L.truckBay;
+      return {
+        def,
+        phase: 'parked',
+        pos: { ...parking },
+        heading: 0,
+        path: [],
+        parking,
+        pieces: [],
+        loadT: 0,
+        legStart: 0,
+        legEnd: 0,
+        tripsToday: 0,
+      };
+    });
+
+    this.batching = {
+      status: 'idle',
+      queue: [],
+      mixLeft: 0,
+      mixTotal: 1,
+      batchesToday: 0,
+      m3Today: 0,
+      util: 0,
+      waits: new RollingMean(C.waitWindow),
+      failure: this.makeFailure(factory.batchingPlant.breakdown),
+    };
+
+    this.yard = L.yardSlots.map(() => []);
+
+    const warm = opts.warmupMinutes ?? 2 * MIN_PER_DAY + 9 * 60;
+    this.advance(warm);
+    this.pushEvent('info', 'Simulation running on sample data');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Time
+  // ---------------------------------------------------------------------------
+
+  step(minutes: number): void {
+    this.advance(minutes);
+  }
+
+  private advance(minutes: number) {
+    let left = Math.max(0, minutes);
+    while (left > 1e-9) {
+      const dt = Math.min(C.maxDt, left);
+      left -= dt;
+      this.tick(dt);
+    }
+  }
+
+  shiftOn(t = this.t): boolean {
+    const s = this.factory.shifts;
+    return isShiftActive(t, s.dayStartHour, s.shiftHours, this.scenario.shiftsPerDay);
+  }
+
+  private windows(): { startHour: number; endHour: number }[] {
+    const s = this.factory.shifts;
+    return (
+      this.factory.dispatchWindows ?? [
+        { startHour: s.dayStartHour, endHour: s.dayStartHour + s.shiftHours * this.scenario.shiftsPerDay },
+      ]
+    );
+  }
+
+  /** Minutes left in the current delivery window (0 when outside every window). */
+  windowLeft(t = this.t): number {
+    const m = minuteOfDay(t);
+    for (const w of this.windows()) {
+      if (m >= w.startHour * 60 && m < w.endHour * 60) return w.endHour * 60 - m;
+    }
+    return 0;
+  }
+
+  /** Inside the day's last delivery window? */
+  private isLastWindow(t = this.t): boolean {
+    const m = minuteOfDay(t);
+    const ws = this.windows();
+    const last = ws.reduce((a, w) => (w.endHour > a.endHour ? w : a), ws[0]!);
+    return m >= last.startHour * 60 && m < last.endHour * 60;
+  }
+
+  private tick(dt: number) {
+    const prev = this.t;
+    this.t += dt;
+    if (Math.floor(this.t / MIN_PER_DAY) !== Math.floor(prev / MIN_PER_DAY)) this.newDay();
+    const planAt = this.factory.shifts.dayStartHour * 60;
+    if (Math.floor((this.t - planAt) / MIN_PER_DAY) !== Math.floor((prev - planAt) / MIN_PER_DAY)) this.planDay();
+
+    const on = this.shiftOn();
+    if (on !== this.wasOn) {
+      this.wasOn = on;
+      this.pushEvent(
+        'info',
+        on ? 'Shift started — crews back at work' : 'Shift over — manual work paused, curing continues',
+      );
+    }
+
+    this.failures(dt, on);
+    if (on) this.release();
+    this.progressStations(dt, on);
+    this.progressCranes(dt, on);
+    this.progressBatching(dt, on);
+    for (const st of this.downstream) this.startJobs(st, on);
+    this.dispatch(on);
+    this.moveTrucks(dt);
+    this.accountWaits(dt, on);
+    this.updateUtil(dt, on);
+    if (this.t - this.lastBnAt >= C.bottleneckEvery) {
+      this.lastBnAt = this.t;
+      this.updateBottleneck(on);
+    }
+    if (Math.floor(this.t / 60) !== Math.floor(prev / 60)) this.cleanup();
+    if (this.recording) this.record(dt);
+  }
+
+  private newDay() {
+    if (this.recording) this.stats.finishedPerDay.push(this.finishedToday);
+    this.finishedYesterday = this.finishedToday;
+    this.finishedToday = 0;
+    this.deliveredToday = 0;
+    this.batching.batchesToday = 0;
+    this.batching.m3Today = 0;
+    for (const s of this.stationList) {
+      s.processedToday = 0;
+      s.defectsToday = 0;
+    }
+    for (const m of this.molds) m.cyclesToday = 0;
+    for (const c of this.cranes) c.liftsToday = 0;
+    for (const tr of this.trucks) tr.tripsToday = 0;
+    const late = this.countLate();
+    if (late > 0) this.pushEvent('warn', `${plural(late, 'piece')} ${late === 1 ? 'is' : 'are'} past the due date`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Plan and release
+  // ---------------------------------------------------------------------------
+
+  /** The day's production plan: `demandPerDay` pieces in orders of 3–7 pieces for one project. */
+  private planDay() {
+    const f = this.factory;
+    this.planAcc += Math.max(0, this.scenario.demandPerDay);
+    let n = Math.floor(this.planAcc);
+    this.planAcc -= n;
+    const total = n;
+    let orders = 0;
+    while (n > 0) {
+      const size = Math.min(n, this.rngDemand.int(3, 7));
+      n -= size;
+      orders += 1;
+      const orderId = `ORD-${String(1000 + ++this.orderSeq)}`;
+      const project = this.rngDemand.pick(f.projects);
+      for (let i = 0; i < size; i++) {
+        const type = this.rngDemand.weighted(f.demand.mix);
+        const spec = f.pieceTypes[type];
+        const num = ++this.pieceSeq;
+        const p: Piece = {
+          id: `pc-${num}`,
+          mark: `${spec.code}-${String(num).padStart(4, '0')}`,
+          type,
+          orderId,
+          projectId: project.id,
+          releasedAt: this.t,
+          dueAt: this.t + f.demand.leadTimeDays * MIN_PER_DAY,
+          stage: 'planned',
+          status: 'waiting',
+          progress: 0,
+          pos: v3(this.st.rebar.def.queueAt),
+          late: false,
+          history: [{ stage: 'planned', enteredAt: this.t }],
+        };
+        this.backlog.push({ p, moldKind: spec.moldKind, orderedAt: this.t, readyAt: this.t, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 });
+        this.createdTotal += 1;
+      }
+    }
+    if (total > 0) this.pushEvent('info', `Day ${dayOf(this.t)} plan: ${total} pieces in ${orders} orders`);
+  }
+
+  /**
+   * Release planned pieces to the rebar shop in due order. Cages are only made a little ahead
+   * of the molds: per mold kind at most `releaseCap` pieces wait before mold preparation.
+   */
+  private release() {
+    const rebar = this.st.rebar;
+    if (this.backlog.length === 0 || rebar.queue.length >= rebar.slots * 2) return;
+    const ahead = Object.fromEntries(MOLD_KINDS.map((k) => [k, 0])) as Record<MoldKind, number>;
+    for (const pr of rebar.queue) ahead[pr.moldKind] += 1;
+    for (const j of rebar.active) ahead[j.pr.moldKind] += 1;
+    for (const pr of this.st.moldPrep.queue) ahead[pr.moldKind] += 1;
+    for (let i = 0; i < this.backlog.length && rebar.queue.length < rebar.slots * 2; ) {
+      const pr = this.backlog[i]!;
+      if (ahead[pr.moldKind] >= this.releaseCap[pr.moldKind]) {
+        i += 1;
+        continue;
+      }
+      this.backlog.splice(i, 1);
+      ahead[pr.moldKind] += 1;
+      pr.p.releasedAt = this.t;
+      this.pieces.set(pr.p.id, pr);
+      this.releasedTotal += 1;
+      this.toStation(pr, 'rebar', this.t);
+    }
+  }
+
+  /** Put a piece in a station's queue (closing its previous stage record). */
+  private toStation(pr: PieceRt, kind: StageKind, readyAt: number, status: PieceStatus = 'waiting') {
+    const st = this.st[kind];
+    const h = pr.p.history;
+    const last = h[h.length - 1];
+    if (last && last.finishedAt === undefined) last.finishedAt = this.t;
+    pr.p.stage = kind;
+    pr.p.stationId = st.def.id;
+    pr.p.status = readyAt > this.t ? 'moving' : status;
+    pr.p.progress = 0;
+    h.push({ stage: kind, stationId: st.def.id, enteredAt: this.t });
+    pr.readyAt = readyAt;
+    pr.waitOwn = 0;
+    pr.waitInput = 0;
+    pr.waitCrane = 0;
+    pr.waitConcrete = 0;
+    if (pr.mold) pr.mold.stationId = st.def.id;
+    st.queue.push(pr);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stations
+  // ---------------------------------------------------------------------------
+
+  cycleMinutes(def: StationDef, type: Piece['type']): number {
+    const c = def.kind === 'curing' && this.scenario.steamCuring && def.steamCycle ? def.steamCycle : def.cycle;
+    const m = c.minutes[type] ?? c.minutes.default;
+    return Math.max(1, this.rngProcess.around(m, c.cv));
+  }
+
+  private freeSlot(st: StationRt): number {
+    for (let i = 0; ; i++) if (!st.active.some((j) => j.slot === i)) return i;
+  }
+
+  private freeCrew(st: StationRt): number {
+    if (!st.manual) return -1;
+    for (let i = 0; ; i++) if (!st.active.some((j) => j.crew === i)) return i;
+  }
+
+  private freeRack(): number {
+    for (let i = 0; ; i++) if (!this.rackUsed.has(i)) return i;
+  }
+
+  private startJob(st: StationRt, pr: PieceRt, work: number, arriveAt: number, phase: Job['phase'] = 'arrive'): Job {
+    const qi = st.queue.indexOf(pr);
+    if (qi >= 0) st.queue.splice(qi, 1);
+    const rec = pr.p.history[pr.p.history.length - 1];
+    if (rec) {
+      rec.startedAt = this.t;
+      st.waits.push(this.t - rec.enteredAt);
+    }
+    st.ownWaits.push(pr.waitOwn);
+    if (st.kind === 'moldPrep') {
+      this.moldWaits[pr.moldKind].push(pr.waitInput);
+      this.moldWaitAll.push(pr.waitInput);
+    }
+    if (st.def.needsCrane || st.kind === 'placement' || st.kind === 'casting')
+      (this.craneQueueWaitsAt[st.def.id] ??= new RollingMean(C.waitWindow)).push(pr.waitCrane ?? 0);
+    if (st.kind === 'casting') this.concreteQueueWaits.push(pr.waitConcrete ?? 0);
+    const job: Job = {
+      pr,
+      slot: this.freeSlot(st),
+      crew: this.freeCrew(st),
+      phase,
+      arriveAt,
+      progressed: false,
+      work,
+      done: 0,
+      batches: 0,
+      batchesIn: 0,
+      rework: false,
+    };
+    st.active.push(job);
+    pr.job = job;
+    pr.p.status = 'inProcess';
+    pr.p.progress = 0;
+    return job;
+  }
+
+  private finishJob(st: StationRt, job: Job) {
+    st.active.splice(st.active.indexOf(job), 1);
+    st.processedToday += 1;
+    const rec = job.pr.p.history[job.pr.p.history.length - 1];
+    if (rec) rec.finishedAt = this.t;
+    job.pr.job = undefined;
+    job.pr.p.progress = 1;
+  }
+
+  private startJobs(st: StationRt, on: boolean) {
+    if (!st.manual || st.kind === 'dispatch') return;
+    if (!on || isDown(st.failure)) return;
+    for (let i = 0; i < st.queue.length && st.active.length < st.slots; ) {
+      const pr = st.queue[i]!;
+      if (pr.readyAt > this.t || !this.tryStart(st, pr)) {
+        i += 1;
+        continue;
+      }
+      // tryStart removed it from the queue; keep i.
+    }
+  }
+
+  /** Start `pr` at `st` if its inputs are there. */
+  private tryStart(st: StationRt, pr: PieceRt): boolean {
+    const work = this.cycleMinutes(st.def, pr.p.type);
+    switch (st.kind) {
+      case 'moldPrep': {
+        const m = this.molds.find((x) => x.def.kind === pr.moldKind && x.phase === 'empty');
+        if (!m) return false;
+        this.markMold(m, C.moldTransfer);
+        this.startJob(st, pr, work, this.t + C.moldTransfer);
+        m.piece = pr;
+        m.stationId = st.def.id;
+        m.phase = 'cleaning';
+        pr.mold = m;
+        pr.p.moldId = m.def.id;
+        return true;
+      }
+      case 'demolding': {
+        if (pr.mold) this.markMold(pr.mold, C.rackTransfer);
+        this.startJob(st, pr, work, this.t + C.rackTransfer);
+        if (pr.rackSlot !== undefined) this.rackUsed.delete(pr.rackSlot);
+        pr.rackSlot = undefined;
+        if (pr.mold) pr.mold.stationId = st.def.id;
+        return true;
+      }
+      default: {
+        if (pr.mold) this.markMold(pr.mold, 1);
+        this.startJob(st, pr, work, this.t + (pr.mold ? 1 : 0));
+        if (pr.mold) pr.mold.stationId = st.def.id;
+        return true;
+      }
+    }
+  }
+
+  private progressStations(dt: number, on: boolean) {
+    for (const st of this.downstream) {
+      if (st.kind === 'storage' || st.active.length === 0) continue;
+      const canWork = st.manual ? on && !isDown(st.failure) : true;
+      for (const job of [...st.active]) {
+        job.progressed = false;
+        if (!canWork) continue;
+        if (job.phase === 'arrive') {
+          if (this.t < job.arriveAt) continue;
+          this.enterWork(st, job);
+        }
+        if (job.phase !== 'work') continue;
+        const limit = job.batches > 0 ? (job.work * job.batchesIn) / job.batches : job.work;
+        if (job.done < limit) {
+          job.done = Math.min(limit, job.done + dt);
+          job.progressed = true;
+        }
+        job.pr.p.progress = Math.min(1, job.done / job.work);
+        if (job.done >= job.work - 1e-9 && job.batchesIn >= job.batches) this.completeWork(st, job);
+      }
+    }
+  }
+
+  private enterWork(st: StationRt, job: Job) {
+    const pr = job.pr;
+    pr.p.status = 'inProcess';
+    job.phase = 'work';
+    switch (st.kind) {
+      case 'moldPrep':
+        break;
+      case 'placement':
+        job.phase = 'crane';
+        this.requestCage(job);
+        break;
+      case 'casting':
+        if (pr.mold) pr.mold.phase = 'casting';
+        this.requestConcrete(job);
+        break;
+      case 'demolding':
+        if (pr.mold) pr.mold.phase = 'demolding';
+        break;
+      default:
+        break;
+    }
+  }
+
+  private completeWork(st: StationRt, job: Job) {
+    const pr = job.pr;
+    const m = pr.mold;
+    switch (st.kind) {
+      case 'rebar':
+        this.markPiece(pr, C.cageToBuffer);
+        this.finishJob(st, job);
+        this.toStation(pr, 'moldPrep', this.t + C.cageToBuffer);
+        this.cageBuffer.push(pr);
+        return;
+      case 'moldPrep':
+        if (m) this.markMold(m, C.moldTransfer);
+        this.finishJob(st, job);
+        if (m) m.phase = 'prepared';
+        this.toStation(pr, 'placement', this.t + C.moldTransfer);
+        return;
+      case 'placement':
+        if (m) this.markMold(m, C.moldTransfer);
+        this.finishJob(st, job);
+        this.toStation(pr, 'casting', this.t + C.moldTransfer);
+        return;
+      case 'casting': {
+        if (m) this.markMold(m, C.rackTransfer);
+        this.finishJob(st, job);
+        const curing = this.st.curing;
+        this.toStation(pr, 'curing', this.t + C.rackTransfer);
+        pr.rackSlot = this.freeRack();
+        this.rackUsed.add(pr.rackSlot);
+        if (m) {
+          m.phase = 'curing';
+          m.stationId = curing.def.id;
+        }
+        this.startJob(curing, pr, this.cycleMinutes(curing.def, pr.p.type), this.t + C.rackTransfer, 'work');
+        pr.p.status = 'inProcess';
+        return;
+      }
+      case 'curing':
+        this.finishJob(st, job);
+        if (m) m.phase = 'ready';
+        this.toStation(pr, 'demolding', this.t);
+        return;
+      case 'demolding':
+        job.phase = 'crane';
+        this.requestDemold(job);
+        return;
+      case 'finishing': {
+        const rate = st.def.defectRate ?? 0;
+        if (!job.rework && this.rngProcess.next() < rate) {
+          job.rework = true;
+          job.work += this.cycleMinutes(st.def, pr.p.type) * C.reworkFactor;
+          pr.p.defect = true;
+          pr.p.status = 'rework';
+          st.defectsToday += 1;
+          this.reworkTotal += 1;
+          this.pushEvent('warn', `${pr.p.mark} failed QC — sent to rework`, 'piece', pr.p.id);
+          return;
+        }
+        this.markPiece(pr, C.forklift);
+        this.finishJob(st, job);
+        this.finishedToday += 1;
+        this.toStation(pr, 'storage', this.t + C.forklift);
+        this.placeInYard(pr);
+        return;
+      }
+      case 'dispatch':
+        this.finishJob(st, job);
+        pr.p.status = 'moving';
+        return;
+      case 'storage':
+        return;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cranes and concrete
+  // ---------------------------------------------------------------------------
+
+  private lift(
+    base: Omit<CraneReq, 'id' | 'createdAt' | 'phase' | 'phaseT' | 'attached' | 'released' | 'from' | 'startedAt' | 'pickMin' | 'dropMin'>,
+    pickExtra: number,
+    dropMin?: number,
+  ) {
+    const req: CraneReq = {
+      ...base,
+      id: ++this.reqSeq,
+      createdAt: this.t,
+      phase: 'toPick',
+      phaseT: 0,
+      attached: false,
+      released: false,
+      from: { x: 0, z: 0 },
+      startedAt: 0,
+      pickMin: 1,
+      dropMin: 1,
+    };
+    const crane = assignCrane(this.cranes, req);
+    if (!crane) {
+      // No crane can reach the station: the lift happens "by other means" instantly.
+      req.onAttach?.(this.cranes[0]!);
+      req.onRelease?.(this.cranes[0]!);
+      return;
+    }
+    req.pickMin = crane.def.hookMinutes + pickExtra;
+    req.dropMin = dropMin ?? crane.def.hookMinutes;
+  }
+
+  private requestCage(job: Job) {
+    const pr = job.pr;
+    const placement = this.st.placement;
+    this.lift(
+      {
+        kind: 'cage',
+        taskKind: 'move',
+        cargo: 'cage',
+        priority: 1,
+        stationId: placement.def.id,
+        pieceId: pr.p.id,
+        pick: () => this.piecePos(pr),
+        drop: () => this.slotPos(placement, job.slot),
+        onAttach: (c) => {
+          pr.carriedBy = c;
+          pr.p.craneId = c.def.id;
+          pr.p.status = 'moving';
+          const i = this.cageBuffer.indexOf(pr);
+          if (i >= 0) this.cageBuffer.splice(i, 1);
+        },
+        onRelease: () => {
+          pr.carriedBy = undefined;
+          pr.p.craneId = undefined;
+          pr.p.status = 'inProcess';
+          if (pr.mold) pr.mold.phase = 'rebar';
+          job.phase = 'work';
+        },
+      },
+      0,
+    );
+  }
+
+  private requestDemold(job: Job) {
+    const pr = job.pr;
+    const demolding = this.st.demolding;
+    const finishing = this.st.finishing;
+    this.lift(
+      {
+        kind: 'demold',
+        taskKind: 'demold',
+        cargo: 'piece',
+        priority: 2,
+        stationId: demolding.def.id,
+        pieceId: pr.p.id,
+        pick: () => this.slotPos(demolding, job.slot),
+        drop: () => {
+          const i = finishing.queue.indexOf(pr);
+          const p = this.finishingQueuePos(i >= 0 ? i : finishing.queue.length);
+          return { x: p.x, z: p.z };
+        },
+        onAttach: (c) => {
+          const m = pr.mold;
+          if (m) {
+            this.markMold(m, C.moldReturn);
+            m.piece = undefined;
+            m.stationId = undefined;
+            m.phase = 'returning';
+            m.readyAt = this.t + C.moldReturn;
+            m.cyclesToday += 1;
+          }
+          pr.mold = undefined;
+          pr.p.moldId = undefined;
+          this.finishJob(demolding, job);
+          this.toStation(pr, 'finishing', Infinity);
+          pr.carriedBy = c;
+          pr.p.craneId = c.def.id;
+          pr.p.status = 'moving';
+        },
+        onRelease: () => {
+          pr.carriedBy = undefined;
+          pr.p.craneId = undefined;
+          pr.readyAt = this.t;
+          pr.p.status = 'waiting';
+        },
+      },
+      C.demoldLift,
+    );
+  }
+
+  private requestLoad(job: Job, truck: TruckRt) {
+    const pr = job.pr;
+    this.lift(
+      {
+        kind: 'load',
+        taskKind: 'load',
+        cargo: 'piece',
+        priority: 2,
+        stationId: this.st.dispatch.def.id,
+        pieceId: pr.p.id,
+        pick: () => this.piecePos(pr),
+        drop: () => truck.pos,
+        onAttach: (c) => {
+          this.removeFromYard(pr);
+          pr.carriedBy = c;
+          pr.p.craneId = c.def.id;
+          pr.p.status = 'moving';
+        },
+        onRelease: () => {
+          pr.carriedBy = undefined;
+          pr.p.craneId = undefined;
+          pr.truck = truck;
+          pr.p.truckId = truck.def.id;
+          truck.pieces.push(pr);
+          pr.p.status = 'inProcess';
+          job.phase = 'work';
+        },
+      },
+      0,
+    );
+  }
+
+  private requestConcrete(job: Job) {
+    const spec = this.factory.pieceTypes[job.pr.p.type];
+    const bp = this.factory.batchingPlant;
+    const batches = Math.max(1, Math.ceil(spec.concreteM3 / bp.mixerM3 - 1e-9));
+    job.batches = batches;
+    job.batchesIn = 0;
+    this.batching.queue.push({ job, batches, m3PerBatch: spec.concreteM3 / batches, queuedAt: this.t, started: false });
+  }
+
+  private requestBucket(r: BatchReq) {
+    const job = r.job;
+    const casting = this.st.casting;
+    const b = this.batching;
+    this.lift(
+      {
+        kind: 'bucket',
+        taskKind: 'move',
+        cargo: 'bucket',
+        priority: 3,
+        stationId: casting.def.id,
+        pieceId: job.pr.p.id,
+        pick: () => this.factory.batchingPlant.deliveryPoint,
+        drop: () => this.slotPos(casting, job.slot),
+        onAttach: () => {
+          b.status = 'idle';
+          b.cur = undefined;
+          r.batches -= 1;
+          if (r.batches <= 0) b.queue.splice(b.queue.indexOf(r), 1);
+          b.batchesToday += 1;
+        },
+        onRelease: () => {
+          job.batchesIn += 1;
+          b.m3Today += r.m3PerBatch;
+        },
+      },
+      0,
+      C.pourPerBatch,
+    );
+  }
+
+  private progressCranes(dt: number, on: boolean) {
+    for (const c of this.cranes) {
+      if (!c.enabled) {
+        c.status = 'idle';
+        continue;
+      }
+      if (isDown(c.failure)) {
+        c.status = 'down';
+        continue;
+      }
+      if (!on) {
+        c.status = 'idle';
+        continue;
+      }
+      stepCrane(c, dt, this.t, (sid, w) => {
+        (this.craneWaitsAt[sid] ??= new RollingMean(C.waitWindow)).push(w);
+      });
+    }
+  }
+
+  private progressBatching(dt: number, on: boolean) {
+    const b = this.batching;
+    if (isDown(b.failure)) {
+      if (b.status !== 'delivering') b.status = 'down';
+      return;
+    }
+    if (b.status === 'down') b.status = b.cur ? 'mixing' : 'idle';
+    if (!on) return;
+    if (b.status === 'idle') {
+      const r = b.queue[0];
+      if (!r) return;
+      if (!r.started) {
+        r.started = true;
+        b.waits.push(this.t - r.queuedAt);
+      }
+      b.cur = r;
+      b.status = 'mixing';
+      b.mixTotal = b.mixLeft = this.rngProcess.around(this.factory.batchingPlant.batchMinutes, 0.1);
+    }
+    if (b.status === 'mixing') {
+      b.mixLeft -= dt;
+      if (b.mixLeft <= 0 && b.cur) {
+        b.status = 'delivering';
+        this.requestBucket(b.cur);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Yard, dispatch and trucks
+  // ---------------------------------------------------------------------------
+
+  private placeInYard(pr: PieceRt) {
+    let best = -1;
+    let bestScore = Infinity;
+    for (let i = 0; i < this.yard.length; i++) {
+      const s = this.yard[i]!;
+      if (s.length >= C.yardStackMax) continue;
+      const same = s.length > 0 && s[0]!.p.projectId === pr.p.projectId && s[0]!.p.type === pr.p.type;
+      const score = (same ? 0 : s.length === 0 ? 1 : 3) + s.length * 0.1;
+      if (score < bestScore) {
+        best = i;
+        bestScore = score;
+      }
+    }
+    if (best < 0) {
+      // Yard full: stack on the lowest pile.
+      best = this.yard.reduce((bi, s, i) => (s.length < this.yard[bi]!.length ? i : bi), 0);
+    }
+    if (this.yard.length === 0) return;
+    this.yard[best]!.push(pr);
+    pr.yardSlot = best;
+  }
+
+  private removeFromYard(pr: PieceRt) {
+    if (pr.yardSlot === undefined) return;
+    const s = this.yard[pr.yardSlot];
+    if (s) s.splice(s.indexOf(pr), 1);
+    pr.yardSlot = undefined;
+  }
+
+  private truckAtBay(): TruckRt | undefined {
+    return this.trucks.find((t) => t.phase === 'toBay' || t.phase === 'atBay');
+  }
+
+  /** Project to load next: enough tonnage for a good load, something urgent, or the window ends. */
+  private pickProject(capT: number): string | undefined {
+    const groups = new Map<string, { t: number; due: number }>();
+    for (const pr of this.st.storage.queue) {
+      if (pr.reserved || pr.readyAt > this.t) continue;
+      const g = groups.get(pr.p.projectId) ?? { t: 0, due: Infinity };
+      g.t += this.factory.pieceTypes[pr.p.type].weightT;
+      g.due = Math.min(g.due, pr.p.dueAt);
+      groups.set(pr.p.projectId, g);
+    }
+    const closing = this.windowLeft() <= C.windowEndMin && this.isLastWindow();
+    let best: string | undefined;
+    let bestDue = Infinity;
+    for (const [pid, g] of groups) {
+      const ok =
+        g.t >= C.minLoadShare * capT || g.due - this.t <= C.urgentMin || (closing && g.due - this.t <= 2 * C.urgentMin);
+      if (ok && g.due < bestDue) {
+        best = pid;
+        bestDue = g.due;
+      }
+    }
+    return best;
+  }
+
+  private dispatch(on: boolean) {
+    const disp = this.st.dispatch;
+    const L = this.factory.layout;
+    const roadZ = L.roads[0]?.[0]?.z ?? L.truckBay.z;
+    const open = on && this.windowLeft() > 0 && !isDown(disp.failure);
+    const truck = this.truckAtBay();
+    if (!truck) {
+      if (!open) return;
+      const parked = this.trucks.find((t) => t.phase === 'parked');
+      const project = this.pickProject(parked?.def.capacityT ?? 24);
+      if (!project) return;
+      if (!parked) {
+        this.noTruck = true;
+        return;
+      }
+      parked.phase = 'toBay';
+      parked.projectId = project;
+      parked.path = [
+        { x: parked.parking.x, z: roadZ },
+        { x: L.truckBay.x, z: roadZ },
+        { ...L.truckBay },
+      ];
+      return;
+    }
+    if (truck.phase !== 'atBay' || disp.active.length > 0) return;
+    if (!open) {
+      if (truck.pieces.length > 0) this.depart(truck);
+      else this.sendToParking(truck);
+      return;
+    }
+    const cap = truck.def.capacityT;
+    let next: PieceRt | undefined;
+    for (const pr of this.st.storage.queue) {
+      if (pr.reserved || pr.readyAt > this.t || pr.p.projectId !== truck.projectId) continue;
+      if (truck.loadT + this.factory.pieceTypes[pr.p.type].weightT > cap + 1e-9) continue;
+      if (!next || pr.p.dueAt < next.p.dueAt) next = pr;
+    }
+    if (!next) {
+      if (truck.pieces.length > 0) this.depart(truck);
+      else this.sendToParking(truck);
+      return;
+    }
+    next.reserved = true;
+    truck.loadT += this.factory.pieceTypes[next.p.type].weightT;
+    const work = this.cycleMinutes(disp.def, next.p.type);
+    this.toStation(next, 'dispatch', this.t);
+    // Removing from storage happens here; the piece stays in its yard stack until the gantry lifts it.
+    const si = this.st.storage.queue.indexOf(next);
+    if (si >= 0) this.st.storage.queue.splice(si, 1);
+    const job = this.startJob(disp, next, work, this.t, 'crane');
+    this.requestLoad(job, truck);
+  }
+
+  private depart(tr: TruckRt) {
+    const L = this.factory.layout;
+    const roadZ = L.roads[0]?.[0]?.z ?? L.truckBay.z;
+    tr.phase = 'toExit';
+    tr.path = [{ x: L.truckBay.x, z: roadZ }, { ...L.siteExit }];
+    tr.tripsToday += 1;
+    if (this.recording) this.stats.truckTrips += 1;
+    for (const pr of tr.pieces) pr.p.status = 'moving';
+    const project = this.factory.projects.find((p) => p.id === tr.projectId);
+    this.pushEvent(
+      'info',
+      `${tr.def.name} left for ${project?.name ?? 'site'} with ${plural(tr.pieces.length, 'piece')} (${tr.loadT.toFixed(1)} t)`,
+      'truck',
+      tr.def.id,
+    );
+  }
+
+  private sendToParking(tr: TruckRt) {
+    const L = this.factory.layout;
+    const roadZ = L.roads[0]?.[0]?.z ?? L.truckBay.z;
+    tr.phase = 'toPark';
+    tr.projectId = undefined;
+    tr.loadT = 0;
+    tr.path = [{ x: tr.pos.x, z: roadZ }, { x: tr.parking.x, z: roadZ }, { ...tr.parking }];
+  }
+
+  private moveTrucks(dt: number) {
+    for (const tr of this.trucks) {
+      if (tr.path.length > 0) {
+        let budget = C.truckSpeed * dt;
+        while (budget > 0 && tr.path.length > 0) {
+          const target = tr.path[0]!;
+          const d = dist2(tr.pos, target);
+          if (d > 1e-6) tr.heading = Math.atan2(-(target.z - tr.pos.z), target.x - tr.pos.x);
+          if (d <= budget) {
+            tr.pos = { x: target.x, z: target.z };
+            tr.path.shift();
+            budget -= d;
+          } else {
+            tr.pos = { x: tr.pos.x + ((target.x - tr.pos.x) / d) * budget, z: tr.pos.z + ((target.z - tr.pos.z) / d) * budget };
+            budget = 0;
+          }
+        }
+        if (tr.path.length === 0) this.arrive(tr);
+        continue;
+      }
+      if (this.t < tr.legEnd) continue;
+      const project = this.factory.projects.find((p) => p.id === tr.projectId);
+      const travel = project?.travelMinutes ?? 30;
+      if (tr.phase === 'away') {
+        this.deliver(tr);
+        tr.phase = 'atSite';
+        tr.legStart = this.t;
+        tr.legEnd = this.t + C.siteUnloadFixed + C.siteUnloadPerPiece * tr.pieces.length;
+      } else if (tr.phase === 'atSite') {
+        this.finishUnload(tr);
+        tr.phase = 'back';
+        tr.legStart = this.t;
+        tr.legEnd = this.t + this.rngTrucks.around(travel, 0.15);
+      } else if (tr.phase === 'back') {
+        const L = this.factory.layout;
+        const roadZ = L.roads[0]?.[0]?.z ?? L.truckBay.z;
+        tr.phase = 'toPark';
+        tr.projectId = undefined;
+        tr.pos = { ...L.siteExit };
+        tr.path = [{ x: tr.parking.x, z: roadZ }, { ...tr.parking }];
+      }
+    }
+  }
+
+  private arrive(tr: TruckRt) {
+    if (tr.phase === 'toBay') tr.phase = 'atBay';
+    else if (tr.phase === 'toPark') tr.phase = 'parked';
+    else if (tr.phase === 'toExit') {
+      const project = this.factory.projects.find((p) => p.id === tr.projectId);
+      tr.phase = 'away';
+      tr.legStart = this.t;
+      tr.legEnd = this.t + this.rngTrucks.around(project?.travelMinutes ?? 30, 0.15);
+    }
+  }
+
+  /** Truck reached the building site: pieces count as delivered on arrival. */
+  private deliver(tr: TruckRt) {
+    let late = 0;
+    for (const pr of tr.pieces) {
+      const p = pr.p;
+      const rec = p.history[p.history.length - 1];
+      if (rec && rec.finishedAt === undefined) rec.finishedAt = this.t;
+      p.stage = 'delivered';
+      p.status = 'done';
+      p.stationId = undefined;
+      p.progress = 1;
+      p.late = this.t > p.dueAt;
+      p.history.push({ stage: 'delivered', enteredAt: this.t, startedAt: this.t, finishedAt: this.t });
+      pr.deliveredAt = this.t;
+      const leadH = (this.t - p.releasedAt) / 60;
+      this.onTimeRecent.push(p.late ? 0 : 1);
+      this.leadRecent.push(leadH);
+      this.deliveredTotal += 1;
+      this.deliveredToday += 1;
+      if (p.late) late += 1;
+      if (this.recording) {
+        this.stats.delivered += 1;
+        this.stats.leadSumH += leadH;
+        if (!p.late) this.stats.onTime += 1;
+      }
+    }
+    const project = this.factory.projects.find((p) => p.id === tr.projectId);
+    this.pushEvent(
+      late > 0 ? 'warn' : 'info',
+      `${tr.def.name} delivered ${plural(tr.pieces.length, 'piece')} to ${project?.name ?? 'site'}${late ? ` (${late} late)` : ''}`,
+      'truck',
+      tr.def.id,
+    );
+  }
+
+  private finishUnload(tr: TruckRt) {
+    for (const pr of tr.pieces) {
+      pr.truck = undefined;
+      pr.p.truckId = undefined;
+      pr.reserved = false;
+    }
+    tr.pieces = [];
+    tr.loadT = 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Waits, utilization, failures, bottleneck
+  // ---------------------------------------------------------------------------
+
+  private accountWaits(dt: number, on: boolean) {
+    const freeKinds = new Set<MoldKind>();
+    for (const m of this.molds) if (m.phase === 'empty') freeKinds.add(m.def.kind);
+    for (const st of this.stationList) {
+      if (st.queue.length === 0) continue;
+      const full = st.active.length >= st.slots || isDown(st.failure);
+      // When every slot is taken, blame the wait on what holds the slots up.
+      let blame: 'own' | 'crane' | 'concrete' = 'own';
+      if (full && !isDown(st.failure)) {
+        if (st.active.some((j) => j.phase === 'crane')) blame = 'crane';
+        else if (st.active.some((j) => j.phase === 'work' && !j.progressed && j.batches > j.batchesIn)) blame = 'concrete';
+      }
+      for (const pr of st.queue) {
+        if (pr.readyAt > this.t) continue;
+        if (pr.p.status === 'moving' && !pr.carriedBy) pr.p.status = 'waiting';
+        if (!on || !st.manual) continue;
+        if (st.kind === 'moldPrep' && !freeKinds.has(pr.moldKind)) pr.waitInput += dt;
+        else if (!full) continue;
+        else if (blame === 'crane') pr.waitCrane = (pr.waitCrane ?? 0) + dt;
+        else if (blame === 'concrete') pr.waitConcrete = (pr.waitConcrete ?? 0) + dt;
+        else pr.waitOwn += dt;
+      }
+    }
+  }
+
+  /**
+   * Mold is held only because its piece waits for a crew, a crane or concrete before curing.
+   * Cured molds waiting for demolding count as busy: that wait comes from the curing / shift
+   * rhythm (everything cured overnight is demolded in the morning).
+   */
+  private moldWaiting(m: MoldRt): boolean {
+    const pr = m.piece;
+    if (!pr || pr.p.stage === 'curing' || pr.p.stage === 'demolding') return false;
+    if (pr.job) return pr.job.phase !== 'arrive' && !pr.job.progressed;
+    return pr.readyAt <= this.t;
+  }
+
+  private updateUtil(dt: number, on: boolean) {
+    const tau = C.utilTau;
+    for (const m of this.molds) {
+      if (m.phase === 'returning' && this.t >= m.readyAt) m.phase = 'empty';
+    }
+    for (const st of this.stationList) {
+      if (st.manual && !on) continue;
+      let busy: number;
+      if (st.kind === 'curing') busy = st.active.length / Math.max(1, st.slots);
+      else if (st.kind === 'storage')
+        busy = st.queue.length / Math.max(1, this.factory.layout.yardSlots.length * C.yardStackMax);
+      else {
+        let n = 0;
+        for (const j of st.active) if (j.progressed || j.phase === 'arrive') n += 1;
+        busy = n / Math.max(1, st.slots);
+      }
+      busy = Math.min(1, busy);
+      st.util = ewma(st.util, busy, dt, tau);
+      if (this.recording && on) this.stats.stationBusy[st.def.id] = (this.stats.stationBusy[st.def.id] ?? 0) + busy * dt;
+    }
+    if (!on) return;
+    let moldBusy = 0;
+    for (const m of this.molds) {
+      const busy = m.phase !== 'empty' && m.phase !== 'returning' ? 1 : 0;
+      moldBusy += busy;
+      m.util = ewma(m.util, busy, dt, tau);
+      m.effUtil = ewma(m.effUtil, busy && !this.moldWaiting(m) ? 1 : 0, dt, tau);
+    }
+    let craneBusy = 0;
+    let cranesOn = 0;
+    for (const c of this.cranes) {
+      if (!c.enabled) continue;
+      cranesOn += 1;
+      const busy = c.cur ? 1 : 0;
+      craneBusy += busy;
+      c.util = ewma(c.util, busy, dt, tau);
+    }
+    const b = this.batching;
+    b.util = ewma(b.util, b.status === 'mixing' || b.status === 'delivering' ? 1 : 0, dt, tau);
+    if (this.trucks.length) {
+      const out = this.trucks.filter((t) => t.phase !== 'parked').length / this.trucks.length;
+      this.truckUtil = ewma(this.truckUtil, out, dt, tau);
+    }
+    this.truckShort = ewma(this.truckShort, this.noTruck ? 1 : 0, dt, tau / 4);
+    this.noTruck = false;
+    if (this.recording) {
+      this.stats.shiftMinutes += dt;
+      this.stats.moldBusy += (this.molds.length ? moldBusy / this.molds.length : 0) * dt;
+      this.stats.craneBusy += (cranesOn ? craneBusy / cranesOn : 0) * dt;
+    }
+  }
+
+  private makeFailure(b?: { mtbfHours: number; mttrMinutes: number }): Failure | undefined {
+    if (!b || !this.scenario.breakdowns) return undefined;
+    const mtbfMin = b.mtbfHours * 60;
+    return { mtbfMin, mttrMin: b.mttrMinutes, clock: 0, nextAt: this.expo(mtbfMin), downUntil: 0 };
+  }
+
+  private expo(meanMin: number): number {
+    return -meanMin * Math.log(1 - this.rngFail.next());
+  }
+
+  private stepFailure(f: Failure | undefined, dt: number, operating: boolean, name: string, kind: SelectionKind, id: string) {
+    if (!f) return;
+    if (f.downUntil > 0) {
+      if (this.t >= f.downUntil) {
+        f.downUntil = 0;
+        this.pushEvent('info', `${name} repaired`, kind, id);
+      }
+      return;
+    }
+    if (!operating) return;
+    f.clock += dt;
+    if (f.clock < f.nextAt) return;
+    const repair = Math.max(5, this.rngFail.around(f.mttrMin, 0.4));
+    f.downUntil = this.t + repair;
+    f.nextAt = f.clock + this.expo(f.mtbfMin);
+    this.pushEvent('alert', `${name} broke down — repair about ${formatDuration(repair)}`, kind, id);
+  }
+
+  private failures(dt: number, on: boolean) {
+    for (const st of this.stationList) {
+      const working = on && st.active.some((j) => j.progressed);
+      this.stepFailure(st.failure, dt, working, st.def.name, 'station', st.def.id);
+    }
+    for (const c of this.cranes) {
+      this.stepFailure(c.failure, dt, on && c.enabled && !!c.cur, c.def.name, 'crane', c.def.id);
+    }
+    const b = this.batching;
+    this.stepFailure(b.failure, dt, on && b.status === 'mixing', this.factory.batchingPlant.name, 'batchingPlant', this.factory.batchingPlant.id);
+  }
+
+  /** Every limiting resource, scored by bottleneck.ts. */
+  candidates(): Candidate[] {
+    const out: Candidate[] = [];
+    for (const st of this.stationList) {
+      if (!st.manual || st.kind === 'dispatch') continue;
+      const name = st.def.name;
+      const down = isDown(st.failure);
+      out.push({
+        stationId: st.def.id,
+        cause: 'station',
+        util: st.util,
+        waitMin: st.ownWaits.mean,
+        waitScale: 120,
+        describe: (pct, wait) =>
+          `${name} busy ${pct}% — pieces wait ${wait} for a free crew${down ? ' (station is down now)' : ''}`,
+      });
+    }
+    const cureMin = (this.scenario.steamCuring && this.st.curing.def.steamCycle
+      ? this.st.curing.def.steamCycle
+      : this.st.curing.def.cycle
+    ).minutes.default;
+    const cureText = `${this.scenario.steamCuring ? 'steam curing' : 'curing'} takes ~${Math.round(cureMin / 60)} h`;
+    // Molds as one resource; the reason names the tightest kind.
+    let tight: MoldKind | undefined;
+    let tightScore = -1;
+    for (const k of MOLD_KINDS) {
+      const ms = this.molds.filter((m) => m.def.kind === k);
+      if (ms.length === 0) continue;
+      const sc = mean(ms.map((m) => m.effUtil)) + Math.min(1, this.moldWaits[k].mean / 600);
+      if (sc > tightScore) {
+        tightScore = sc;
+        tight = k;
+      }
+    }
+    if (tight) {
+      out.push({
+        stationId: this.st.curing.def.id,
+        cause: 'molds',
+        resourceId: tight,
+        util: mean(this.molds.map((m) => m.effUtil)),
+        shownUtil: mean(this.molds.map((m) => m.util)),
+        waitMin: this.moldWaitAll.mean,
+        waitScale: 120,
+        describe: (pct, wait) => `Molds busy ${pct}% — pieces wait ${wait} for a free mold; ${cureText}`,
+      });
+    }
+    for (const c of this.cranes) {
+      if (!c.enabled) continue;
+      let sid = '';
+      let worst = -1;
+      for (const s of c.serves) {
+        const a = this.craneWaitsAt[s];
+        if (!a || a.count === 0) continue;
+        const w = a.mean + (this.craneQueueWaitsAt[s]?.mean ?? 0);
+        if (w > worst) {
+          worst = w;
+          sid = s;
+        }
+      }
+      if (!sid) sid = [...c.serves].find((s) => this.factory.stations.some((d) => d.id === s && d.needsCrane)) ?? [...c.serves][0] ?? '';
+      if (!sid) continue;
+      const name = c.def.name.split(' ')[0];
+      let queueWait = 0;
+      for (const s of c.serves) queueWait = Math.max(queueWait, this.craneQueueWaitsAt[s]?.mean ?? 0);
+      out.push({
+        stationId: sid,
+        cause: 'crane',
+        resourceId: c.def.id,
+        util: c.util,
+        waitMin: c.waits.mean + queueWait,
+        waitScale: 45,
+        describe: (pct, wait) => `Crane ${name} busy ${pct}% — work waits ${wait} for the crane`,
+      });
+    }
+    out.push({
+      stationId: this.st.casting.def.id,
+      cause: 'concrete',
+      resourceId: this.factory.batchingPlant.id,
+      util: this.batching.util,
+      waitMin: this.batching.waits.mean + this.concreteQueueWaits.mean,
+      waitScale: 30,
+      describe: (pct, wait) => `Batching plant busy ${pct}% — casting waits ${wait} for concrete`,
+    });
+    {
+      out.push({
+        stationId: this.st.dispatch.def.id,
+        cause: 'trucks',
+        resourceId: 'trucks',
+        util: this.trucks.length ? this.truckUtil : 1,
+        waitMin: this.truckShort * 60,
+        waitScale: 60,
+        describe: (pct) => `Trucks out ${pct}% of the time — loads wait for a free truck`,
+      });
+    }
+    return out;
+  }
+
+  private updateBottleneck(on: boolean) {
+    const prev = this.bottleneck;
+    const next = pickBottleneck(this.candidates(), prev);
+    this.bottleneck = next;
+    if (next && on && (!prev || prev.stationId !== next.stationId || prev.cause !== next.cause || prev.resourceId !== next.resourceId)) {
+      const st = this.factory.stations.find((s) => s.id === next.stationId);
+      if (prev) this.pushEvent('warn', `Bottleneck moved to ${st?.name ?? next.stationId}: ${next.reason}`, 'station', next.stationId);
+    }
+    if (this.recording && on && next) {
+      this.stats.bnSamples += 1;
+      this.stats.bnCount[next.stationId] = (this.stats.bnCount[next.stationId] ?? 0) + 1;
+      this.stats.bnReason[next.stationId] = next.reason;
+    }
+  }
+
+  private cleanup() {
+    for (const [id, pr] of this.pieces) {
+      if (pr.deliveredAt !== undefined && this.t - pr.deliveredAt > C.keepDeliveredMin && !pr.truck) {
+        this.pieces.delete(id);
+        this.purgedTotal += 1;
+      }
+    }
+  }
+
+  private record(dt: number) {
+    this.stats.minutes += dt;
+    this.stats.wipSum += this.wip() * dt;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Derived values
+  // ---------------------------------------------------------------------------
+
+  wip(): number {
+    return this.releasedTotal - this.deliveredTotal;
+  }
+
+  countLate(): number {
+    let n = 0;
+    for (const pr of this.pieces.values()) if (pr.deliveredAt === undefined && this.t > pr.p.dueAt) n += 1;
+    for (const pr of this.backlog) if (this.t > pr.p.dueAt) n += 1;
+    return n;
+  }
+
+  pushEvent(level: EventLevel, text: string, kind?: SelectionKind, id?: string) {
+    this.events.unshift({ id: `ev-${++this.eventSeq}`, t: this.t, level, text, ref: kind && id ? { kind, id } : undefined });
+    if (this.events.length > 50) this.events.length = 50;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Positions (for drawing)
+  // ---------------------------------------------------------------------------
+
+  private markPiece(pr: PieceRt, minutes: number) {
+    pr.from = this.piecePos(pr);
+    pr.fromT = this.t;
+    pr.toT = this.t + minutes;
+  }
+
+  private markMold(m: MoldRt, minutes: number) {
+    m.from = this.moldPos(m);
+    m.fromT = this.t;
+    m.toT = this.t + minutes;
+  }
+
+  slotPos(st: StationRt, slot: number): Vec2 {
+    return st.kind === 'rebar'
+      ? benchSlot(st.def.footprint, slot, st.def.capacity)
+      : stationSlot(st.def.footprint, slot, st.def.capacity);
+  }
+
+  private finishingQueuePos(i: number): Vec3 {
+    return stackPos(this.st.finishing.def.queueAt, i, { perLayer: 3, spacing: 4, dy: 0.5 });
+  }
+
+  piecePos(pr: PieceRt): Vec3 {
+    const target = this.pieceTarget(pr);
+    if (pr.from && this.t < pr.toT && pr.toT > pr.fromT) return lerp3(pr.from, target, (this.t - pr.fromT) / (pr.toT - pr.fromT));
+    return target;
+  }
+
+  private pieceTarget(pr: PieceRt): Vec3 {
+    const L = this.factory.layout;
+    const p = pr.p;
+    if (pr.carriedBy) {
+      const c = pr.carriedBy;
+      return { x: c.x, y: Math.max(0, c.hookY - 1.2), z: c.z };
+    }
+    if (pr.truck) return this.onTruckPos(pr.truck, pr.truck.pieces.indexOf(pr));
+    const stage = p.stage;
+    if (stage === 'planned' || stage === 'rebar') {
+      const st = this.st.rebar;
+      if (pr.job) return v3(benchSlot(st.def.footprint, pr.job.slot, st.def.capacity), 0.3);
+      return stackPos(st.def.queueAt, Math.max(0, st.queue.indexOf(pr)), { perLayer: 3, spacing: 2.2, dy: 0.35 });
+    }
+    if (stage === 'moldPrep' || (stage === 'placement' && pr.job?.phase !== 'work')) return this.bufferPos(pr);
+    if (stage === 'placement' || stage === 'casting' || stage === 'curing' || stage === 'demolding') {
+      if (pr.mold) {
+        const m = this.moldPos(pr.mold);
+        return { x: m.x, y: m.y + MOLD_DECK, z: m.z };
+      }
+      return v3(this.st[stage].def.queueAt);
+    }
+    if (stage === 'finishing') {
+      const st = this.st.finishing;
+      if (pr.job) return v3(this.slotPos(st, pr.job.slot), 0.4);
+      return this.finishingQueuePos(Math.max(0, st.queue.indexOf(pr)));
+    }
+    if (stage === 'storage' || stage === 'dispatch') return this.yardPos(pr);
+    return v3(L.siteExit);
+  }
+
+  private bufferPos(pr: PieceRt): Vec3 {
+    const i = Math.max(0, this.cageBuffer.indexOf(pr));
+    return stackPos(this.st.moldPrep.def.queueAt, i, { perLayer: 3, spacing: 2.6, dy: 0.4 });
+  }
+
+  private yardPos(pr: PieceRt): Vec3 {
+    const L = this.factory.layout;
+    if (pr.yardSlot === undefined) return v3(this.st.storage.def.queueAt);
+    const slot = L.yardSlots[pr.yardSlot]!;
+    const stack = this.yard[pr.yardSlot]!;
+    let y = 0;
+    for (const o of stack) {
+      if (o === pr) break;
+      y += this.factory.pieceTypes[o.p.type].dims.height + 0.12;
+    }
+    return { x: slot.x, y, z: slot.z };
+  }
+
+  private onTruckPos(tr: TruckRt, i: number): Vec3 {
+    const dx = Math.cos(tr.heading);
+    const dz = -Math.sin(tr.heading);
+    const back = -1.2;
+    return { x: tr.pos.x + dx * back, y: 1.3 + Math.max(0, i) * 0.35, z: tr.pos.z + dz * back };
+  }
+
+  moldPos(m: MoldRt): Vec3 {
+    const target = this.moldTarget(m);
+    if (m.from && this.t < m.toT && m.toT > m.fromT) return lerp3(m.from, target, (this.t - m.fromT) / (m.toT - m.fromT));
+    return target;
+  }
+
+  private moldTarget(m: MoldRt): Vec3 {
+    const pr = m.piece;
+    if (!pr) {
+      let level = 0;
+      for (const o of this.molds) {
+        if (o === m) break;
+        if (o.def.kind === m.def.kind && !o.piece) level += 1;
+      }
+      return moldStorePos(this.factory.layout.moldStore, m.def.kind, level);
+    }
+    const stage = pr.p.stage;
+    if (stage === 'curing' || (stage === 'demolding' && !pr.job)) return rackSlot(this.st.curing.def.footprint, pr.rackSlot ?? 0);
+    if (stage === 'moldPrep' || stage === 'placement' || stage === 'casting' || stage === 'demolding') {
+      const st = this.st[stage];
+      if (pr.job) return v3(this.slotPos(st, pr.job.slot));
+      return moldQueuePos(st.def.queueAt, Math.max(0, st.queue.indexOf(pr)));
+    }
+    return moldStorePos(this.factory.layout.moldStore, m.def.kind, 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Snapshot and checks
+  // ---------------------------------------------------------------------------
+
+  snapshot(): SimSnapshot {
+    return buildSnapshot(this);
+  }
+
+  /** Where every piece is; used by tests to prove nothing is lost or duplicated. */
+  audit(): { created: number; backlog: number; live: number; delivered: number; purged: number; problems: string[] } {
+    const problems: string[] = [];
+    const seen = new Map<string, number>();
+    const mark = (pr: PieceRt, where: string) => {
+      seen.set(pr.p.id, (seen.get(pr.p.id) ?? 0) + 1);
+      if ((seen.get(pr.p.id) ?? 0) > 1) problems.push(`${pr.p.id} also in ${where}`);
+    };
+    for (const pr of this.backlog) mark(pr, 'backlog');
+    for (const st of this.stationList) {
+      for (const pr of st.queue) mark(pr, `${st.kind} queue`);
+      for (const j of st.active) mark(j.pr, `${st.kind} active`);
+    }
+    for (const tr of this.trucks) for (const pr of tr.pieces) if (!pr.job && pr.deliveredAt === undefined) mark(pr, `truck ${tr.def.id}`);
+    let live = 0;
+    let delivered = 0;
+    for (const pr of this.pieces.values()) {
+      if (pr.deliveredAt !== undefined) {
+        delivered += 1;
+        continue;
+      }
+      live += 1;
+      const n = seen.get(pr.p.id) ?? 0;
+      if (n !== 1) problems.push(`${pr.p.id} (${pr.p.stage}) found in ${n} places`);
+    }
+    for (const m of this.molds) {
+      if (m.piece && m.piece.mold !== m) problems.push(`mold ${m.def.id} and piece ${m.piece.p.id} disagree`);
+    }
+    for (const pr of this.pieces.values()) {
+      if (pr.mold && pr.mold.piece !== pr) problems.push(`piece ${pr.p.id} points at mold ${pr.mold.def.id} that holds another`);
+    }
+    return { created: this.createdTotal, backlog: this.backlog.length, live, delivered, purged: this.purgedTotal, problems };
+  }
+}

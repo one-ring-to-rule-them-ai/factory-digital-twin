@@ -1,51 +1,77 @@
 /**
- * PLACEHOLDER HUD overlay. Owned by agent C (src/ui), who will replace it.
- * The overlay root ignores pointer events; each card re-enables them so the 3D scene stays clickable.
+ * HUD overlay over the 3D scene (agent C). Cards sit at the edges so the middle of the
+ * factory stays visible; the root ignores the pointer so the scene stays clickable.
+ *
+ *   [ top bar ...................................................... ]
+ *   [ KPI tiles ]                                     [ details card ]
+ *                       (factory stays visible)
+ *   [ piece journey ]                                 [ resource list ]
  */
-import { useTwinStore, SPEEDS } from '@/store/useTwinStore';
-import { formatDayClock } from '@/lib/time';
+import { useCallback, useEffect, useState } from 'react';
+import clsx from 'clsx';
+import { useTwinStore } from '@/store/useTwinStore';
+import { TopBar } from './TopBar';
+import { KpiCards } from './KpiCards';
+import { DetailsCard } from './DetailsCard';
+import { JourneyTracker } from './JourneyTracker';
+import { ResourceList } from './ResourceList';
+import { WhatIfDrawer } from './WhatIfDrawer';
+import './hud.css';
+
+function useMediaQuery(query: string): boolean {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
 
 export default function Hud() {
-  const kpis = useTwinStore((s) => s.snapshot.kpis);
-  const t = useTwinStore((s) => s.snapshot.t);
-  const bottleneck = useTwinStore((s) => s.snapshot.bottleneck);
-  const factory = useTwinStore((s) => s.factory);
-  const selection = useTwinStore((s) => s.selection);
-  const playing = useTwinStore((s) => s.playing);
-  const speed = useTwinStore((s) => s.speed);
-  const { togglePlay, setSpeed } = useTwinStore.getState();
-  const bn = bottleneck && factory.stations.find((s) => s.id === bottleneck.stationId);
+  const compact = useMediaQuery('(max-width: 1180px), (max-height: 760px)');
+  const [whatIf, setWhatIf] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(!compact);
+  const [listOpen, setListOpen] = useState(!compact);
+
+  // Small screens start with the bottom panels folded; they can still be opened.
+  useEffect(() => {
+    setJourneyOpen(!compact);
+    setListOpen(!compact);
+  }, [compact]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const s = useTwinStore.getState();
+      if (e.key === 'Escape' && !whatIf) s.select(null);
+      if (e.key === ' ' && tag !== 'BUTTON') {
+        e.preventDefault();
+        s.togglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [whatIf]);
+
+  const closeWhatIf = useCallback(() => setWhatIf(false), []);
 
   return (
-    <div className="hud">
-      <div className="card" style={{ position: 'absolute', top: 16, left: 16, padding: 16, minWidth: 280 }}>
-        <div style={{ fontWeight: 700 }}>
-          {factory.name} <span className="pill">Sample data</span>
-        </div>
-        <div style={{ color: 'var(--text-muted)', marginTop: 4 }}>{formatDayClock(t)}</div>
-        <div style={{ marginTop: 8 }}>
-          Finished today: <b>{kpis.finishedToday}</b> / {kpis.targetPerDay} · On time: <b>{kpis.onTimePct.toFixed(0)}%</b> · WIP:{' '}
-          <b>{kpis.wip}</b>
-        </div>
-        {bn && (
-          <div style={{ marginTop: 6 }}>
-            Bottleneck: <b>{bn.name}</b> — {bottleneck!.reason}
-          </div>
-        )}
-        <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
-          <button onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
-          {SPEEDS.map((s) => (
-            <button key={s} onClick={() => setSpeed(s)} style={{ fontWeight: s === speed ? 700 : 400 }}>
-              {s}×
-            </button>
-          ))}
-        </div>
-        {selection && (
-          <div style={{ marginTop: 8, color: 'var(--text-muted)' }}>
-            Selected: {selection.kind} {selection.id}
-          </div>
-        )}
+    <div className={clsx('hud ui-hud', compact && 'is-compact', whatIf && 'is-whatif')}>
+      <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
+      <div className="ui-left-top">
+        <KpiCards />
       </div>
+      <div className="ui-right">
+        <DetailsCard />
+        <ResourceList collapsed={!listOpen} onToggle={() => setListOpen((o) => !o)} />
+      </div>
+      <div className="ui-left-bottom">
+        <JourneyTracker collapsed={!journeyOpen} onToggle={() => setJourneyOpen((o) => !o)} />
+      </div>
+      {whatIf && <WhatIfDrawer onClose={closeWhatIf} />}
     </div>
   );
 }

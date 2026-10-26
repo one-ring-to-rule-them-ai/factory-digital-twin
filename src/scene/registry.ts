@@ -1,0 +1,53 @@
+/**
+ * Where moving things are drawn *right now* (after smoothing). Animated subsystems write here each
+ * frame; markers, workers and attached items read it. Plain module state: no React re-renders.
+ */
+import type { SelectionKind } from '@/types/factory';
+
+export interface Displayed {
+  x: number;
+  /** Base height (where a hover outline is drawn). */
+  y: number;
+  z: number;
+  /** Outline size in local axes (w along local x, d along local z). */
+  w: number;
+  d: number;
+  rotY: number;
+  /** Height where a selection pin should sit. */
+  top: number;
+  visible: boolean;
+  /** Optional pin location when it differs from the outline centre (e.g. a crane's trolley). */
+  pinX?: number;
+  pinZ?: number;
+}
+
+const entries = new Map<string, Displayed>();
+
+const keyOf = (kind: SelectionKind, id: string) => `${kind}:${id}`;
+
+/** Get or create the mutable entry for an entity. */
+export function displayed(kind: SelectionKind, id: string): Displayed {
+  const k = keyOf(kind, id);
+  let e = entries.get(k);
+  if (!e) {
+    e = { x: 0, y: 0, z: 0, w: 1, d: 1, rotY: 0, top: 1, visible: false };
+    entries.set(k, e);
+  }
+  return e;
+}
+
+export const peekDisplayed = (kind: SelectionKind, id: string) => entries.get(keyOf(kind, id));
+
+/** Drop entries of `kind` whose id is not in `keep`. */
+export function pruneDisplayed(kind: SelectionKind, keep: Set<string>) {
+  const prefix = `${kind}:`;
+  for (const k of entries.keys()) {
+    if (k.startsWith(prefix) && !keep.has(k.slice(prefix.length))) entries.delete(k);
+  }
+}
+
+/** Current hook position of each crane (smoothed), for pieces hanging from it. */
+export const hookPos = new Map<string, { x: number; y: number; z: number }>();
+
+/** Requested camera focus point (e.g. after a double-click); the camera rig eases toward it. */
+export const cameraFocus: { x: number; z: number; pending: boolean } = { x: 0, z: 0, pending: false };

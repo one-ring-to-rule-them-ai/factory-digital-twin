@@ -1,0 +1,288 @@
+/**
+ * All precast pieces, drawn with instancing (one solid + one rebar-cage mesh per piece type).
+ *
+ * Look by stage: rebar -> cage; mold prep -> hidden (mold is empty, being cleaned);
+ * placement -> cage in mold; casting -> cage with concrete rising; curing onward -> solid concrete.
+ * Positions glide toward the snapshot (with a small lift when travelling far, like a crane move);
+ * pieces on trucks or crane hooks are glued to them.
+ */
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useTwinStore } from '@/store/useTwinStore';
+import { PIECE_TYPES, type Piece, type PieceType, type SimSnapshot } from '@/types/factory';
+import { palette, pieceColor, statusColor, moldStatusColor } from '@/lib/theme';
+import { buildPieceGeometries, visualHeight } from './pieceGeometry';
+import { displayed, hookPos, peekDisplayed, pruneDisplayed } from './registry';
+import { ringQueue } from './ProgressRings';
+import { damp, dampAngle, pickHandlers } from './util';
+
+const MAX_PER_TYPE = 700;
+/** Height of a mold's base plate; pieces in a mold sit on top of it. */
+export const MOLD_H = 0.3;
+/** Truck bed height and centre (truck-local, truck faces +x). */
+export const TRUCK_BED = { y: 1.35, x: -1.5 };
+
+type Look = 'hidden' | 'cage' | 'cast' | 'solid';
+
+function lookOf(p: Piece): Look {
+  if (p.stage === 'planned' || p.stage === 'delivered' || p.status === 'done') return 'hidden';
+  switch (p.stage) {
+    case 'rebar':
+    case 'placement':
+      return 'cage';
+    case 'moldPrep':
+      return p.status === 'inProcess' ? 'hidden' : 'cage';
+    case 'casting':
+      return p.status === 'inProcess' ? 'cast' : 'cage';
+    default:
+      return 'solid';
+  }
+}
+
+const IN_MOLD = new Set(['moldPrep', 'placement', 'casting', 'curing', 'demolding']);
+export const isInMold = (p: Piece) => !!p.moldId && IN_MOLD.has(p.stage);
+
+interface Disp {
+  pos: THREE.Vector3;
+  rotY: number;
+}
+
+const colors = {
+  rework: new THREE.Color(statusColor.bad),
+  accent: new THREE.Color(palette.accent),
+  rebar: new THREE.Color('#b0603a'),
+  casting: new THREE.Color(statusColor.busy),
+  curing: new THREE.Color(moldStatusColor.curing),
+  ready: new THREE.Color(statusColor.ok),
+};
+// Theme piece colours, pulled a bit toward darker concrete so pieces read on the light floor.
+const typeColor = Object.fromEntries(
+  PIECE_TYPES.map((t) => [t, new THREE.Color(pieceColor[t]).lerp(new THREE.Color('#8e96a3'), 0.3)]),
+) as Record<
+  PieceType,
+  THREE.Color
+>;
+
+const tmpObj = new THREE.Object3D();
+const tmpCol = new THREE.Color();
+const target = new THREE.Vector3();
+
+/** Where each truck-borne piece sits, in truck-local coordinates. */
+function truckSlots(snap: SimSnapshot, heights: Record<PieceType, number>) {
+  const out = new Map<string, { truckId: string; y: number; i: number }>();
+  for (const tr of Object.values(snap.trucks)) {
+    let y = TRUCK_BED.y;
+    tr.pieceIds.forEach((id, i) => {
+      const p = snap.pieces.find((q) => q.id === id);
+      out.set(id, { truckId: tr.id, y, i });
+      y += (p ? heights[p.type] : 0.3) + 0.08;
+    });
+  }
+  return out;
+}
+
+export default function Pieces() {
+  const factory = useTwinStore((s) => s.factory);
+  const geos = useMemo(() => buildPieceGeometries(factory.pieceTypes), [factory]);
+  useEffect(
+    () => () => Object.values(geos).forEach((g) => (g.solid.dispose(), g.cage.dispose())),
+    [geos],
+  );
+  const heights = useMemo(
+    () => Object.fromEntries(PIECE_TYPES.map((t) => [t, visualHeight(factory.pieceTypes[t])])) as Record<PieceType, number>,
+    [factory],
+  );
+
+  const solidMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.85, color: '#ffffff' }), []);
+  const cageMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1, color: '#ffffff' }), []);
+
+  const solidRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
+  const cageRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
+  /** instanceId -> piece id, per mesh. */
+  const solidIds = useRef<Record<PieceType, string[]>>(Object.fromEntries(PIECE_TYPES.map((t) => [t, []])) as never);
+  const cageIds = useRef<Record<PieceType, string[]>>(Object.fromEntries(PIECE_TYPES.map((t) => [t, []])) as never);
+  const disp = useRef(new Map<string, Disp>());
+
+  useFrame((_, dt) => {
+    const st = useTwinStore.getState();
+    const snap = st.snapshot;
+    const sel = st.selection;
+    const hov = st.hover;
+    const f = damp(5, dt);
+    const slots = truckSlots(snap, heights);
+    const carried = new Map<string, string>();
+    for (const c of Object.values(snap.cranes)) if (c.carryingPieceId) carried.set(c.carryingPieceId, c.id);
+
+    const nSolid: Record<string, number> = {};
+    const nCage: Record<string, number> = {};
+    for (const t of PIECE_TYPES) {
+      nSolid[t] = 0;
+      nCage[t] = 0;
+    }
+    const seen = new Set<string>();
+
+    for (const p of snap.pieces) {
+      const spec = factory.pieceTypes[p.type];
+      let look = lookOf(p);
+      let attached = false;
+      let rotY = p.rotY ?? 0;
+      const slot = slots.get(p.id);
+      const craneId = carried.get(p.id);
+      if (slot) {
+        const tr = snap.trucks[slot.truckId];
+        const td = peekDisplayed('truck', slot.truckId);
+        if (!tr?.onSite || !td?.visible) look = 'hidden';
+        else {
+          const lx = TRUCK_BED.x;
+          const c = Math.cos(td.rotY);
+          const s = Math.sin(td.rotY);
+          target.set(td.x + lx * c, slot.y, td.z - lx * s);
+          rotY = td.rotY;
+          attached = true;
+        }
+      } else if (craneId && hookPos.has(craneId)) {
+        const h = hookPos.get(craneId)!;
+        target.set(h.x, Math.max(0, h.y - 0.9 - heights[p.type]), h.z);
+        attached = true;
+      } else {
+        target.set(p.pos.x, p.pos.y + (isInMold(p) ? MOLD_H : 0), p.pos.z);
+      }
+
+      // Smooth display state.
+      let d = disp.current.get(p.id);
+      if (!d) {
+        d = { pos: target.clone(), rotY };
+        disp.current.set(p.id, d);
+      }
+      const far = Math.hypot(target.x - d.pos.x, target.z - d.pos.z);
+      if (attached || far > 90) {
+        d.pos.copy(target);
+        d.rotY = rotY;
+      } else {
+        d.pos.lerp(target, f);
+        d.rotY = dampAngle(d.rotY, rotY, 6, dt);
+      }
+      const lift = attached ? 0 : Math.min(3.5, far * 0.4);
+      seen.add(p.id);
+
+      const h = look === 'solid' || look === 'cast' ? heights[p.type] : heights[p.type] * 0.8;
+      const reg = displayed('piece', p.id);
+      reg.x = d.pos.x;
+      reg.y = d.pos.y + lift;
+      reg.z = d.pos.z;
+      reg.w = spec.dims.length + 0.6;
+      reg.d = spec.dims.width + 0.6;
+      reg.rotY = d.rotY;
+      reg.top = reg.y + h + 0.4;
+      reg.visible = look !== 'hidden';
+      if (look === 'hidden') continue;
+
+      const isSel = sel?.kind === 'piece' && sel.id === p.id;
+      const isHov = hov?.kind === 'piece' && hov.id === p.id;
+      const tint = (base: THREE.Color) => {
+        tmpCol.copy(base);
+        if (p.status === 'rework') tmpCol.lerp(colors.rework, 0.45);
+        if (isSel) tmpCol.lerp(colors.accent, 0.4);
+        else if (isHov) tmpCol.lerp(colors.accent, 0.22);
+        return tmpCol;
+      };
+
+      tmpObj.position.set(d.pos.x, d.pos.y + lift, d.pos.z);
+      tmpObj.rotation.set(0, d.rotY, 0);
+
+      if (look === 'cage' || look === 'cast') {
+        const mesh = cageRefs.current[p.type];
+        const i = nCage[p.type]!;
+        if (mesh && i < MAX_PER_TYPE) {
+          tmpObj.scale.set(1, 1, 1);
+          tmpObj.updateMatrix();
+          mesh.setMatrixAt(i, tmpObj.matrix);
+          mesh.setColorAt(i, tint(colors.rebar));
+          cageIds.current[p.type][i] = p.id;
+          nCage[p.type] = i + 1;
+        }
+      }
+      if (look === 'solid' || look === 'cast') {
+        const mesh = solidRefs.current[p.type];
+        const i = nSolid[p.type]!;
+        if (mesh && i < MAX_PER_TYPE) {
+          const fill = look === 'cast' ? Math.max(0.08, Math.min(1, p.progress)) : 1;
+          tmpObj.scale.set(1, fill, 1);
+          tmpObj.updateMatrix();
+          mesh.setMatrixAt(i, tmpObj.matrix);
+          mesh.setColorAt(i, tint(typeColor[p.type]));
+          solidIds.current[p.type][i] = p.id;
+          nSolid[p.type] = i + 1;
+        }
+      }
+
+      // Progress rings: casting (blue), curing (purple), ready to demold (green).
+      const ready = (p.stage === 'curing' && p.progress >= 1) || (p.stage === 'demolding' && p.status === 'waiting');
+      if (look === 'cast' || (p.stage === 'curing' && p.status !== 'moving') || ready) {
+        ringQueue.push({
+          x: d.pos.x,
+          y: d.pos.y + lift + h + 1.6,
+          z: d.pos.z,
+          progress: ready ? 1 : Math.max(0.02, Math.min(1, p.progress)),
+          color: ready ? colors.ready : look === 'cast' ? colors.casting : colors.curing,
+        });
+      }
+    }
+
+    for (const t of PIECE_TYPES) {
+      for (const [mesh, n] of [
+        [solidRefs.current[t], nSolid[t]!],
+        [cageRefs.current[t], nCage[t]!],
+      ] as const) {
+        if (!mesh) continue;
+        mesh.count = n;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.boundingSphere = null; // recomputed lazily for raycasting
+      }
+    }
+    for (const id of disp.current.keys()) if (!seen.has(id)) disp.current.delete(id);
+    pruneDisplayed('piece', seen);
+  }, -1);
+
+  const handlers = (ids: MutableRefObject<Record<PieceType, string[]>>, t: PieceType) =>
+    pickHandlers((e) => {
+      const id = e.instanceId !== undefined ? ids.current[t][e.instanceId] : undefined;
+      return id ? { kind: 'piece', id } : null;
+    });
+
+  return (
+    <group>
+      {PIECE_TYPES.map((t) => (
+        <group key={t}>
+          <instancedMesh
+            ref={(m) => {
+              if (m) {
+                solidRefs.current[t] = m;
+                if (!m.instanceColor) m.setColorAt(0, typeColor[t]);
+              }
+            }}
+            args={[geos[t].solid, solidMat, MAX_PER_TYPE]}
+            castShadow
+            receiveShadow
+            frustumCulled={false}
+            {...handlers(solidIds, t)}
+          />
+          <instancedMesh
+            ref={(m) => {
+              if (m) {
+                cageRefs.current[t] = m;
+                if (!m.instanceColor) m.setColorAt(0, colors.rebar);
+              }
+            }}
+            args={[geos[t].cage, cageMat, MAX_PER_TYPE]}
+            castShadow
+            frustumCulled={false}
+            {...handlers(cageIds, t)}
+          />
+        </group>
+      ))}
+    </group>
+  );
+}

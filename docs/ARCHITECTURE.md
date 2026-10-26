@@ -10,7 +10,7 @@ npm run dev        # http://localhost:5173
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run
 npm run build      # typecheck + vite build
-npm run screenshot -- http://localhost:5173 screenshots/app.png 2500   # needs a running dev server
+npm run screenshot -- http://localhost:5183   # needs a running dev server; writes docs/screenshots/
 ```
 
 ## Data flow
@@ -111,11 +111,11 @@ Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
    subscribe with narrow selectors in React components.
 8. Code style: small typed modules, comments only where they help.
 
-## Stub sim behaviour (until A replaces it)
+## Simulation behaviour
 
-1-minute ticks, warms up 2 days + 3 h, so the first snapshot is Day 3 09:00 with a busy plant.
-Pieces jump between station queues (no travel animation). Positions are already in world
-coordinates: queue pieces line up at `queueAt`, active pieces sit on a grid inside the footprint,
-stored pieces stack on `yardSlots`, loaded pieces sit on their truck. Molds follow their piece or sit
-in `moldStore`. With the baseline scenario, molds (ambient curing ~14 h) are the bottleneck;
-steam curing lifts output from ~18 to ~29 pieces/day.
+Fixed sub-steps of at most 1 sim minute; seeded random streams per concern, so what-if runs compare
+fairly. The live sim warms up to Day 3 09:00. Each day `demandPerDay` pieces are planned in orders;
+they flow rebar -> mold prep -> placement -> casting -> curing (~10 h, ~5 h with steam) -> demolding
+-> finishing/QC -> yard -> dispatch. Cranes, molds, crews, the batching plant and trucks are shared
+and can break down. The bottleneck scores each limiting resource by on-shift busyness and the wait
+it causes; with the baseline scenario it is the molds tied up in curing. See `src/sim/engine.ts`.

@@ -1,0 +1,62 @@
+/** Search over everything the details card can show. Pure; called on each keystroke. */
+import type { FactoryDef, Selection, SimSnapshot } from '@/types/factory';
+import { craneName, crewName, moldName, projectName, stationName, truckName } from './lookup';
+
+export interface SearchHit {
+  sel: Selection;
+  title: string;
+  sub: string;
+}
+
+const kindLabel: Record<Selection['kind'], string> = {
+  station: 'Step',
+  crane: 'Crane',
+  mold: 'Mold',
+  crew: 'Crew',
+  truck: 'Truck',
+  batchingPlant: 'Plant',
+  piece: 'Piece',
+};
+
+export const searchKindLabel = (k: Selection['kind']) => kindLabel[k];
+
+function allItems(f: FactoryDef, snap: SimSnapshot): (SearchHit & { text: string })[] {
+  const items: (SearchHit & { text: string })[] = [];
+  const add = (sel: Selection, title: string, sub: string, extra = '') =>
+    items.push({ sel, title, sub, text: `${title} ${sub} ${extra} ${sel.id}`.toLowerCase() });
+
+  for (const s of f.stations) add({ kind: 'station', id: s.id }, stationName(f, s.id), `Step ${s.step}`, s.kind);
+  for (const c of f.cranes) add({ kind: 'crane', id: c.id }, craneName(f, c.id), `${c.capacityT} t ${c.kind}`);
+  for (const id of Object.keys(snap.molds)) add({ kind: 'mold', id }, moldName(id), 'Mold');
+  for (const t of f.trucks) {
+    if (snap.trucks[t.id]) add({ kind: 'truck', id: t.id }, truckName(f, t.id), t.plate);
+  }
+  for (const c of f.crews) add({ kind: 'crew', id: c.id }, crewName(f, c.id), `${c.workers} workers`);
+  add({ kind: 'batchingPlant', id: f.batchingPlant.id }, f.batchingPlant.name, 'Concrete supply', 'batching concrete');
+  for (const p of snap.pieces) {
+    add(
+      { kind: 'piece', id: p.id },
+      p.mark,
+      `${f.pieceTypes[p.type].label} · ${p.orderId}`,
+      `${projectName(f, p.projectId)} ${p.orderId}`,
+    );
+  }
+  return items;
+}
+
+export function search(f: FactoryDef, snap: SimSnapshot, query: string, limit = 8): SearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const scored: { hit: SearchHit; score: number }[] = [];
+  for (const it of allItems(f, snap)) {
+    const title = it.title.toLowerCase();
+    let score = -1;
+    if (title === q || it.sel.id === q) score = 0;
+    else if (title.startsWith(q)) score = 1;
+    else if (title.includes(q)) score = 2;
+    else if (it.text.includes(q)) score = 3;
+    if (score >= 0) scored.push({ hit: { sel: it.sel, title: it.title, sub: it.sub }, score });
+  }
+  scored.sort((a, b) => a.score - b.score || a.hit.title.localeCompare(b.hit.title));
+  return scored.slice(0, limit).map((s) => s.hit);
+}

@@ -1,0 +1,216 @@
+/**
+ * Molds / casting beds: a steel base plate plus four side rails, instanced.
+ * Base tone shows oiling (prep); rail colour shows status (free, prep, in use, curing, ready, down).
+ * Molds holding a piece follow that piece; free molds stack by kind in the mold store.
+ */
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useTwinStore } from '@/store/useTwinStore';
+import { MOLD_KINDS, type MoldKind, type MoldState, type SimSnapshot } from '@/types/factory';
+import { moldStatusColor, palette, statusColor } from '@/lib/theme';
+import { geo } from './materials';
+import { displayed, peekDisplayed, pruneDisplayed } from './registry';
+import { MOLD_H } from './Pieces';
+import { damp, dampAngle, pickHandlers } from './util';
+
+const MAX = 160;
+const RAIL_H = 0.28;
+const RAIL_T = 0.14;
+
+const base = {
+  steel: new THREE.Color('#aeb6c3'),
+  oiled: new THREE.Color('#717b8c'),
+  down: new THREE.Color('#f3a3a3'),
+};
+const rail = Object.fromEntries(
+  Object.entries(moldStatusColor).map(([k, v]) => [k, new THREE.Color(v)]),
+) as Record<MoldState['status'], THREE.Color>;
+const readyColor = new THREE.Color(statusColor.ok);
+const freeRail = new THREE.Color('#8b95a7');
+const accent = new THREE.Color(palette.accent);
+
+interface Disp {
+  pos: THREE.Vector3;
+  rotY: number;
+}
+
+const tmp = new THREE.Object3D();
+const tmpCol = new THREE.Color();
+const goal = new THREE.Vector3();
+
+export default function Molds() {
+  const factory = useTwinStore((s) => s.factory);
+  const dims = useMemo(() => {
+    const out = {} as Record<MoldKind, { length: number; width: number }>;
+    for (const k of MOLD_KINDS) {
+      const d = factory.molds.find((m) => m.kind === k);
+      out[k] = { length: d?.length ?? 6, width: d?.width ?? 2 };
+    }
+    return out;
+  }, [factory]);
+
+  /** Row (z) of each kind inside the mold store, widest first. */
+  const storeRows = useMemo(() => {
+    const ms = factory.layout.moldStore;
+    const rows = {} as Record<MoldKind, { x: number; z: number }>;
+    const gap = 0.2;
+    const total = MOLD_KINDS.reduce((s, k) => s + dims[k].width, 0) + gap * (MOLD_KINDS.length - 1);
+    let z = ms.z - total / 2;
+    for (const k of MOLD_KINDS) {
+      rows[k] = { x: ms.x - ms.w / 2 + dims[k].length / 2 + 0.4, z: z + dims[k].width / 2 };
+      z += dims[k].width + gap;
+    }
+    return rows;
+  }, [factory, dims]);
+
+  const baseRef = useRef<THREE.InstancedMesh | null>(null);
+  const railRef = useRef<THREE.InstancedMesh | null>(null);
+  const ids = useRef<string[]>([]);
+  const disp = useRef(new Map<string, Disp>());
+  const materials = useMemo(
+    () => ({
+      base: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.25 }),
+      rail: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0.1 }),
+    }),
+    [],
+  );
+
+  useFrame((_, dt) => {
+    const st = useTwinStore.getState();
+    const snap: SimSnapshot = st.snapshot;
+    const baseMesh = baseRef.current;
+    const railMesh = railRef.current;
+    if (!baseMesh || !railMesh) return;
+    const f = damp(5, dt);
+    const stackLevel: Partial<Record<MoldKind, number>> = {};
+    const seen = new Set<string>();
+    const pieceById = new Map(snap.pieces.map((p) => [p.id, p]));
+    let n = 0;
+
+    for (const m of Object.values(snap.molds)) {
+      if (n >= MAX) break;
+      const { length: L, width: W } = dims[m.kind];
+      const piece = m.pieceId ? pieceById.get(m.pieceId) : undefined;
+      const pd = m.pieceId ? peekDisplayed('piece', m.pieceId) : undefined;
+      let rotY = 0;
+      let follow = false;
+      if (piece && pd) {
+        goal.set(pd.x, Math.max(0, pd.y - MOLD_H), pd.z);
+        rotY = pd.rotY;
+        follow = true;
+      } else if (!m.pieceId && (m.status === 'free' || (m.status === 'down' && !m.stationId))) {
+        const lvl = stackLevel[m.kind] ?? 0;
+        stackLevel[m.kind] = lvl + 1;
+        const row = storeRows[m.kind];
+        goal.set(row.x, lvl * (MOLD_H + RAIL_H + 0.05), row.z);
+      } else {
+        goal.set(m.pos.x, 0, m.pos.z);
+      }
+
+      let d = disp.current.get(m.id);
+      if (!d) {
+        d = { pos: goal.clone(), rotY };
+        disp.current.set(m.id, d);
+      }
+      const far = Math.hypot(goal.x - d.pos.x, goal.z - d.pos.z);
+      if (follow || far > 90) {
+        d.pos.copy(goal);
+        d.rotY = rotY;
+      } else {
+        d.pos.lerp(goal, f);
+        d.rotY = dampAngle(d.rotY, rotY, 6, dt);
+      }
+      const lift = follow ? 0 : Math.min(3, far * 0.4);
+      const y = d.pos.y + lift;
+      seen.add(m.id);
+
+      const reg = displayed('mold', m.id);
+      reg.x = d.pos.x;
+      reg.y = y;
+      reg.z = d.pos.z;
+      reg.w = L + 0.5;
+      reg.d = W + 0.5;
+      reg.rotY = d.rotY;
+      reg.top = y + 1.4;
+      reg.visible = true;
+
+      const isSel = st.selection?.kind === 'mold' && st.selection.id === m.id;
+      const isHov = st.hover?.kind === 'mold' && st.hover.id === m.id;
+      const ready =
+        !!piece && ((piece.stage === 'curing' && piece.progress >= 1) || (piece.stage === 'demolding' && piece.status === 'waiting'));
+
+      // Base plate.
+      tmp.position.set(d.pos.x, y, d.pos.z);
+      tmp.rotation.set(0, d.rotY, 0);
+      tmp.scale.set(L, MOLD_H, W);
+      tmp.updateMatrix();
+      baseMesh.setMatrixAt(n, tmp.matrix);
+      tmpCol.copy(m.status === 'prep' ? base.oiled : m.status === 'down' ? base.down : base.steel);
+      if (isSel) tmpCol.lerp(accent, 0.45);
+      else if (isHov) tmpCol.lerp(accent, 0.25);
+      baseMesh.setColorAt(n, tmpCol);
+
+      // Rails: two long sides, two ends.
+      const railCol = ready ? readyColor : m.status === 'free' ? freeRail : rail[m.status];
+      const c = Math.cos(d.rotY);
+      const s = Math.sin(d.rotY);
+      const put = (k: number, lx: number, lz: number, sx: number, sz: number) => {
+        tmp.position.set(d!.pos.x + lx * c + lz * s, y + MOLD_H, d!.pos.z - lx * s + lz * c);
+        tmp.scale.set(sx, RAIL_H, sz);
+        tmp.updateMatrix();
+        railMesh.setMatrixAt(n * 4 + k, tmp.matrix);
+        railMesh.setColorAt(n * 4 + k, railCol);
+      };
+      put(0, 0, W / 2 - RAIL_T / 2, L, RAIL_T);
+      put(1, 0, -W / 2 + RAIL_T / 2, L, RAIL_T);
+      put(2, L / 2 - RAIL_T / 2, 0, RAIL_T, W);
+      put(3, -L / 2 + RAIL_T / 2, 0, RAIL_T, W);
+
+      ids.current[n] = m.id;
+      n++;
+    }
+
+    baseMesh.count = n;
+    railMesh.count = n * 4;
+    for (const mesh of [baseMesh, railMesh]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.boundingSphere = null;
+    }
+    for (const id of disp.current.keys()) if (!seen.has(id)) disp.current.delete(id);
+    pruneDisplayed('mold', seen);
+  });
+
+  const handlers = pickHandlers((e) => {
+    if (e.instanceId === undefined) return null;
+    const id = ids.current[e.object === railRef.current ? Math.floor(e.instanceId / 4) : e.instanceId];
+    return id ? { kind: 'mold', id } : null;
+  });
+
+  return (
+    <group>
+      <instancedMesh
+        ref={(m) => {
+          baseRef.current = m;
+          if (m && !m.instanceColor) m.setColorAt(0, base.steel);
+        }}
+        args={[geo.boxBase, materials.base, MAX]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        {...handlers}
+      />
+      <instancedMesh
+        ref={(m) => {
+          railRef.current = m;
+          if (m && !m.instanceColor) m.setColorAt(0, freeRail);
+        }}
+        args={[geo.boxBase, materials.rail, MAX * 4]}
+        castShadow
+        frustumCulled={false}
+        {...handlers}
+      />
+    </group>
+  );
+}

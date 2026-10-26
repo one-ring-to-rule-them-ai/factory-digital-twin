@@ -138,6 +138,8 @@ export interface Piece {
   /** True if delivered (or will certainly be) after dueAt. */
   late: boolean;
   history: StageRecord[];
+  /** True while the piece is off the map (on a truck away from the plant, or delivered). */
+  hidden?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +204,8 @@ export interface CraneDef {
   hookMinutes: number;
   /** Starting position of the hook. */
   home: Vec2;
+  /** Random breakdowns (optional). */
+  breakdown?: { mtbfHours: number; mttrMinutes: number };
 }
 
 export type MoldKind = 'tiltingTable' | 'slabBed' | 'beamMold' | 'columnMold' | 'stairMold';
@@ -248,6 +252,8 @@ export interface BatchingPlantDef {
   deliveryPoint: Vec2;
   mixerM3: number;
   batchMinutes: number;
+  /** Random breakdowns (optional). */
+  breakdown?: { mtbfHours: number; mttrMinutes: number };
 }
 
 export interface ProjectDef {
@@ -317,6 +323,11 @@ export interface FactoryDef {
   shifts: ShiftPattern;
   demand: DemandDef;
   layout: FactoryLayout;
+  /**
+   * Hours when building sites accept deliveries; trucks are only loaded and sent inside these
+   * windows (and while the dispatch crew is on shift). Missing = whole shift.
+   */
+  dispatchWindows?: { startHour: number; endHour: number }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -390,7 +401,16 @@ export interface CraneTask {
   to: Vec2;
   /** 0..1 */
   progress: number;
+  /** What hangs on the hook: a concrete element, a rebar cage, or the concrete bucket. */
+  cargo?: CraneCargo;
+  /** Current phase: travelling empty, hooking on, carrying, setting down. */
+  phase?: CranePhase;
+  /** Station that asked for this lift. */
+  stationId?: string;
 }
+
+export type CraneCargo = 'piece' | 'cage' | 'bucket';
+export type CranePhase = 'toPick' | 'pick' | 'carry' | 'drop';
 
 export interface CraneState {
   id: string;
@@ -407,9 +427,29 @@ export interface CraneState {
   /** Tasks waiting for this crane. */
   queueLength: number;
   enabled: boolean;
+  /** Minutes until repaired when status is 'down'. */
+  downForMin?: number;
+  /** Effective runway in this scenario (one hall crane covers the whole hall when the other is off). */
+  runway?: { xMin: number; xMax: number; zMin: number; zMax: number };
 }
 
 export type MoldStatus = 'free' | 'prep' | 'inUse' | 'curing' | 'down';
+
+/**
+ * Finer mold state for drawing:
+ * empty (in store) -> cleaning -> prepared -> rebar (cage in) -> casting -> curing -> ready
+ * (cured, waiting for demolding) -> demolding -> returning (empty, on the way back to the store).
+ */
+export type MoldPhase =
+  | 'empty'
+  | 'cleaning'
+  | 'prepared'
+  | 'rebar'
+  | 'casting'
+  | 'curing'
+  | 'ready'
+  | 'demolding'
+  | 'returning';
 
 export interface MoldState {
   id: string;
@@ -420,6 +460,15 @@ export interface MoldState {
   pos: Vec2;
   cyclesToday: number;
   utilization: number;
+  phase?: MoldPhase;
+  /** 0..1 progress of the current phase (curing: share of curing time done). */
+  phaseProgress?: number;
+  /** Height of the mold's base above the floor (curing racks have levels, the store stacks molds). */
+  y?: number;
+  /** Rotation about Y in radians (0 = length along x). */
+  rotY?: number;
+  /** Sim minute when curing finishes (while curing). */
+  readyAt?: number;
 }
 
 export interface CrewState {
@@ -465,12 +514,22 @@ export interface BatchingState {
   utilization: number;
 }
 
+export type BottleneckCause = 'station' | 'molds' | 'crane' | 'concrete' | 'trucks';
+
 export interface Bottleneck {
   stationId: string;
   /** Plain-language reason, e.g. "All 18 molds busy, curing takes 14 h". */
   reason: string;
   /** 0..1 how strongly this station limits output. */
   score: number;
+  /** What limits output: the station's own crews, molds, a crane, concrete supply or trucks. */
+  cause?: BottleneckCause;
+  /** Crane id, mold kind or truck fleet id behind the cause, when there is one. */
+  resourceId?: string;
+  /** Busy share of the limiting resource, 0..1. */
+  utilization?: number;
+  /** Average minutes pieces wait because of it. */
+  waitMin?: number;
 }
 
 export type EventLevel = 'info' | 'warn' | 'alert';
@@ -502,6 +561,10 @@ export interface Kpis {
   latePieces: number;
   /** Concrete poured today. */
   concreteM3Today: number;
+  /** Ordered pieces not yet released to the floor (production plan backlog). */
+  backlog?: number;
+  /** Pieces that passed QC yesterday. */
+  finishedYesterday?: number;
 }
 
 export interface SimSnapshot {
@@ -554,6 +617,10 @@ export interface ScenarioResult {
   truckTrips: number;
   /** Wall-clock ms the run took (for info). */
   runtimeMs: number;
+  /** Plain-language reason of the most frequent bottleneck (at the end of the run). */
+  bottleneckReason?: string;
+  /** Plan backlog left at the end of the run. */
+  backlogEnd?: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,107 @@
+/** Bottom-left: the journey of the selected piece (or the next one due) through every step. */
+import clsx from 'clsx';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Route } from 'lucide-react';
+import type { Piece, PieceStage, Selection, SimSnapshot } from '@/types/factory';
+import { STAGE_ORDER } from '@/types/factory';
+import { useTwinStore } from '@/store/useTwinStore';
+import { dayOf, formatClock, formatDayClock } from '@/lib/time';
+import { statusColor } from '@/lib/theme';
+import { stageIcon } from './icons';
+import { nextDuePiece, piecePill, projectName, shortDuration, stageIndex, stageShortLabel } from './lookup';
+import { IconTile, Pill } from './primitives';
+
+const STEPS: PieceStage[] = [...STAGE_ORDER, 'delivered'];
+
+/** Picks the piece to follow: selected piece, first piece on a selected truck, piece in a selected mold, or next due. */
+function followedPiece(snap: SimSnapshot, sel: Selection | null): { piece?: Piece; following: boolean } {
+  const byId = (id?: string) => (id ? snap.pieces.find((p) => p.id === id) : undefined);
+  let piece: Piece | undefined;
+  if (sel?.kind === 'piece') piece = byId(sel.id);
+  else if (sel?.kind === 'truck') piece = byId(snap.trucks[sel.id]?.pieceIds[0]);
+  else if (sel?.kind === 'mold') piece = byId(snap.molds[sel.id]?.pieceId);
+  else if (sel?.kind === 'crane') piece = byId(snap.cranes[sel.id]?.carryingPieceId);
+  if (piece) return { piece, following: true };
+  return { piece: nextDuePiece(snap), following: false };
+}
+
+function stamp(t: number, today: number): string {
+  const d = dayOf(t);
+  return d === today ? formatClock(t) : `D${d} ${formatClock(t)}`;
+}
+
+export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; onToggle(): void }) {
+  const snap = useTwinStore((s) => s.snapshot);
+  const sel = useTwinStore((s) => s.selection);
+  const factory = useTwinStore((s) => s.factory);
+  const select = useTwinStore((s) => s.select);
+  const { piece, following } = followedPiece(snap, sel);
+
+  return (
+    <section className={clsx('ui-journey card', collapsed && 'is-collapsed')} aria-label="Piece journey">
+      <header className="ui-card-head">
+        <button type="button" className="ui-card-title ui-card-toggle" onClick={onToggle}>
+          <Route size={15} className="ui-accent" />
+          Piece journey
+        </button>
+        <span className="ui-journey-meta">
+          {piece && (
+            <span className="ui-muted">
+              {following ? 'Following' : 'Next due'} · {piece.mark} · {piece.orderId}
+            </span>
+          )}
+          <button type="button" className="ui-card-toggle ui-icon-btn" onClick={onToggle} aria-label={collapsed ? 'Show journey' : 'Hide journey'}>
+            {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </span>
+      </header>
+      {!collapsed && piece && (
+        <div className="ui-journey-body">
+          <ol className="ui-timeline">
+            {STEPS.map((stage, i) => {
+              const cur = stageIndex(piece.stage);
+              const rec = [...piece.history].reverse().find((h) => h.stage === stage);
+              const state = i < cur ? 'done' : i === cur ? 'current' : 'todo';
+              let time = '';
+              if (state === 'done' && rec?.finishedAt !== undefined) time = stamp(rec.finishedAt, snap.day);
+              else if (state === 'done' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
+              else if (state === 'current' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
+              else if (state === 'current') {
+                if (piece.status === 'waiting') time = rec ? `waiting ${shortDuration(snap.t - rec.enteredAt).replace(/ /g, '\u00a0')}` : 'waiting';
+                else if (stage === 'storage') time = rec ? `since ${stamp(rec.enteredAt, snap.day)}` : '';
+                else time = `${Math.round(piece.progress * 100)}%`;
+              }
+              return (
+                <li key={stage} className={clsx('ui-timeline-step', `is-${state}`, state === 'current' && piece.status === 'waiting' && 'is-waiting')}>
+                    <span className="ui-timeline-dot">
+                      {state === 'done' ? <Check size={13} strokeWidth={3} /> : stageIcon(stage, 13)}
+                    </span>
+                    <span className="ui-timeline-label">{stageShortLabel[stage]}</span>
+                    <span className="ui-timeline-time">{time || ' '}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" className="ui-journey-summary" onClick={() => select({ kind: 'piece', id: piece.id })}>
+            <IconTile size="lg">{stageIcon('dispatch', 20)}</IconTile>
+            <span className="ui-journey-summary-text">
+              <b>#{piece.mark}</b>
+              <small>To: {projectName(factory, piece.projectId)}</small>
+              <span className="ui-journey-pills">
+                <Pill spec={piecePill(piece)} />
+                {piece.late && <Pill spec={{ label: 'Late', color: statusColor.bad }} />}
+                {piece.stage !== 'delivered' && (
+                  <small style={{ color: piece.dueAt < snap.t ? statusColor.bad : undefined }}>
+                    {piece.dueAt >= snap.t ? `${shortDuration(piece.dueAt - snap.t)} left` : 'overdue'}
+                  </small>
+                )}
+              </span>
+              <small>Due {formatDayClock(piece.dueAt)}</small>
+            </span>
+            <ChevronRight size={16} className="ui-muted" />
+          </button>
+        </div>
+      )}
+      {!collapsed && !piece && <div className="ui-muted ui-pad">No pieces in production yet.</div>}
+    </section>
+  );
+}

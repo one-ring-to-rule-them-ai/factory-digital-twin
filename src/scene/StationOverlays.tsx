@@ -1,0 +1,252 @@
+/**
+ * Per-station overlays: a clickable floor zone that tints on hover / selection / alerts, a small
+ * floating label, a pulsing ring at the queue when it backs up, and a beacon on the bottleneck.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html, Line } from '@react-three/drei';
+import { useShallow } from 'zustand/react/shallow';
+import * as THREE from 'three';
+import { useTwinStore } from '@/store/useTwinStore';
+import type { AlertLevel, StationDef } from '@/types/factory';
+import { alertColor, palette, stationStatusColor, statusColor } from '@/lib/theme';
+import { selectHandlers } from './util';
+import { cameraFocus } from './registry';
+import './scene.css';
+
+/**
+ * Where the floating label sits: just above the floor at the station's front (south) edge, so it
+ * reads like a painted bay sign and does not cover the work in progress.
+ */
+export function labelAnchor(s: StationDef): [number, number, number] {
+  const fp = s.footprint;
+  if (s.kind === 'storage') return [fp.x, 2, fp.z + fp.d / 2 - 4];
+  return [fp.x, 1.2, fp.z + fp.d / 2 - 0.6];
+}
+
+function useStationView(id: string) {
+  return useTwinStore(
+    useShallow((s) => {
+      const st = s.snapshot.stations[id];
+      return {
+        status: st?.status ?? 'idle',
+        queue: st?.queue.length ?? 0,
+        active: st?.active.length ?? 0,
+        slots: st?.slots ?? 0,
+        alert: (st?.queueAlert ?? 'ok') as AlertLevel,
+        bottleneck: s.snapshot.bottleneck?.stationId === id,
+        selected: s.selection?.kind === 'station' && s.selection.id === id,
+        hovered: s.hover?.kind === 'station' && s.hover.id === id,
+      };
+    }),
+  );
+}
+
+const colors = {
+  accent: new THREE.Color(palette.accent),
+  bad: new THREE.Color(statusColor.bad),
+  warn: new THREE.Color(statusColor.warn),
+};
+
+function Zone({ s }: { s: StationDef }) {
+  const v = useStationView(s.id);
+  const fill = useRef<THREE.MeshBasicMaterial>(null);
+  const fp = s.footprint;
+  const outline = useMemo(() => {
+    const w = fp.w / 2 - 0.4;
+    const d = fp.d / 2 - 0.4;
+    return [
+      [fp.x - w, 0.06, fp.z - d],
+      [fp.x + w, 0.06, fp.z - d],
+      [fp.x + w, 0.06, fp.z + d],
+      [fp.x - w, 0.06, fp.z + d],
+      [fp.x - w, 0.06, fp.z - d],
+    ] as [number, number, number][];
+  }, [fp]);
+
+  useFrame(({ clock }) => {
+    const m = fill.current;
+    if (!m) return;
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4);
+    let op = 0;
+    if (v.selected) {
+      m.color.copy(colors.accent);
+      op = 0.14;
+    } else if (v.hovered) {
+      m.color.copy(colors.accent);
+      op = 0.11;
+    } else if (v.bottleneck) {
+      m.color.copy(colors.bad);
+      op = 0.07 + 0.1 * pulse;
+    } else if (v.alert !== 'ok') {
+      m.color.copy(v.alert === 'critical' ? colors.bad : colors.warn);
+      op = 0.04 + 0.06 * pulse;
+    }
+    m.opacity = op;
+  });
+
+  const lineColor = v.selected || v.hovered ? palette.accent : v.bottleneck ? statusColor.bad : null;
+
+  return (
+    <group>
+      <mesh
+        rotation-x={-Math.PI / 2}
+        position={[fp.x, 0.04, fp.z]}
+        {...selectHandlers({ kind: 'station', id: s.id })}
+      >
+        <planeGeometry args={[fp.w - 0.8, fp.d - 0.8]} />
+        <meshBasicMaterial ref={fill} transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
+      {lineColor && (
+        <Line
+          points={outline}
+          color={lineColor}
+          lineWidth={v.selected ? 2.6 : 2}
+          dashed={!v.selected && !v.bottleneck}
+          dashSize={1}
+          gapSize={0.6}
+          transparent
+          opacity={0.9}
+          raycast={() => null}
+        />
+      )}
+    </group>
+  );
+}
+
+function QueuePulse({ s }: { s: StationDef }) {
+  const alert = useTwinStore((st) => st.snapshot.stations[s.id]?.queueAlert ?? 'ok');
+  const ring = useRef<THREE.Mesh>(null);
+  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    if (!ring.current || !matRef.current) return;
+    const t = (clock.elapsedTime * 0.8) % 1;
+    ring.current.scale.setScalar(1 + t * 2.2);
+    matRef.current.opacity = 0.6 * (1 - t);
+  });
+  if (alert === 'ok') return null;
+  return (
+    <mesh ref={ring} rotation-x={-Math.PI / 2} position={[s.queueAt.x, 0.08, s.queueAt.z]} raycast={() => null}>
+      <ringGeometry args={[1.5, 1.85, 40]} />
+      <meshBasicMaterial ref={matRef} color={alertColor[alert]} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** Tall soft red light column over the bottleneck station. */
+function BottleneckBeacon() {
+  const factory = useTwinStore((s) => s.factory);
+  const id = useTwinStore((s) => s.snapshot.bottleneck?.stationId);
+  const group = useRef<THREE.Group>(null);
+  const beam = useRef<THREE.MeshBasicMaterial>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  const ringMat = useRef<THREE.MeshBasicMaterial>(null);
+  const st = factory.stations.find((s) => s.id === id);
+  useFrame(({ clock }) => {
+    const p = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 3);
+    if (beam.current) beam.current.opacity = 0.12 + 0.14 * p;
+    const t = (clock.elapsedTime * 0.6) % 1;
+    if (ring.current) ring.current.scale.setScalar(0.6 + t * 1.2);
+    if (ringMat.current) ringMat.current.opacity = 0.5 * (1 - t);
+  });
+  if (!st) return null;
+  const fp = st.footprint;
+  const r = Math.min(fp.w, fp.d) / 2;
+  return (
+    <group ref={group} position={[fp.x, 0, fp.z]}>
+      <mesh position={[0, 8, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.7, 1.5, 16, 24, 1, true]} />
+        <meshBasicMaterial
+          ref={beam}
+          color={statusColor.bad}
+          transparent
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+      <mesh ref={ring} rotation-x={-Math.PI / 2} position={[0, 0.1, 0]} raycast={() => null}>
+        <ringGeometry args={[r * 0.9, r, 48]} />
+        <meshBasicMaterial ref={ringMat} color={statusColor.bad} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Below this camera zoom, labels collapse to the step badge (full name on hover / selection). */
+const COMPACT_ZOOM = 9.5;
+
+/** True while the camera is zoomed out far enough for compact labels. Re-renders only on change. */
+function useCompact() {
+  const [compact, setCompact] = useState(false);
+  useFrame(({ camera }) => {
+    const c = (camera as THREE.OrthographicCamera).zoom < COMPACT_ZOOM;
+    if (c !== compact) setCompact(c);
+  });
+  return compact;
+}
+
+function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]; compact: boolean }) {
+  const v = useStationView(s.id);
+  const short = compact && !v.selected && !v.hovered && !v.bottleneck;
+  const select = useTwinStore((st) => st.select);
+  const setHover = useTwinStore((st) => st.setHover);
+  const cls = [
+    'tw-label',
+    v.alert !== 'ok' && `tw-alert-${v.alert}`,
+    v.bottleneck && 'tw-bottleneck',
+    v.selected && 'tw-selected',
+    v.hovered && 'tw-hovered',
+    short && 'tw-compact',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <Html position={at} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      <div
+        className={cls}
+        // The label lives in its own React root inside the canvas wrapper: stop events here so the
+        // canvas does not treat them as clicks on empty space (which would clear the selection).
+        onClick={(e) => {
+          e.stopPropagation();
+          select({ kind: 'station', id: s.id });
+        }}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          Object.assign(cameraFocus, { x: s.footprint.x, z: s.footprint.z, pending: true });
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onPointerEnter={() => setHover({ kind: 'station', id: s.id })}
+        onPointerLeave={() => setHover(null)}
+      >
+        {v.bottleneck && <div className="tw-bn-tag">Bottleneck</div>}
+        <span className="tw-step">{s.step}</span>
+        {!short && <span className="tw-name">{s.name}</span>}
+        <span className="tw-dot" style={{ background: stationStatusColor[v.status] }} title={v.status} />
+        {v.queue > 0 && (
+          <span className="tw-q" style={{ color: alertColor[v.alert] }} title="Waiting in queue">
+            {v.queue}
+          </span>
+        )}
+      </div>
+    </Html>
+  );
+}
+
+export default function StationOverlays() {
+  const factory = useTwinStore((s) => s.factory);
+  const compact = useCompact();
+  return (
+    <group>
+      {factory.stations.map((s) => (
+        <group key={s.id}>
+          {s.kind !== 'storage' && <Zone s={s} />}
+          <QueuePulse s={s} />
+          <Label s={s} at={labelAnchor(s)} compact={compact} />
+        </group>
+      ))}
+      <BottleneckBeacon />
+    </group>
+  );
+}

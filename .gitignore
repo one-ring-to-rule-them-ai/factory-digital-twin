@@ -6,3 +6,5 @@ screenshots
 *.log
 .vite
 .DS_Store
+.shots
+!docs/screenshots/

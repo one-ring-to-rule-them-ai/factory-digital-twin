@@ -139,7 +139,7 @@ const stations: StationDef[] = [
     queueAt: { x: -4, z: NORTH_Z + 9 },
     capacity: 2,
     cycle: { minutes: { default: 30, hollowCoreSlab: 30, wallPanel: 25, beam: 35, column: 30, stair: 25 }, cv: 0.15 },
-    crews: 1,
+    crews: 2,
     workersPerCrew: 3,
     equipment: ['Concrete distributor bucket', 'Vibrating table', 'Poker vibrators'],
     needsMold: true,
@@ -156,8 +156,9 @@ const stations: StationDef[] = [
     footprint: { x: 17, z: NORTH_Z, w: 22, d: 16 },
     queueAt: { x: 7, z: NORTH_Z + 10 },
     capacity: 24,
-    cycle: { minutes: { default: 840 }, cv: 0.05 },
-    steamCycle: { minutes: { default: 360 }, cv: 0.05 },
+    // Heated hall with accelerator: ~10 h to demolding strength. Steam: ~5 h.
+    cycle: { minutes: { default: 600, hollowCoreSlab: 560, beam: 660 }, cv: 0.06 },
+    steamCycle: { minutes: { default: 300, beam: 330 }, cv: 0.06 },
     crews: 0,
     workersPerCrew: 0,
     equipment: ['Curing rack, 24 places', 'Steam generator (optional)'],
@@ -221,7 +222,8 @@ const stations: StationDef[] = [
     footprint: { x: 80, z: 30, w: 28, d: 8 },
     queueAt: { x: 80, z: 24 },
     capacity: 1,
-    cycle: { minutes: { default: 12, wallPanel: 15, hollowCoreSlab: 10 }, cv: 0.2 },
+    // Securing the load after the gantry has set the piece on the truck.
+    cycle: { minutes: { default: 6, wallPanel: 8, hollowCoreSlab: 5 }, cv: 0.2 },
     crews: 1,
     workersPerCrew: 2,
     equipment: ['Yard gantry GC-1', 'Load straps and frames'],
@@ -241,6 +243,7 @@ const cranes: CraneDef[] = [
     speedMPerMin: 40,
     hookMinutes: 3,
     home: { x: -30, z: 2 },
+    breakdown: { mtbfHours: 70, mttrMinutes: 40 },
   },
   {
     id: 'oc2',
@@ -252,6 +255,7 @@ const cranes: CraneDef[] = [
     speedMPerMin: 40,
     hookMinutes: 3,
     home: { x: 34, z: 2 },
+    breakdown: { mtbfHours: 70, mttrMinutes: 40 },
   },
   {
     id: 'gc1',
@@ -263,14 +267,15 @@ const cranes: CraneDef[] = [
     speedMPerMin: 30,
     hookMinutes: 4,
     home: { x: 70, z: 10 },
+    breakdown: { mtbfHours: 90, mttrMinutes: 50 },
   },
 ];
 
 const MOLD_SPECS: Record<MoldKind, { label: string; prefix: string; fits: PieceType[]; length: number; width: number; count: number }> = {
   tiltingTable: { label: 'Tilting table', prefix: 'TT', fits: ['wallPanel'], length: 7.5, width: 3.8, count: 6 },
-  slabBed: { label: 'Slab bed', prefix: 'SB', fits: ['hollowCoreSlab'], length: 10.5, width: 1.8, count: 5 },
+  slabBed: { label: 'Slab bed', prefix: 'SB', fits: ['hollowCoreSlab'], length: 10.5, width: 1.8, count: 6 },
   beamMold: { label: 'Beam mold', prefix: 'BM', fits: ['beam'], length: 9, width: 1.0, count: 3 },
-  columnMold: { label: 'Column mold', prefix: 'CM', fits: ['column'], length: 5, width: 1.0, count: 2 },
+  columnMold: { label: 'Column mold', prefix: 'CM', fits: ['column'], length: 5, width: 1.0, count: 3 },
   stairMold: { label: 'Stair mold', prefix: 'SM', fits: ['stair'], length: 4.4, width: 1.8, count: 2 },
 };
 
@@ -340,6 +345,7 @@ export const samplePlant: FactoryDef = {
     deliveryPoint: { x: -4, z: -21 },
     mixerM3: 2.25,
     batchMinutes: 6,
+    breakdown: { mtbfHours: 30, mttrMinutes: 35 },
   },
   projects: [
     { id: 'p-riverside', name: 'Riverside Residences', site: 'Site A · 11 km', travelMinutes: 35 },
@@ -349,10 +355,15 @@ export const samplePlant: FactoryDef = {
   ],
   shifts: { dayStartHour: 6, shiftHours: 8, shiftsPerDay: 2 },
   demand: {
-    piecesPerDay: 30,
-    mix: { hollowCoreSlab: 0.3, wallPanel: 0.35, beam: 0.12, column: 0.13, stair: 0.1 },
+    piecesPerDay: 34,
+    mix: { hollowCoreSlab: 0.28, wallPanel: 0.38, beam: 0.12, column: 0.12, stair: 0.1 },
     leadTimeDays: 3,
   },
+  // Building sites take deliveries 06:00-12:00 and 13:00-19:00.
+  dispatchWindows: [
+    { startHour: 6, endHour: 12 },
+    { startHour: 13, endHour: 19 },
+  ],
   layout: {
     bounds: { x: 30, z: 4, w: 180, d: 100 },
     hall: { x: 0, z: 0, w: 104, d: 44, height: 12 },
@@ -419,7 +430,7 @@ export const baselineScenario: Scenario = {
   shiftsPerDay: 2,
   steamCuring: false,
   trucks: trucks.length,
-  demandPerDay: 30,
+  demandPerDay: 34,
   breakdowns: true,
 };
 
