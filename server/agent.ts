@@ -147,7 +147,7 @@ export async function runTurn(
       systemPrompt: SYSTEM,
       tools: [],
       mcpServers: { pourline },
-      allowedTools: allowed,
+      // Only Pourline's tools: built-ins are off (tools: []), and this lets nothing else through.
       canUseTool: async (name, toolInput) =>
         allowed.includes(name) ? { behavior: 'allow', updatedInput: toolInput } : { behavior: 'deny', message: 'Not available here.' },
       settingSources: [],

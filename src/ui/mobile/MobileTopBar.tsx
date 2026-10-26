@@ -22,6 +22,8 @@ export function MobileTopBar({
   barRef: (el: HTMLElement | null) => void;
   chipsRef: (el: HTMLElement | null) => void;
 }) {
+  // The plan screen has its own numbers: the chips would sit on top of it.
+  const planOpen = useTwinStore((s) => s.planOpen);
   return (
     <>
       <header className="m-top" data-occlude="top" ref={barRef}>
@@ -38,7 +40,7 @@ export function MobileTopBar({
         </span>
         <Playback />
       </header>
-      {!inlineChips && <KeyChips boxRef={chipsRef} />}
+      {!inlineChips && !planOpen && <KeyChips boxRef={chipsRef} />}
     </>
   );
 }

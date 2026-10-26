@@ -1,7 +1,7 @@
 // Screenshots of the running app, and a smoke test of the main interactions.
 // Needs a dev server (npm run dev -- --port 5186).
 // Usage: node scripts/screenshot.mjs [url]       (SHOT_GPU=1 uses the real GPU instead of SwiftShader)
-// Saves docs/screenshots/{1440,1280}-{map,overview,station,crane,piece,whatif,site-movie-studio,site-maxima,site-piece,site-crane}.png
+// Saves docs/screenshots/{1440,1280}-{map,overview,station,crane,piece,whatif,plan,plan-calendar,site-movie-studio,site-maxima,site-piece,site-crane}.png
 // and, on an emulated Pixel 7 (touch), mobile-{map,factory,process,details,whatif,site}.png, plus
 // mobile-iphone13.png, mobile-landscape.png and mobile-tablet.png; also smoke-tests touch (tap select, sheet drag, pinch)
 // and the phone layout (no text under 12px, tap targets of 40px, no sideways scroll on iPhone 13,
@@ -137,6 +137,17 @@ async function run(width, height) {
   await page.waitForTimeout(600);
   await shot('whatif');
   await page.click('button:has-text("What if?")');
+
+  // The production plan: the planner works in the background, then the answer, and the mold calendar.
+  await page.click('.ui-plan-btn');
+  await page.waitForSelector('.plan-answer', { timeout: 120000 });
+  await page.waitForFunction(() => !document.querySelector('.plan-sugg .plan-spin'), null, { timeout: 120000 });
+  await page.waitForTimeout(500);
+  await shot('plan');
+  await page.evaluate(() => document.querySelector('.plan-cal').scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(400);
+  await shot('plan-calendar');
+  await page.click('.plan-close');
 
   // Building sites: switch with the place switcher in the top bar; the scene and the rail change.
   for (const [name, id] of [
