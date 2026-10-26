@@ -1,0 +1,381 @@
+/* Left rail: search, the process line (orders, steps 1-7, yard, trucks) and the equipment tabs. */
+
+.ui-rail {
+  --node: 22px;
+  --line-x: calc(var(--node) / 2 - 1px);
+  position: absolute;
+  top: var(--top);
+  bottom: 0;
+  left: 0;
+  width: var(--rail-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-right: 1px solid var(--rule-strong);
+  padding: 10px 0 0;
+  z-index: 5;
+}
+.ui-rail > .ui-search {
+  margin: 0 12px 10px;
+  flex: none;
+}
+.ui-rail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ui-rail-aside {
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ui-line {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 6px;
+  flex: none;
+}
+
+/* The vertical line runs through every item at the node centre. */
+.ui-line > li {
+  position: relative;
+}
+.ui-line > li::before {
+  content: '';
+  position: absolute;
+  left: var(--line-x);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #a9a296;
+}
+.ui-line > li:first-child::before {
+  top: 50%;
+}
+.ui-line > li:last-child::before {
+  bottom: 50%;
+}
+
+/* Connector into a step: carries the step's queue. */
+.ui-gap {
+  height: 15px;
+}
+.ui-gap-q {
+  position: absolute;
+  left: calc(var(--node) + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  font: 600 10.5px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ui-gap.is-warn::before {
+  background: var(--ochre);
+  width: 3px;
+  left: calc(var(--line-x) - 0.5px);
+}
+.ui-gap.is-critical::before {
+  background: var(--red);
+  width: 4px;
+  left: calc(var(--line-x) - 1px);
+}
+.ui-gap:not(.is-empty)::after {
+  /* A small arrowhead into the next step. */
+  content: '';
+  position: absolute;
+  left: calc(var(--line-x) - 3px);
+  bottom: -2px;
+  border: 4px solid transparent;
+  border-top-color: #a9a296;
+  border-bottom: 0;
+}
+.ui-gap.is-warn::after {
+  border-top-color: var(--ochre);
+}
+.ui-gap.is-critical::after {
+  border-top-color: var(--red);
+}
+
+/* A step. */
+.ui-step-btn {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: var(--node) minmax(0, 1fr) 58px;
+  align-items: center;
+  column-gap: 10px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 5px 12px !important;
+}
+.ui-step-btn:hover,
+.ui-step.is-hovered .ui-step-btn {
+  background: var(--paper-2) !important;
+}
+.ui-step.is-selected .ui-step-btn {
+  background: var(--orange-soft) !important;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.ui-step-no {
+  position: relative;
+  z-index: 1;
+  width: var(--node);
+  height: var(--node);
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 12px var(--mono);
+}
+.ui-step.is-off .ui-step-no {
+  background: var(--grey);
+}
+.ui-step.is-down .ui-step-no {
+  background: var(--paper);
+  color: var(--red);
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+.ui-step.is-bn .ui-step-no {
+  background: var(--red);
+  color: #fff;
+  box-shadow: none;
+}
+.ui-step.is-selected .ui-step-no {
+  background: var(--orange);
+  color: var(--ink);
+  box-shadow: none;
+}
+.ui-step-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.ui-step-name {
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-step-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ui-step-meta > i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+.ui-step-load {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+.ui-step-load b {
+  font: 700 11.5px var(--mono);
+  text-align: right;
+}
+.ui-step-bn {
+  display: block;
+  margin: -1px 0 3px calc(var(--node) + 10px);
+  padding: 2px 6px;
+  width: fit-content;
+  max-width: calc(100% - var(--node) - 10px);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--red);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Start and end of the line: orders in, yard, trucks. */
+.ui-term > button,
+.ui-term {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 26px;
+}
+.ui-term > button:hover .ui-term-text {
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+}
+.ui-term-ico {
+  position: relative;
+  z-index: 1;
+  width: var(--node);
+  height: var(--node);
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--paper);
+  border: 2px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.ui-term-text {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-term-text b {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+.ui-term-text small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* ---------------------------------------------------------------- equipment */
+
+.ui-equip {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ink);
+  margin: 4px 12px 0;
+}
+.ui-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--rule);
+  flex: none;
+}
+.ui-tabs button {
+  flex: 1;
+  padding: 7px 0 6px !important;
+  text-align: center !important;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted) !important;
+  border-bottom: 2px solid transparent !important;
+  margin-bottom: -1px;
+}
+.ui-tabs button span {
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ui-tabs button:hover {
+  color: var(--ink) !important;
+}
+.ui-tabs button.is-on {
+  color: var(--ink) !important;
+  border-bottom-color: var(--orange) !important;
+}
+.ui-equip-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 0 -12px;
+}
+.ui-equip-body.has-more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.ui-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto 46px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px !important;
+  border-bottom: 1px solid var(--rule) !important;
+}
+.ui-row:hover {
+  background: var(--paper-2) !important;
+}
+.ui-row.is-selected {
+  background: var(--orange-soft) !important;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.ui-row-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ui-row-name b {
+  font-weight: 650;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-row-name small {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-row-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ui-row-bar small {
+  font: 600 10.5px var(--mono);
+  text-align: right;
+  color: var(--ink-2);
+}
+.ui-bn-flag {
+  margin-left: 6px;
+  padding: 1px 4px;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--red);
+}
+
+/* Shorter windows: tighter rows so the line and some equipment still fit. */
+@media (max-height: 860px) {
+  .ui-step-btn {
+    padding-top: 3px !important;
+    padding-bottom: 3px !important;
+  }
+  .ui-gap {
+    height: 13px;
+  }
+  .ui-term,
+  .ui-term > button {
+    min-height: 24px;
+  }
+}
+.is-compact .ui-gap {
+  height: 11px;
+}
+.is-compact .ui-step-name {
+  font-size: 12.5px;
+}
+.is-compact .ui-tabs button {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}

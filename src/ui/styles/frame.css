@@ -1,0 +1,526 @@
+/* The frame around the 3D view: top bar, status bar, view controls and legend. */
+
+/* ---------------------------------------------------------------- top bar */
+
+.ui-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+  z-index: 6;
+}
+
+.ui-plant {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: var(--rail-w);
+  height: 100%;
+  padding: 0 12px;
+  border-right: 1px solid var(--rule-strong);
+}
+.ui-plant-btn {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.ui-plant-btn b {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.ui-plant-btn > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ui-plant-btn em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--orange-ink);
+}
+.ui-plant-btn:hover > span {
+  color: var(--ink);
+}
+.ui-plant-menu {
+  top: calc(100% + 4px);
+  left: 8px;
+  min-width: 260px;
+}
+
+/* Key numbers, inline: label over value, split by thin rules. */
+.ui-numbers {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+.ui-numbers > * {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 16px;
+  border-right: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.ui-numbers > :first-child {
+  padding-left: 4px;
+}
+.ui-num-v {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ui-num-v b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.ui-num-v small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ui-num-v small.ui-up {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--green);
+}
+.ui-num-v.is-ok b {
+  color: var(--ink);
+}
+.ui-num-v.is-warn b {
+  color: var(--ochre);
+}
+.ui-num-v.is-bad b {
+  color: var(--red);
+}
+/* Bottleneck: the one red number, a button that opens the step. */
+.ui-num-bn {
+  position: relative;
+  max-width: 300px;
+  padding-left: 20px !important;
+}
+.ui-num-bn::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  background: var(--red);
+}
+.ui-num-bn .ui-num-k {
+  color: var(--red);
+}
+.ui-num-bn b {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-num-bn .ui-num-v small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-num-bn:hover:not(:disabled) {
+  background: var(--red-soft) !important;
+}
+.ui-num-bn .ui-num-v {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+/* Sample data: a hazard-striped flag, so nobody mistakes the numbers for real ones. */
+.ui-sample {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px 0 16px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: linear-gradient(90deg, transparent 8px, var(--ochre-soft) 8px), var(--hazard);
+  border: 1px solid #d8c18a;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.ui-playback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ui-clock {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: baseline;
+  padding: 0 4px;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.ui-clock b {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  align-self: center;
+}
+.ui-clock-day {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-2);
+  text-transform: uppercase;
+}
+.ui-clock-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--orange-ink);
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.ui-clock-state i {
+  width: 6px;
+  height: 6px;
+  background: var(--orange);
+  animation: ui-blink 1.6s steps(2, start) infinite;
+}
+.ui-clock.is-paused .ui-clock-state {
+  color: var(--muted);
+}
+.ui-clock.is-paused .ui-clock-state i {
+  background: var(--grey);
+  animation: none;
+}
+@keyframes ui-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ---------------------------------------------------------------- status bar */
+
+.ui-status {
+  position: absolute;
+  left: var(--rail-w);
+  right: 0;
+  bottom: 0;
+  height: var(--status-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 0;
+  background: var(--paper);
+  border-top: 1px solid var(--rule-strong);
+  z-index: 5;
+  font-size: 12px;
+}
+.ui-log {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+.ui-log-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px 0 12px !important;
+  border-right: 1px solid var(--rule) !important;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.ui-log-btn:hover,
+.ui-log-btn.is-on {
+  background: var(--paper-2) !important;
+}
+.ui-log-btn.is-on .ui-log-chev {
+  transform: rotate(180deg);
+}
+.ui-log-latest,
+.ui-log-menu li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px !important;
+}
+.ui-log-latest span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-log-latest:hover:not(:disabled) span,
+.ui-log-menu li button:hover:not(:disabled) span {
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+}
+.ui-hud time {
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+.ui-log-latest i,
+.ui-log-menu i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+.ui-log-menu {
+  bottom: calc(100% + 6px);
+  left: 6px;
+  width: min(520px, 70vw);
+  padding: 10px 12px;
+}
+.ui-log-menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ui-log-menu li button {
+  width: 100%;
+  padding: 5px 0 !important;
+  align-items: baseline;
+}
+.ui-log-menu li + li {
+  border-top: 1px dashed var(--rule);
+}
+
+/* The followed piece: mark, nine stops, where it is, when it is due. */
+.ui-follow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ui-follow-k {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ui-follow b {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.ui-follow-strip {
+  display: flex;
+  gap: 2px;
+}
+.ui-follow-strip i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--rule-strong);
+}
+.ui-follow-strip i.is-done {
+  background: var(--ink-2);
+  border-color: var(--ink-2);
+}
+.ui-follow-strip i.is-current {
+  background: var(--orange);
+  border-color: var(--orange);
+}
+.ui-follow-strip i.is-current.is-waiting {
+  background: var(--ochre);
+  border-color: var(--ochre);
+}
+.ui-follow-where {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-follow-due {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.ui-follow-due.is-late {
+  color: var(--red);
+  font-weight: 700;
+}
+.ui-follow:hover .ui-follow-where {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+}
+
+/* ---------------------------------------------------------------- view controls */
+
+.ui-scene-controls {
+  position: absolute;
+  right: 12px;
+  bottom: calc(var(--status-h) + 12px);
+  z-index: 4;
+  transition: right 0.22s ease;
+}
+.has-panel .ui-scene-controls {
+  right: calc(var(--panel-w) + 12px);
+}
+.ui-ctrl-stack {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.ui-ctrl-stack button {
+  width: 32px;
+  height: 32px;
+  display: grid !important;
+  place-items: center;
+  color: var(--ink-2) !important;
+}
+.ui-ctrl-stack button + button {
+  border-top: 1px solid var(--rule) !important;
+}
+.ui-ctrl-stack button:hover,
+.ui-ctrl-stack button.is-on {
+  background: var(--paper-2) !important;
+  color: var(--ink) !important;
+}
+.ui-ctrl-stack button.is-on {
+  box-shadow: inset -3px 0 0 var(--orange);
+}
+
+.ui-legend-card {
+  right: 42px;
+  bottom: 0;
+  width: 300px;
+  padding: 12px 14px;
+}
+.ui-legend-card ul {
+  list-style: none;
+  margin: 6px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ui-legend-card li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+}
+.ui-legend-card li small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ui-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  align-self: center;
+}
+.ui-legend-card p {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+}
+.ui-graphics-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.ui-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.ui-legend i {
+  width: 10px;
+  height: 8px;
+  margin-left: 4px;
+}
+.ui-legend i.is-before {
+  background: var(--grey);
+}
+.ui-legend i.is-after {
+  background: var(--orange);
+}
+
+/* ---------------------------------------------------------------- narrow windows */
+
+.is-compact .ui-numbers > * {
+  padding: 0 10px;
+}
+.is-compact .ui-num-v b {
+  font-size: 17px;
+}
+.is-compact .ui-num-wip,
+.is-compact .ui-num-v small:not(.ui-up) {
+  display: none;
+}
+.is-compact .ui-num-bn .ui-num-v small {
+  display: none;
+}
+.is-compact .ui-clock-day {
+  display: none;
+}
+@media (max-width: 1360px) {
+  .ui-num-wip {
+    display: none !important;
+  }
+}
+@media (max-width: 1180px) {
+  .ui-topbar {
+    gap: 8px;
+  }
+  /* Narrow: the plant block shrinks to the mark and name, so the numbers keep their room. */
+  .ui-plant {
+    width: auto;
+    padding-right: 14px;
+  }
+  .ui-plant-btn > span {
+    display: none;
+  }
+  .ui-sample-word {
+    display: none;
+  }
+  .ui-seg button {
+    min-width: 30px;
+    padding: 0 4px !important;
+  }
+  .ui-num-bn {
+    max-width: 180px;
+  }
+  .ui-num-bn .ui-num-v small {
+    display: none;
+  }
+  .ui-numbers {
+    overflow: hidden;
+  }
+}

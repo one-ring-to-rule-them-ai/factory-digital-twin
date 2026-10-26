@@ -1,23 +1,27 @@
 /**
- * HUD overlay over the 3D scene (agent C). Cards sit at the edges so the middle of the
- * factory stays visible; the root ignores the pointer so the scene stays clickable.
+ * HUD frame around the 3D view, laid out like an engineering tool. The root ignores the pointer, so
+ * the scene stays clickable between the panels.
  *
- *   [ top bar ...................................................... ]
- *   [ KPI tiles ]                                     [ details card ]
- *                       (factory stays visible)
- *   [ piece journey ]                                 [ resource list ]
+ *   [ mark · plant | made · on time · in progress · bottleneck |  sample · playback · clock · What if? ]
+ *   [ process   ]                                                       [ details / what-if  ]
+ *   [ rail:     ]                    3D view                            [ (slides in on      ]
+ *   [ 1 … 7,    ]                                                 [+-⌂i][  selection)       ]
+ *   [ equipment ][ log ·························· followed / next-due piece ]
  */
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { useTwinStore } from '@/store/useTwinStore';
 import { TopBar } from './TopBar';
-import { KpiCards } from './KpiCards';
-import { DetailsCard } from './DetailsCard';
-import { JourneyTracker } from './JourneyTracker';
-import { ResourceList } from './ResourceList';
-import { WhatIfDrawer } from './WhatIfDrawer';
+import { ProcessRail } from './ProcessRail';
+import { DetailsPanel } from './DetailsPanel';
+import { WhatIfPanel } from './WhatIfPanel';
+import { StatusBar } from './StatusBar';
 import { SceneControls } from './SceneControls';
-import './hud.css';
+import './styles/base.css';
+import './styles/frame.css';
+import './styles/rail.css';
+import './styles/panel.css';
+import './styles/whatif.css';
 
 function useMediaQuery(query: string): boolean {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches);
@@ -33,14 +37,7 @@ function useMediaQuery(query: string): boolean {
 export default function Hud() {
   const compact = useMediaQuery('(max-width: 1180px), (max-height: 760px)');
   const [whatIf, setWhatIf] = useState(false);
-  const [journeyOpen, setJourneyOpen] = useState(!compact);
-  const [listOpen, setListOpen] = useState(!compact);
-
-  // Small screens start with the bottom panels folded; they can still be opened.
-  useEffect(() => {
-    setJourneyOpen(!compact);
-    setListOpen(!compact);
-  }, [compact]);
+  const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,20 +57,12 @@ export default function Hud() {
   const closeWhatIf = useCallback(() => setWhatIf(false), []);
 
   return (
-    <div className={clsx('hud ui-hud', compact && 'is-compact', whatIf && 'is-whatif')}>
+    <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', whatIf && 'is-whatif')}>
       <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
-      <div className="ui-left-top">
-        <KpiCards />
-      </div>
+      <ProcessRail />
+      <StatusBar />
       <SceneControls />
-      <div className="ui-right" data-occlude="right">
-        <DetailsCard />
-        <ResourceList collapsed={!listOpen} onToggle={() => setListOpen((o) => !o)} />
-      </div>
-      <div className="ui-left-bottom">
-        <JourneyTracker collapsed={!journeyOpen} onToggle={() => setJourneyOpen((o) => !o)} />
-      </div>
-      {whatIf && <WhatIfDrawer onClose={closeWhatIf} />}
+      {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : <DetailsPanel />}
     </div>
   );
 }

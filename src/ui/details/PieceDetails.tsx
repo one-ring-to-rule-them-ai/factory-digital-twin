@@ -1,11 +1,12 @@
 /** Details for one precast piece: what it is, where it is, when it is due. */
 import { useTwinStore } from '@/store/useTwinStore';
 import { formatDayClock, formatDuration } from '@/lib/time';
-import { statusColor } from '@/lib/theme';
-import { DetailsHeader, Missing, Section } from '../DetailsCard';
+import { CURING_COLOR, statusColor } from '@/lib/theme';
+import { DetailsHeader, Missing, Section } from '../DetailsPanel';
 import { stageIcon } from '../icons';
 import { craneCode, moldCode, piecePill, projectName, stageLabel, stationName, truckName } from '../lookup';
-import { Bar, KV, Link, Pill } from '../primitives';
+import { Bar, KV, Link, Tag } from '../primitives';
+import { PieceJourney } from './PieceJourney';
 
 export function PieceDetails({ id }: { id: string }) {
   const factory = useTwinStore((s) => s.factory);
@@ -26,17 +27,20 @@ export function PieceDetails({ id }: { id: string }) {
         sub={`${p.orderId} · ${projectName(factory, p.projectId)}`}
       />
       <div className="ui-status-row">
-        <Pill spec={piecePill(p)} dot />
-        {p.late && <Pill spec={{ label: 'Late', color: statusColor.bad }} />}
-        {p.defect && <Pill spec={{ label: 'Reworked', color: statusColor.warn }} />}
+        <Tag spec={piecePill(p)} />
+        {p.late && <Tag spec={{ label: 'Late', color: statusColor.bad }} />}
+        {p.defect && <Tag spec={{ label: 'Reworked', color: statusColor.warn }} />}
         <span className="ui-status-note">{stageLabel[p.stage]}</span>
       </div>
       {showProgress && (
         <div className="ui-progress-line">
-          <Bar value={p.progress} color={p.stage === 'curing' ? '#8b5cf6' : undefined} />
+          <Bar value={p.progress} color={p.stage === 'curing' ? CURING_COLOR : undefined} />
           <span>{Math.round(p.progress * 100)}%</span>
         </div>
       )}
+      <Section title="Journey">
+        <PieceJourney piece={p} />
+      </Section>
       <Section title="Where">
         <KV k="Step">
           {p.stationId ? (

@@ -1,87 +1,74 @@
-/* Floating station labels in the 3D view (drei <Html>). Scoped with the tw- prefix. */
+/* Floating step labels in the 3D view (drei <Html>): small paper tags like bay signs. Scoped with tw-. */
 .tw-label {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px 3px 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid var(--card-border, #e5e9f0);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06);
-  font: 600 11px/1 var(--font, Inter, system-ui, sans-serif);
-  color: var(--text, #0f172a);
+  height: 22px;
+  padding: 0 8px 0 0;
+  border-radius: 2px;
+  background: rgba(246, 244, 240, 0.95);
+  border: 1px solid var(--rule-strong);
+  box-shadow: 0 2px 6px rgba(31, 29, 26, 0.12);
+  font: 600 11px/1 var(--font);
+  color: var(--ink);
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
   user-select: none;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  overflow: visible;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 .tw-label:hover,
 .tw-label.tw-hovered {
-  transform: translateY(-1px);
-  border-color: var(--accent, #2f6bff);
+  border-color: var(--ink);
 }
 .tw-label.tw-selected {
-  border-color: var(--accent, #2f6bff);
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.18), 0 6px 16px rgba(15, 23, 42, 0.14);
-}
-
-.tw-label.tw-compact {
-  gap: 5px;
-  padding-right: 6px;
+  border-color: var(--orange);
+  box-shadow:
+    0 0 0 2px var(--orange),
+    0 4px 10px rgba(31, 29, 26, 0.16);
 }
 
 .tw-step {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--accent, #2f6bff);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
+  align-self: stretch;
+  min-width: 20px;
+  margin: -1px 0 -1px -1px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 11px var(--mono);
+}
+.tw-selected .tw-step {
+  background: var(--orange);
+  color: var(--ink);
 }
 .tw-name {
-  letter-spacing: 0.01em;
+  letter-spacing: 0.005em;
 }
 .tw-status {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--off-soft, #f1f5f9);
-  color: var(--text-muted, #64748b);
-  font-size: 10px;
-  font-weight: 600;
-}
-.tw-q {
-  min-width: 16px;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: var(--off-soft, #f1f5f9);
   font-size: 10px;
   font-weight: 700;
-  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.tw-q {
+  font: 700 10px var(--mono);
+  color: var(--muted);
 }
 
-/* Queue backing up: amber / red pulsing halo. */
+/* Queue backing up: ochre / red edge and a pulse. */
 .tw-alert-warn {
-  border-color: var(--warn, #f59e0b);
-}
-.tw-alert-warn .tw-q {
-  background: var(--warn-soft, #fef3c7);
+  border-color: var(--ochre);
+  --tw-pulse: rgba(176, 126, 8, 0.55);
 }
 .tw-alert-critical {
-  border-color: var(--bad, #ef4444);
-}
-.tw-alert-critical .tw-q {
-  background: var(--bad-soft, #fee2e2);
-}
-.tw-alert-warn {
-  --tw-pulse: rgba(245, 158, 11, 0.6);
-}
-.tw-alert-critical {
-  --tw-pulse: rgba(239, 68, 68, 0.6);
+  border-color: var(--red);
+  --tw-pulse: rgba(208, 48, 60, 0.55);
 }
 .tw-alert-warn::after,
 .tw-alert-critical::after {
@@ -97,49 +84,42 @@
     box-shadow: 0 0 0 0 var(--tw-pulse);
   }
   100% {
-    box-shadow: 0 0 0 10px transparent;
+    box-shadow: 0 0 0 8px transparent;
   }
 }
 
-/* Bottleneck: red outline + tag above. */
+/* Bottleneck: red step number and a red tag above. */
 .tw-bottleneck {
-  border-color: var(--bad, #ef4444);
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2), 0 6px 16px rgba(239, 68, 68, 0.18);
+  border-color: var(--red);
 }
 .tw-bottleneck .tw-step {
-  background: var(--bad, #ef4444);
+  background: var(--red);
+  color: #fff;
 }
 .tw-bn-tag {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 5px);
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--bad, #ef4444);
+  left: -1px;
+  bottom: calc(100% + 4px);
+  padding: 3px 6px;
+  background: var(--red);
   color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3);
-}
-.tw-bn-tag::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  transform: translateX(-50%);
-  border: 4px solid transparent;
-  border-top-color: var(--bad, #ef4444);
+  white-space: nowrap;
 }
 
-/* The stacking yard sign: not a numbered step, so no step badge. */
+/* The stacking yard sign: not a numbered step, so no step number. */
 .tw-label.tw-yard {
-  padding-left: 9px;
-  background: rgba(240, 253, 244, 0.95);
+  padding-left: 8px;
+}
+.tw-label.tw-yard .tw-name {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
 }
 .tw-label.tw-yard .tw-q {
-  color: var(--ok, #16a34a);
-  background: rgba(22, 163, 74, 0.1);
+  color: var(--green);
 }

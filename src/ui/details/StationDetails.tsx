@@ -4,10 +4,10 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { alertColor, statusColor } from '@/lib/theme';
 import { formatDuration } from '@/lib/time';
 import { PIECE_TYPES } from '@/types/factory';
-import { DetailsHeader, Missing, Section } from '../DetailsCard';
+import { DetailsHeader, Missing, Section } from '../DetailsPanel';
 import { stageIcon } from '../icons';
 import { stationPill, stepDataSource, stepIO } from '../lookup';
-import { Bar, KV, Link, Pill } from '../primitives';
+import { Bar, KV, Link, Tag } from '../primitives';
 
 const money = (n: number) => `$${n.toFixed(0)}`;
 
@@ -58,9 +58,11 @@ export function StationDetails({ id }: { id: string }) {
         sub={def.description}
       />
       <div className="ui-status-row">
-        <Pill spec={pill} dot />
-        {isBottleneck && <Pill spec={{ label: 'Bottleneck', color: statusColor.bad }} />}
-        <span className="ui-status-note">{st.note ?? bnReason ?? (st.status === 'down' && st.downForMin ? `Back in ${formatDuration(st.downForMin)}` : '')}</span>
+        <Tag spec={pill} />
+        {isBottleneck && <Tag spec={{ label: 'Bottleneck', color: statusColor.bad }} />}
+        <span className="ui-status-note">
+          {st.note ?? bnReason ?? (st.status === 'down' && st.downForMin ? `Back in ${formatDuration(st.downForMin)}` : '')}
+        </span>
       </div>
 
       <div className="ui-io">
@@ -152,8 +154,7 @@ export function StationDetails({ id }: { id: string }) {
         <KV k="People">
           {crews > 0 ? (
             <>
-              {crews} crew{crews === 1 ? '' : 's'} × {def.workersPerCrew}{' '}
-              <span className="ui-muted">· {busyCrews} busy</span>
+              {crews} crew{crews === 1 ? '' : 's'} × {def.workersPerCrew} <span className="ui-muted">· {busyCrews} busy</span>
             </>
           ) : (
             'No crew needed'
@@ -194,7 +195,10 @@ export function StationDetails({ id }: { id: string }) {
         )}
         {cost && (
           <KV k="Cost / piece">
-            {money(cost.labour + cost.energy)} <span className="ui-muted">· {money(cost.labour)} labour, {money(cost.energy)} energy</span>
+            {money(cost.labour + cost.energy)}{' '}
+            <span className="ui-muted">
+              · {money(cost.labour)} labour, {money(cost.energy)} energy
+            </span>
           </KV>
         )}
         <KV k="Data source">

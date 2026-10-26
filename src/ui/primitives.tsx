@@ -1,5 +1,5 @@
-/** Small building blocks shared by the HUD cards. */
-import type { CSSProperties, ReactNode } from 'react';
+/** Small building blocks shared by the HUD panels. */
+import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { Minus, Plus, X } from 'lucide-react';
 import type { Selection } from '@/types/factory';
@@ -12,17 +12,18 @@ export const tint = (hex: string, alpha: number) =>
     .toString(16)
     .padStart(2, '0')}`;
 
-export function Pill({ spec, dot = false, className }: { spec: PillSpec; dot?: boolean; className?: string }) {
+/** Status tag: a coloured square dot and the word, on a faint tint of the same colour. */
+export function Tag({ spec, className }: { spec: PillSpec; className?: string }) {
   return (
-    <span className={clsx('ui-pill', className)} style={{ color: spec.color, background: tint(spec.color, 0.12) }}>
-      {dot && <i className="ui-pill-dot" style={{ background: spec.color }} />}
+    <span className={clsx('ui-tag', className)} style={{ color: spec.color, background: tint(spec.color, 0.12) }}>
+      <i style={{ background: spec.color }} />
       {spec.label}
     </span>
   );
 }
 
 /** Thin progress bar, value 0..1. */
-export function Bar({ value, color = 'var(--accent)', className }: { value: number; color?: string; className?: string }) {
+export function Bar({ value, color, className }: { value: number; color?: string; className?: string }) {
   const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   return (
     <span className={clsx('ui-bar', className)}>
@@ -31,27 +32,7 @@ export function Bar({ value, color = 'var(--accent)', className }: { value: numb
   );
 }
 
-/** Rounded square tile holding an icon, like the reference's KPI and card icons. */
-export function IconTile({
-  children,
-  color = 'var(--accent)',
-  size = 'md',
-}: {
-  children: ReactNode;
-  color?: string;
-  size?: 'sm' | 'md' | 'lg';
-}) {
-  const style: CSSProperties = color.startsWith('#')
-    ? { color, background: tint(color, 0.12) }
-    : { color, background: 'var(--accent-soft)' };
-  return (
-    <span className={clsx('ui-icon-tile', `ui-icon-tile-${size}`)} style={style}>
-      {children}
-    </span>
-  );
-}
-
-/** Label / value line in a details card. */
+/** Label / value line in a details panel. */
 export function KV({ k, children }: { k: ReactNode; children: ReactNode }) {
   return (
     <div className="ui-kv">
@@ -61,7 +42,7 @@ export function KV({ k, children }: { k: ReactNode; children: ReactNode }) {
   );
 }
 
-/** Clickable reference to another object; selecting it navigates the details card. */
+/** Clickable reference to another object; selecting it opens its details. */
 export function Link({ to, children, title }: { to: Selection; children: ReactNode; title?: string }) {
   const select = useTwinStore((s) => s.select);
   const setHover = useTwinStore((s) => s.setHover);
@@ -82,7 +63,7 @@ export function Link({ to, children, title }: { to: Selection; children: ReactNo
 export function CloseButton({ onClick, label = 'Close' }: { onClick(): void; label?: string }) {
   return (
     <button type="button" className="ui-icon-btn" aria-label={label} title={label} onClick={onClick}>
-      <X size={14} />
+      <X size={15} />
     </button>
   );
 }
@@ -137,18 +118,25 @@ export function Segmented<T extends string | number>({
   value,
   onChange,
   render = (o) => String(o),
-  small,
+  label,
 }: {
   options: readonly T[];
   value: T;
   onChange(v: T): void;
   render?: (o: T) => ReactNode;
-  small?: boolean;
+  label?: string;
 }) {
   return (
-    <span className={clsx('ui-seg', small && 'ui-seg-sm')}>
+    <span className="ui-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o)} type="button" className={clsx(o === value && 'is-on')} onClick={() => onChange(o)}>
+        <button
+          key={String(o)}
+          type="button"
+          role="radio"
+          aria-checked={o === value}
+          className={clsx(o === value && 'is-on')}
+          onClick={() => onChange(o)}
+        >
           {render(o)}
         </button>
       ))}
@@ -156,16 +144,48 @@ export function Segmented<T extends string | number>({
   );
 }
 
+/** Small uppercase heading with a rule, used to split panels into sections. */
+export function SectionHead({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="ui-sec-head">
+      <span>{children}</span>
+      {aside && <span className="ui-sec-aside">{aside}</span>}
+    </div>
+  );
+}
+
 /** Gantry crane glyph in lucide style (lucide has no crane icon). */
 export function CraneIcon({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M3 5h18" />
       <path d="M5 5v15" />
       <path d="M19 5v15" />
       <path d="M3 20h4M17 20h4" />
       <path d="M12 5v6" />
       <path d="M10 11h4v2a2 2 0 0 1-4 0" />
+    </svg>
+  );
+}
+
+/** The product mark: the cross-section of a hollow-core slab, on a safety-orange square. */
+export function Mark({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden className="ui-mark">
+      <rect width="26" height="26" rx="3" fill="var(--orange)" />
+      <path d="M4 9h18l-1 8H5z" fill="var(--ink)" />
+      {[8.2, 13, 17.8].map((x) => (
+        <circle key={x} cx={x} cy="13" r="1.9" fill="var(--orange)" />
+      ))}
     </svg>
   );
 }

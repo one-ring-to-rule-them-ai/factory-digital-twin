@@ -1,24 +1,37 @@
-/* Global tokens and resets. Foundation-owned; UI-specific styles live in src/ui. */
+/*
+ * Global tokens and resets. "Concrete & orange": warm paper panels, dark ink, safety orange for
+ * what is active or selected, red for problems, ochre for waiting, green for done.
+ */
 :root {
-  --bg: #eef1f6;
-  --card: #ffffff;
-  --card-border: #e5e9f0;
-  --card-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --radius: 14px;
-  --radius-sm: 8px;
-  --text: #0f172a;
-  --text-muted: #64748b;
-  --accent: #2f6bff;
-  --accent-soft: #e7eeff;
-  --ok: #16a34a;
-  --ok-soft: #dcfce7;
-  --warn: #f59e0b;
-  --warn-soft: #fef3c7;
-  --bad: #ef4444;
-  --bad-soft: #fee2e2;
-  --off: #94a3b8;
-  --off-soft: #f1f5f9;
+  --bg: #d9d4cc;
+  --paper: #f6f4f0;
+  --paper-2: #eeebe5;
+  --paper-3: #e5e1d9;
+  --ink: #1f1d1a;
+  --ink-2: #47433d;
+  --muted: #7a746b;
+  --rule: #dcd7ce;
+  --rule-strong: #bfb8ac;
+
+  --orange: #ee6a1f;
+  --orange-ink: #b84a0c;
+  --orange-soft: #fbe2d1;
+  --red: #d0303c;
+  --red-soft: #f7dcdc;
+  --ochre: #b07e08;
+  --ochre-soft: #f4e8cc;
+  --green: #3f8a57;
+  --green-soft: #dcebdf;
+  --grey: #9b958b;
+  --grey-soft: #e9e6e0;
+  --steel: #5d7a96;
+  --curing: #5679a4;
+  --hazard: repeating-linear-gradient(-45deg, #efb917 0 5px, #26241f 5px 10px);
+
+  --radius: 3px;
+  --shadow: 0 1px 0 rgba(31, 29, 26, 0.04), 0 6px 18px rgba(31, 29, 26, 0.1);
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
 }
 
 *,
@@ -34,9 +47,9 @@ body,
   height: 100%;
   overflow: hidden;
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 12.5px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -55,7 +68,7 @@ button {
   inset: 0;
 }
 
-/* Overlay: transparent to the pointer except for its cards. */
+/* Overlay: transparent to the pointer except for its panels. */
 .hud {
   position: absolute;
   inset: 0;
@@ -65,19 +78,12 @@ button {
   pointer-events: auto;
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
-}
-
-.pill {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

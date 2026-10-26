@@ -2,10 +2,10 @@
 import { Cylinder, LayoutGrid, Truck, UsersRound } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { formatClock, formatDuration } from '@/lib/time';
-import { statusColor } from '@/lib/theme';
-import { DetailsHeader, Missing, Section } from '../DetailsCard';
+import { CURING_COLOR, statusColor } from '@/lib/theme';
+import { DetailsHeader, Missing, Section } from '../DetailsPanel';
 import { cranePill, moldKindName, moldName, moldPill, projectName, servedName, stationName, truckPill } from '../lookup';
-import { Bar, CraneIcon, KV, Link, Pill } from '../primitives';
+import { Bar, CraneIcon, KV, Link, Tag } from '../primitives';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -43,9 +43,15 @@ export function CraneDetails({ id }: { id: string }) {
         sub={rest.join(' ')}
       />
       <div className="ui-status-row">
-        <Pill spec={cranePill(c)} dot />
+        <Tag spec={cranePill(c)} />
         <span className="ui-status-note">
-          {c.task ? (c.status === 'idle' ? `${taskWord[c.task.kind]} · paused until the shift starts` : taskWord[c.task.kind]) : c.enabled ? 'Waiting for a lift' : 'Switched off in this scenario'}
+          {c.task
+            ? c.status === 'idle'
+              ? `${taskWord[c.task.kind]} · paused until the shift starts`
+              : taskWord[c.task.kind]
+            : c.enabled
+              ? 'Waiting for a lift'
+              : 'Switched off in this scenario'}
         </span>
       </div>
       {c.task && (
@@ -105,12 +111,12 @@ export function MoldDetails({ id }: { id: string }) {
     <>
       <DetailsHeader icon={<LayoutGrid size={20} />} eyebrow={`Mold · ${moldKindName(m.kind)}`} title={code ?? id} sub={rest.join(' ')} />
       <div className="ui-status-row">
-        <Pill spec={moldPill(m)} dot />
+        <Tag spec={moldPill(m)} />
         <span className="ui-status-note">{m.stationId ? `At ${stationName(factory, m.stationId)}` : 'In mold store'}</span>
       </div>
       {isCuring && piece && (
         <div className="ui-progress-line">
-          <Bar value={piece.progress} color="#8b5cf6" />
+          <Bar value={piece.progress} color={CURING_COLOR} />
           <span>
             {pct(piece.progress)} · ~{formatDuration((1 - piece.progress) * cureMin)} left
           </span>
@@ -162,7 +168,7 @@ export function TruckDetails({ id }: { id: string }) {
     <>
       <DetailsHeader icon={<Truck size={20} />} eyebrow={`Truck · ${def.plate}`} title={def.name} sub={`${def.capacityT} t flatbed`} />
       <div className="ui-status-row">
-        <Pill spec={truckPill(t)} dot />
+        <Tag spec={truckPill(t)} />
         <span className="ui-status-note">{truckWord[t.status]}</span>
       </div>
       {t.status !== 'parked' && (
@@ -209,9 +215,14 @@ export function CrewDetails({ id }: { id: string }) {
     <>
       <DetailsHeader icon={<UsersRound size={20} />} eyebrow="Crew" title={def.name} sub={`${def.workers} workers · ${def.role}`} />
       <div className="ui-status-row">
-        <Pill
-          spec={!c.onShift ? { label: 'Off shift', color: statusColor.off } : c.busy ? { label: 'Working', color: statusColor.busy } : { label: 'Idle', color: statusColor.ok }}
-          dot
+        <Tag
+          spec={
+            !c.onShift
+              ? { label: 'Off shift', color: statusColor.off }
+              : c.busy
+                ? { label: 'Working', color: statusColor.busy }
+                : { label: 'Idle', color: statusColor.ok }
+          }
         />
       </div>
       <Section title="Right now">
@@ -236,9 +247,14 @@ export function BatchingDetails() {
   const color = b.status === 'down' ? statusColor.bad : b.status === 'idle' ? statusColor.ok : statusColor.busy;
   return (
     <>
-      <DetailsHeader icon={<Cylinder size={20} />} eyebrow="Concrete supply" title={def.name} sub={`${def.mixerM3} m³ mixer · ${def.batchMinutes} min per batch`} />
+      <DetailsHeader
+        icon={<Cylinder size={20} />}
+        eyebrow="Concrete supply"
+        title={def.name}
+        sub={`${def.mixerM3} m³ mixer · ${def.batchMinutes} min per batch`}
+      />
       <div className="ui-status-row">
-        <Pill spec={{ label: batchWord[b.status], color }} dot />
+        <Tag spec={{ label: batchWord[b.status], color }} />
         {b.forStationId && <span className="ui-status-note">For {stationName(factory, b.forStationId)}</span>}
       </div>
       {b.status !== 'idle' && (

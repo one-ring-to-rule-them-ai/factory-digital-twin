@@ -14,15 +14,13 @@ import type {
 } from '@/types/factory';
 import { MOLD_KINDS, STAGE_ORDER } from '@/types/factory';
 import { makeMolds, moldKindLabel } from '@/data/samplePlant';
-import { moldStatusColor, statusColor, stationStatusColor, truckStatusColor } from '@/lib/theme';
+import { CURING_COLOR, moldStatusColor, statusColor, stationStatusColor, truckStatusColor } from '@/lib/theme';
 
 /** A status pill: short label plus the theme colour it is drawn in. */
 export interface PillSpec {
   label: string;
   color: string;
 }
-
-const CURING_COLOR = moldStatusColor.curing;
 
 /** Short step names for compact labels and timelines. */
 export const stageShortLabel: Record<PieceStage, string> = {
