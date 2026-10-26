@@ -1,16 +1,16 @@
 # Architecture
 
-A clickable prototype of a precast concrete factory twin, styled like a strategy game.
-Everything runs in the browser. **All data is sample data** and the UI must say so.
+A clickable prototype of a precast concrete factory twin, styled like a strategy game. Working name:
+**Pourline**. Everything runs in the browser. **All data is sample data** and the UI must say so.
 
-Stack: Vite, React 18, TypeScript (strict), three + @react-three/fiber 8 + @react-three/drei 9, zustand 4, vitest, Playwright (screenshots only). Icons: `lucide-react`. Font: Inter (`@fontsource/inter`, already imported in `main.tsx`). `clsx` for class names.
+Stack: Vite, React 18, TypeScript (strict), three + @react-three/fiber 8 + @react-three/drei 9, zustand 4, vitest, Playwright (screenshots only). Icons: `lucide-react`. Fonts: Inter 400-900 (`@fontsource/inter`, imported in `main.tsx`) for text and big numbers, the system monospace (`--mono`) for codes, times and counts. `clsx` for class names.
 
 ```
 npm run dev        # http://localhost:5173
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run
 npm run build      # typecheck + vite build
-npm run screenshot -- http://localhost:5183   # needs a running dev server; writes docs/screenshots/
+npm run screenshot -- http://localhost:5195   # needs a running dev server; writes docs/screenshots/ (SHOT_GPU=1: real GPU)
 ```
 
 ## Data flow
@@ -26,7 +26,7 @@ src/sim   createSim(factory, scenario, seed) -> Sim { step(min), snapshot() }
 src/store/useTwinStore.ts  (zustand: sim, snapshot, play/speed, selection, hover, draft, comparison)
           |                      ^
           v                      | select / hover / setSpeed / updateDraft / runComparison
-src/scene (3D, reads snapshot)   src/ui (HUD cards, reads snapshot + factory)
+src/scene (3D, reads snapshot)   src/ui (HUD panels, reads snapshot + factory)
 ```
 
 `useSimTicker()` (mounted once in `App`) runs a `requestAnimationFrame` loop: each frame it calls
@@ -35,11 +35,16 @@ the store's `snapshot`, which the HUD renders, is published about 7 times a seco
 **sim-minutes per real second**, one of `SPEEDS = [1, 10, 60, 300]`. While paused the canvas renders
 on demand only.
 
-Performance (see `src/scene/quality.ts`): the GPU cost is mostly per pixel, so the scene caps the
-pixel ratio (High: up to 1.5x and about 3.7 M device pixels; Medium: 1x; Low: 1x and no sun
-shadows) and replaces three's 17-tap PCF shadow filter with a 4-tap bilinear one. The Graphics
-setting (Auto / High / Low, in the legend popover, or `?graphics=high|low` in the URL) is kept in
-localStorage; Auto steps down while frames stay under ~48 fps. What-if runs (`runComparison`) go
+Performance: the scene uses flat-shaded Lambert materials and **no real-time shadow maps**. The
+static models' shadows are baked once into the floor (`src/scene/bakedShadows.ts`: models inside
+`<group userData={{ bake: true }}>` are projected along the sun onto a small texture, blurred, and used
+as the floor's AO map); trucks and cranes carry soft blob shadows (`BlobShadow`). `MergeStatic`
+(`src/scene/primitives.tsx`) bakes the plain meshes inside it into one mesh per material and hides the
+originals (they still take clicks), for static props and the rigid parts of trucks and cranes. What
+is left of the GPU cost is per pixel, so the Graphics setting (Auto / High / Low, in the legend
+popover, or `?graphics=high|low` in the URL; kept in localStorage) only sets the pixel ratio
+(`src/scene/quality.ts`): High up to 1.5x within about 3.7 M device pixels, Medium 1x, Low 1x or less
+on huge canvases. Auto steps down while frames stay under ~48 fps. What-if runs (`runComparison`) go
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
@@ -97,10 +102,43 @@ Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
   `minuteOfDay`, `isShiftActive`.
 - `src/lib/theme.ts`: palette and status colours used by **both** the scene and the UI
   (`stationStatusColor`, `alertColor`, `moldStatusColor`, `craneStatusColor`, `truckStatusColor`,
-  `pieceColor`, `stationStatusLabel`).
+  `pieceColor`, `CURING_COLOR`, `stationStatusLabel`). One meaning per colour everywhere: orange =
+  working / selected, ochre = waiting / backing up, red = problem (blocked, down, late, bottleneck),
+  green = done / free, grey = idle / off shift, steel blue = curing / on the road.
 - `src/lib/rng.ts`: seeded PRNG (`createRng(seed)`), for deterministic sims.
-- `src/styles/global.css`: CSS tokens (`--card`, `--accent`, `--ok`, `--warn`, `--bad`, ...),
-  `.hud` overlay (pointer-events none, children re-enabled), `.card`, `.pill`.
+- `src/styles/global.css`: CSS tokens (`--paper`, `--ink`, `--muted`, `--rule`, `--orange`, `--red`,
+  `--ochre`, `--green`, `--mono`, `--hazard`, ...) and the `.hud` overlay (pointer-events none,
+  children re-enabled).
+
+## Look and layout
+
+"Concrete & orange": warm concrete greys, off-white paper panels with dark ink, square-ish corners,
+thin rules, big bold numbers, monospace for codes and times, safety orange as the one signature
+colour (with ink text on orange buttons, like a site sign), hazard stripes for "sample data" and the
+What-if panel. The HUD (`src/ui/Hud.tsx`) frames the 3D view like an engineering tool:
+
+```
+[ mark · plant | made · on time · in progress · bottleneck |  sample · playback · clock · What if? ]
+[ process rail ]                                                       [ details or What if?  ]
+[ search       ]                     3D view                           [ (slides in on        ]
+[ orders → 1…7 ]                                                [+-⌂i][  selection)          ]
+[ → yard, trucks; equipment tabs ][ log ···························· followed piece   ]
+```
+
+- `TopBar.tsx`: product mark and plant menu, the key numbers inline (the bottleneck is the one red
+  item and opens its step), sample-data flag, playback and speed, clock, What if?.
+- `ProcessRail.tsx`: the signature. The plant as one vertical line: orders in, steps 1-7, yard,
+  trucks. The connector into each step carries that step's queue and turns ochre / red as it backs
+  up (most losses sit between steps); each step shows status, slots in work and busy %; the
+  bottleneck step is marked red. `SearchBox.tsx` sits on top, `ResourceList.tsx` (cranes, molds,
+  trucks) below.
+- `DetailsPanel.tsx` + `details/*`: docked right, slides in on selection. A piece's details include
+  its journey as a small vertical line (`details/PieceJourney.tsx`, logic in `journey.ts`).
+- `WhatIfPanel.tsx`: the same slot, hazard-striped; presets, knobs, run, compare, apply.
+- `StatusBar.tsx`: plant log (latest event, the last ten on click) and the followed piece (selected,
+  or on the selected truck / mold / crane, else the next due) as a strip of nine stops.
+- `SceneControls.tsx`: zoom, home, legend with the colour meanings and the Graphics setting.
+- Styles live in `src/ui/styles/` (base, frame, rail, panel, whatif); 3D labels in `src/scene/scene.css`.
 
 ## Folder ownership
 
@@ -126,7 +164,7 @@ Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
    "Sample precast plant"; no real company names, logos or branding.
 7. Performance: read the newest frame in `useFrame` via `liveSnapshot()` when animating;
    subscribe with narrow selectors in React components. HUD panels that cover the scene carry
-   `data-occlude="top|right|bottom"` so the camera frames the plant in the free space.
+   `data-occlude="top|right|bottom|left"` so the camera frames the plant in the free space.
 8. Code style: small typed modules, comments only where they help.
 
 ## Simulation behaviour

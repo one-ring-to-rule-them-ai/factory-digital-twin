@@ -1,17 +1,22 @@
-// Screenshots of the running app. Needs a dev server (npm run dev -- --port 5186).
-// Usage: node scripts/screenshot.mjs [url]
-// Saves docs/screenshots/{1440,1280}-{overview,station,crane,whatif}.png and fails on page errors.
+// Screenshots of the running app, and a smoke test of the main interactions.
+// Needs a dev server (npm run dev -- --port 5186).
+// Usage: node scripts/screenshot.mjs [url]       (SHOT_GPU=1 uses the real GPU instead of SwiftShader)
+// Saves docs/screenshots/{1440,1280}-{overview,station,crane,piece,whatif}.png and fails on page errors.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-// Graphics pinned to High: under software GL, Auto would drop to Low (no sun shadows).
+// Graphics pinned to High: under software GL, Auto would drop to a lower pixel ratio.
 const base = process.argv[2] ?? 'http://localhost:5186';
 const url = `${base}${base.includes('?') ? '&' : '?'}graphics=high`;
 const dir = new URL('../docs/screenshots/', import.meta.url).pathname;
 mkdirSync(dir, { recursive: true });
 
+const gpu = process.env.SHOT_GPU === '1';
 const browser = await chromium.launch({
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  ...(gpu ? { channel: 'chrome' } : {}),
+  args: gpu
+    ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-gl=angle', '--use-angle=gl']
+    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const errors = [];
 const problems = [];
@@ -46,9 +51,9 @@ async function run(width, height) {
 
   // Let the sim run for a while at top speed, then drop back to a watchable speed.
   const t0 = await page.evaluate(() => window.__twin.getState().snapshot.t);
-  await page.evaluate(() => window.__twin.getState().setSpeed(300));
+  await page.click('.ui-seg button:has-text("300×")');
   await page.waitForTimeout(4000);
-  await page.evaluate(() => window.__twin.getState().setSpeed(10));
+  await page.click('.ui-seg button:has-text("10×")');
   // Then jump ahead to mid-morning so the plant is on shift and busy.
   await page.evaluate(() => {
     const { sim } = window.__twin.getState();
@@ -62,13 +67,12 @@ async function run(width, height) {
   await page.waitForTimeout(2500);
   await shot('overview');
 
-  // Station: click its floating label in the 3D view.
-  await page.click('.tw-label:has(.tw-step:text-is("5"))', { timeout: 5000 }).catch(async () => {
-    await page.locator('.tw-label').nth(4).click();
-  });
+  // Station: click step 5 on the process rail; its details slide in.
+  await page.click('.ui-step:has(.ui-step-no:text-is("5")) .ui-step-btn');
+  await page.waitForSelector('.ui-details');
   await page.waitForTimeout(800);
   const st = await selection(page);
-  if (st?.kind !== 'station') problems.push(`[${tag}] station click selected ${JSON.stringify(st)}`);
+  if (st?.kind !== 'station' || st.id !== 'pouring') problems.push(`[${tag}] rail click selected ${JSON.stringify(st)}`);
   await shot('station');
 
   // Crane: pause so it holds still, then click the bridge of hall crane OC-1 in the canvas.
@@ -86,15 +90,29 @@ async function run(width, height) {
   await page.waitForTimeout(800);
   let cr = await selection(page);
   if (cr?.kind !== 'crane') {
-    problems.push(`[${tag}] canvas click on crane selected ${JSON.stringify(cr)}; using the Cranes list`);
+    problems.push(`[${tag}] canvas click on crane selected ${JSON.stringify(cr)}; using the Cranes tab`);
     await page.click('.ui-tabs button:has-text("Cranes")');
-    await page.click('.ui-list-body .ui-row:nth-child(1)');
+    await page.click('.ui-equip-body .ui-row:nth-child(1)');
     await page.waitForTimeout(800);
     cr = await selection(page);
   }
   await page.evaluate(() => window.__twin.getState().play());
   await page.waitForTimeout(600);
   await shot('crane');
+
+  // Piece: search for the followed piece's mark and open it; its journey shows in the panel.
+  const mark = await page.locator('.ui-follow b').innerText();
+  await page.click('.ui-search input');
+  await page.keyboard.type(mark);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(900);
+  const pc = await selection(page);
+  if (pc?.kind !== 'piece') problems.push(`[${tag}] search for ${mark} selected ${JSON.stringify(pc)}`);
+  if (!(await page.locator('.ui-journey').count())) problems.push(`[${tag}] piece journey not shown`);
+  await page.click('.ui-log-btn');
+  await page.waitForTimeout(300);
+  await shot('piece');
+  await page.keyboard.press('Escape');
 
   // What-if: steam curing preset, run the 5-day test, wait for the verdict.
   await page.keyboard.press('Escape');
