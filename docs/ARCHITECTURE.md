@@ -281,5 +281,4 @@ The test site (https://51-116-238-135.sslip.io, basic auth) lives on the Azure d
 2 minutes, which fetches `origin/main` into a clean clone (`~/deploy/factory-digital-twin`), and on a new
 commit runs `npm install && npm run build` and rsyncs `dist/` into place. `~/deploy-factory.sh` forces a
 deploy. The working copy at `~/physical/factory-digital-twin` (used by the box's Claude session) is never
-deployed directly. `.github/workflows/pages.yml` exists but Pages is off (private repo on a free org,
-and Pages would publish without a password).
+deployed directly. There is no public deploy (the real project designs stay behind the password).

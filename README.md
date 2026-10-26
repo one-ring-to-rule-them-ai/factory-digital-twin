@@ -55,9 +55,8 @@ dev box `buildable-dev` (51.116.238.135) and serves the latest `main`:
 - **The box turns itself off** after 30 minutes idle and every night; website visits don't keep it on.
   Start it (and "keep on 2 h") with the box's start button before testing.
 
-The site is behind a password because it contains real Buildable project designs.
-`.github/workflows/pages.yml` also builds a GitHub Pages copy, but Pages is not switched on: a free
-organisation cannot use Pages for a private repo, and a Pages site would be public with no password.
+The site is behind a password because it contains real Buildable project designs, so it is not put on
+GitHub Pages or any other public host.
 
 ## Working from the server
 
