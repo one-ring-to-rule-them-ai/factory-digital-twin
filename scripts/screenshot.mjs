@@ -1,4 +1,4 @@
-// Screenshots of the running app. Needs a dev server (npm run dev -- --port 5183).
+// Screenshots of the running app. Needs a dev server (npm run dev -- --port 5186).
 // Usage: node scripts/screenshot.mjs [url]
 // Saves docs/screenshots/{1440,1280}-{overview,station,crane,whatif}.png and fails on page errors.
 import { mkdirSync } from 'node:fs';

@@ -184,9 +184,10 @@ function buildRows(
         const bn = snap.bottleneck;
         return {
           sel: { kind: 'mold', id: m.id },
-          name: `${moldCode(m.id)} · ${moldKindName(m.kind)}`,
+          // Kind goes on the second line so the "Bottleneck" tag fits next to the code.
+          name: moldCode(m.id),
           flag: bn?.cause === 'molds' && bn.resourceId === m.kind ? 'Bottleneck' : undefined,
-          info: piece ? `${piece.mark} · ${stageShortLabel[piece.stage]}` : 'Empty, ready for prep',
+          info: `${moldKindName(m.kind)} · ${piece ? `${piece.mark} ${stageShortLabel[piece.stage]}` : 'empty'}`,
           pill: moldPill(m),
           bar: curing ? piece.progress : m.utilization,
           barColor: curing ? '#8b5cf6' : undefined,
