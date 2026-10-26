@@ -12,6 +12,7 @@ import {
   moldKindName,
   moldPill,
   projectName,
+  stageLabel,
   stageShortLabel,
   stationPill,
   truckPill,
@@ -144,7 +145,7 @@ function buildRows(
         const bnName = isBn && bn.cause !== 'station' ? bottleneckTitle(factory, bn) : 'Bottleneck';
         return {
           sel: { kind: 'station', id: def.id },
-          name: `${def.step}. ${stageShortLabel[def.kind]}`,
+          name: `${def.step}. ${stageLabel[def.kind]}`,
           flag: isBn ? bnName : undefined,
           info: (
             <>
@@ -170,7 +171,9 @@ function buildRows(
           return {
             sel: { kind: 'crane', id: def.id },
             name: `${def.name.split(' ')[0]!} · ${def.kind === 'overhead' ? 'Hall' : 'Yard'}`,
-            info: c.task ? `${c.task.kind === 'demold' ? 'Demolding' : c.task.kind === 'load' ? 'Loading' : 'Moving'} ${mark ?? ''}` : `${c.liftsToday} lifts today`,
+            info: c.task
+              ? `${c.task.kind === 'demold' ? 'Lifting out' : c.task.kind === 'load' ? 'Loading' : c.task.cargo === 'cage' ? 'Cage into mold' : c.task.cargo === 'bucket' ? 'Concrete' : 'Moving'} ${mark ?? ''}`
+              : `${c.liftsToday} lifts today`,
             pill: cranePill(c),
             bar: c.utilization,
             barColor: utilColor(c.utilization),

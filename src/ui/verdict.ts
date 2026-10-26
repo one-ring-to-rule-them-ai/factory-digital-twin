@@ -1,5 +1,6 @@
 /** Turns two headless runs into comparison rows and a plain-language verdict. Pure. */
 import type { FactoryDef, Scenario, ScenarioResult } from '@/types/factory';
+import { CREW_WORD } from '@/sim/bottleneck';
 import { shortStationName } from './lookup';
 
 export interface CompareRow {
@@ -37,11 +38,16 @@ export const NOISE_PCT = 3;
 export function bottleneckLabel(f: FactoryDef, id: string | null): string {
   if (!id) return 'none';
   if (id === 'curing') return 'Molds';
-  if (id === 'dispatch') return 'Trucks';
-  return `${shortStationName(f, id)} crew`;
+  return `${crewWord(f, id)} crew`;
 }
 
-/** The name of a result's bottleneck: its resource ("Tilting tables", "Crane OC-1", "Demolding crew"). */
+/** "Cage" for the cage assembly step: the word used for its crews. */
+function crewWord(f: FactoryDef, stationId: string): string {
+  const st = f.stations.find((s) => s.id === stationId);
+  return (st && CREW_WORD[st.kind]) ?? shortStationName(f, stationId);
+}
+
+/** The name of a result's bottleneck: its resource ("Tilting tables", "Crane OC-1", "Stacking crew"). */
 export function resultBottleneck(f: FactoryDef, r: ScenarioResult): string {
   if (!r.bottleneckStationId) return 'none';
   return r.bottleneckName ?? bottleneckLabel(f, r.bottleneckStationId);
@@ -72,7 +78,7 @@ export function describeChanges(f: FactoryDef, base: Scenario, next: Scenario): 
     if (st.crews === 0) continue;
     const b = effectiveCrews(f, base, st.id);
     const n = effectiveCrews(f, next, st.id);
-    if (n !== b) out.push(`${signed(n - b)} ${shortStationName(f, st.id).toLowerCase()} crew${Math.abs(n - b) === 1 ? '' : 's'}`);
+    if (n !== b) out.push(`${signed(n - b)} ${crewWord(f, st.id).toLowerCase()} crew${Math.abs(n - b) === 1 ? '' : 's'}`);
   }
   if (next.shiftsPerDay !== base.shiftsPerDay) out.push(plural(next.shiftsPerDay, 'shift') + ' a day');
   if (next.steamCuring !== base.steamCuring) out.push(next.steamCuring ? 'steam curing on' : 'steam curing off');

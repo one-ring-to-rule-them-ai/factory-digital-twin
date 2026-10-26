@@ -46,14 +46,14 @@ export function waitText(min: number): string {
 const keyOf = (b: { stationId: string; cause?: string; resourceId?: string }) =>
   `${b.stationId}|${b.cause ?? ''}|${b.resourceId ?? ''}`;
 
-const CREW_WORD: Partial<Record<string, string>> = {
-  rebar: 'Rebar',
-  moldPrep: 'Mold prep',
-  placement: 'Placement',
-  casting: 'Casting',
-  demolding: 'Demolding',
-  finishing: 'Finishing',
-  dispatch: 'Dispatch',
+/** Short crew names per step: "Cage crew", "Stacking crew". */
+export const CREW_WORD: Record<string, string> = {
+  receiving: 'Receiving',
+  cutting: 'Cutting',
+  cage: 'Cage',
+  intoMold: 'Into-mold',
+  pouring: 'Pouring',
+  stacking: 'Stacking',
 };
 
 /** "Tilting tables" for tiltingTable. */
@@ -67,7 +67,7 @@ export function piecesOfKind(f: FactoryDef, k: MoldKind | string): string {
 
 /**
  * One short name for a bottleneck, used everywhere (KPI tile, verdict, events): the resource that
- * limits output, e.g. "Tilting tables", "Crane OC-1", "Demolding crew", "Trucks".
+ * limits output, e.g. "Tilting tables", "Crane OC-1", "Stacking crew", "Trucks".
  */
 export function bottleneckTitle(
   f: FactoryDef,

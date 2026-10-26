@@ -11,6 +11,20 @@ import { Bar, KV, Link, Pill } from '../primitives';
 
 const money = (n: number) => `$${n.toFixed(0)}`;
 
+const deliveryWord = {
+  arriving: 'Truck arriving',
+  waiting: 'Waiting for a crew',
+  unloading: 'Unloading',
+  leaving: 'Truck leaving',
+} as const;
+
+/** "Trucks at 07:00 and 15:00". */
+function deliveryPlan(hours: number[] | undefined): string {
+  if (!hours?.length) return 'None planned';
+  const t = hours.map((h) => `${String(h).padStart(2, '0')}:00`);
+  return `Trucks at ${t.length > 1 ? `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}` : t[0]}`;
+}
+
 export function StationDetails({ id }: { id: string }) {
   const factory = useTwinStore((s) => s.factory);
   const scenario = useTwinStore((s) => s.scenario);
@@ -19,6 +33,8 @@ export function StationDetails({ id }: { id: string }) {
   const bnReason = useTwinStore((s) => (s.snapshot.bottleneck?.stationId === id ? s.snapshot.bottleneck.reason : null));
   const pieces = useTwinStore((s) => s.snapshot.pieces);
   const crewStates = useTwinStore((s) => s.snapshot.crews);
+  const inYard = useTwinStore((s) => s.snapshot.kpis.inYard);
+  const delivery = useTwinStore((s) => s.snapshot.rebarDelivery);
   const def = factory.stations.find((s) => s.id === id);
   if (!def || !st) return <Missing what="This step" />;
 
@@ -77,8 +93,24 @@ export function StationDetails({ id }: { id: string }) {
           {st.active.length} / {st.slots} slots
         </KV>
         <KV k="Done today">{st.processedToday}</KV>
+        {def.kind === 'stacking' && (
+          <KV k="Stacked in the yard">
+            {inYard} <span className="ui-muted">· waiting for trucks</span>
+          </KV>
+        )}
+        {def.kind === 'receiving' && (
+          <KV k="Rebar delivery">
+            {delivery ? (
+              <>
+                {deliveryWord[delivery.phase]} <span className="ui-muted">· {delivery.tonnes} t</span>
+              </>
+            ) : (
+              <span className="ui-muted">{deliveryPlan(factory.rebarDeliveries?.hours)}</span>
+            )}
+          </KV>
+        )}
         {def.defectRate !== undefined && (
-          <KV k="Defects today">
+          <KV k="Patched today">
             {st.defectsToday} <span className="ui-muted">· {Math.round(def.defectRate * 100)}% typical</span>
           </KV>
         )}
@@ -99,6 +131,15 @@ export function StationDetails({ id }: { id: string }) {
           {cycle.minutes.default > 0 ? formatDuration(cycle.minutes.default) : 'Until picked up'}
           {def.kind === 'curing' && <span className="ui-muted"> · {scenario.steamCuring ? 'steam' : 'ambient'}</span>}
         </KV>
+        {def.parts && def.parts.length > 0 && (
+          <div className="ui-subtle-list">
+            {def.parts.map((p) => (
+              <span key={p.label}>
+                {p.label} {formatDuration(p.minutes.default)}
+              </span>
+            ))}
+          </div>
+        )}
         {perType.length > 0 && (
           <div className="ui-subtle-list">
             {perType.map((t) => (

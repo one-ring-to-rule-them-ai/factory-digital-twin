@@ -178,17 +178,16 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
 
   // Station zones: a light tint per kind of work, dashed yellow outline (like painted floor bays).
   const tint: Partial<Record<string, string>> = {
-    rebar: 'rgba(217, 128, 95, 0.12)',
-    moldPrep: 'rgba(47, 107, 255, 0.08)',
-    placement: 'rgba(47, 107, 255, 0.08)',
-    casting: 'rgba(71, 85, 105, 0.10)',
+    receiving: 'rgba(217, 128, 95, 0.12)',
+    cutting: 'rgba(217, 128, 95, 0.12)',
+    cage: 'rgba(217, 128, 95, 0.12)',
+    intoMold: 'rgba(47, 107, 255, 0.08)',
+    pouring: 'rgba(71, 85, 105, 0.10)',
     curing: 'rgba(139, 92, 246, 0.10)',
-    demolding: 'rgba(22, 163, 74, 0.08)',
-    finishing: 'rgba(245, 158, 11, 0.10)',
-    dispatch: 'rgba(245, 158, 11, 0.08)',
+    stacking: 'rgba(22, 163, 74, 0.08)',
   };
   const zones = [
-    ...factory.stations.filter((s) => s.kind !== 'storage').map((s) => ({ fp: s.footprint, fill: tint[s.kind] ?? floorColors.zoneFill })),
+    ...factory.stations.map((s) => ({ fp: s.footprint, fill: tint[s.kind] ?? floorColors.zoneFill })),
     { fp: moldStore, fill: 'rgba(100, 116, 139, 0.10)' },
   ];
   for (const { fp, fill } of zones) {
@@ -236,7 +235,11 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
   text('MOLD STORE', { x: moldStore.x, z: moldStore.z + moldStore.d / 2 + 1.6 }, 1.3);
   text('MOLD RETURN', { x: hall.x + 6, z: aisleZ }, 1.1);
   // Kept clear of the floating station labels (which sit at the south edge of each zone).
-  text('YARD', { x: yard.x, z: yard.z - yard.d / 2 + 2.4 }, 2.2);
+  text('STACKING YARD', { x: yard.x, z: yard.z - yard.d / 2 + 2.4 }, 2.2);
+  if (factory.layout.rebarDock) {
+    const d = factory.layout.rebarDock.at;
+    text('REBAR DELIVERIES', { x: d.x - 6.5, z: d.z + 1 }, 1.0, floorColors.text, -Math.PI / 2);
+  }
   text('LOADING BAY', { x: truckBay.x, z: truckBay.z - bay.d / 2 - 1.3 }, 1.2);
   if (truckParking.length) {
     const xs = truckParking.map((p) => p.x);

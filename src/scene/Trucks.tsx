@@ -102,6 +102,103 @@ function Truck({ id }: { id: string }) {
   );
 }
 
+/** Point at fraction `f` along a polyline, and the heading of that segment (0 = facing +x). */
+function along(path: { x: number; z: number }[], f: number): { x: number; z: number; heading: number; last: boolean } {
+  const lens = path.slice(1).map((p, i) => Math.hypot(p.x - path[i]!.x, p.z - path[i]!.z));
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  let d = Math.min(1, Math.max(0, f)) * total;
+  for (let i = 0; i < lens.length; i++) {
+    const a = path[i]!;
+    const b = path[i + 1]!;
+    const heading = Math.atan2(-(b.z - a.z), b.x - a.x);
+    if (d <= lens[i]! || i === lens.length - 1) {
+      const t = lens[i]! > 0 ? Math.min(1, d / lens[i]!) : 1;
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading, last: i === lens.length - 1 };
+    }
+    d -= lens[i]!;
+  }
+  const last = path[path.length - 1]!;
+  return { x: last.x, z: last.z, heading: 0, last: true };
+}
+
+const BUNDLES = 4;
+
+/**
+ * Rebar delivery truck at step 1: drives in along the road, backs up to the receiving door, is
+ * unloaded (its bar bundles disappear one by one) and drives off. Clicking it opens step 1.
+ */
+function RebarTruck() {
+  const dock = useTwinStore((s) => s.factory.layout.rebarDock);
+  const stationId = useTwinStore((s) => s.factory.stations.find((d) => d.kind === 'receiving')?.id ?? '');
+  const group = useRef<THREE.Group>(null);
+  const bundles = useRef<(THREE.Group | null)[]>([]);
+  const s = useRef({ x: 0, z: 0, h: 0, init: false });
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g || !dock) return;
+    const d = liveSnapshot().rebarDelivery;
+    if (!d) {
+      g.visible = false;
+      s.current.init = false;
+      return;
+    }
+    const path = dock.path;
+    let at: { x: number; z: number; heading: number; last?: boolean };
+    if (d.phase === 'arriving') {
+      at = along(path, d.progress);
+      // Backs up to the door on the last leg, so it faces away from the hall.
+      if (at.last) at.heading += Math.PI;
+    } else if (d.phase === 'leaving') {
+      at = along([...path].reverse(), d.progress);
+    } else {
+      const a = path[path.length - 2]!;
+      const b = path[path.length - 1]!;
+      at = { x: b.x, z: b.z, heading: Math.atan2(-(a.z - b.z), a.x - b.x) };
+    }
+    const cur = s.current;
+    if (!cur.init) Object.assign(cur, { x: at.x, z: at.z, h: at.heading, init: true });
+    else {
+      const f = damp(6, dt);
+      cur.x += (at.x - cur.x) * f;
+      cur.z += (at.z - cur.z) * f;
+      cur.h = dampAngle(cur.h, at.heading, 5, dt);
+    }
+    g.visible = true;
+    g.position.set(cur.x, 0, cur.z);
+    g.rotation.y = cur.h;
+    const left = d.phase === 'leaving' ? 0 : d.phase === 'unloading' ? Math.ceil(BUNDLES * (1 - d.progress) - 1e-6) : BUNDLES;
+    bundles.current.forEach((b, i) => b && (b.visible = i < left));
+  }, -2);
+
+  if (!dock) return null;
+  const bedLen = 7.6;
+  const bedX = TRUCK_BED.x;
+  return (
+    <group ref={group} visible={false} {...selectHandlers({ kind: 'station', id: stationId })}>
+      <Box p={[-0.3, 0.55, 0]} s={[LENGTH - 0.6, 0.35, 1.7]} m={mat.dark} />
+      <Box p={[3.85, 0.8, 0]} s={[2.5, 2.3, 2.4]} m={mat.white} />
+      <Box p={[3.85, 2.55, 0]} s={[2.5, 0.55, 2.42]} m={mat.yellow} />
+      <Box p={[5.12, 1.9, 0]} s={[0.06, 0.95, 2.1]} m={mat.windshield} shadow={false} />
+      {[-1.21, 1.21].map((z) => (
+        <Box key={z} p={[4.55, 1.95, z]} s={[0.9, 0.75, 0.04]} m={mat.windshield} shadow={false} />
+      ))}
+      <Box p={[bedX, 0.95, 0]} s={[bedLen, 0.4, 2.5]} m={mat.steelLight} />
+      {/* Stakes along the bed */}
+      {[-3, -1, 1, 3].map((dx) =>
+        [-1.2, 1.2].map((dz) => <Box key={`${dx}${dz}`} p={[bedX + dx, 1.35, dz]} s={[0.12, 0.9, 0.12]} m={mat.dark} shadow={false} />),
+      )}
+      {/* Bundles of 12 m bars (shown shortened) */}
+      {Array.from({ length: BUNDLES }, (_, i) => (
+        <group key={i} ref={(g) => (bundles.current[i] = g)}>
+          <Box p={[bedX, 1.35 + Math.floor(i / 2) * 0.32, (i % 2 ? 0.55 : -0.55)]} s={[bedLen - 0.2, 0.3, 0.9]} m={mat.rebar} />
+        </group>
+      ))}
+      <Wheels xs={[3.9, -0.6, -1.9, -4.3]} />
+    </group>
+  );
+}
+
 export default function Trucks() {
   const ids = useTwinStore((s) => s.factory.trucks.map((t) => t.id).join(','));
   const extra = useTwinStore((s) => Object.keys(s.snapshot.trucks).join(','));
@@ -111,6 +208,7 @@ export default function Trucks() {
       {all.map((id) => (
         <Truck key={id} id={id} />
       ))}
+      <RebarTruck />
     </group>
   );
 }

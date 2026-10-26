@@ -1,8 +1,10 @@
 /**
- * All precast pieces, drawn with instancing (one solid + one rebar-cage mesh per piece type).
+ * All precast pieces, drawn with instancing (one solid + one rebar-cage mesh per piece type, plus
+ * one shared mesh of bar bundles).
  *
- * Look by stage: rebar -> cage; mold prep -> hidden (mold is empty, being cleaned);
- * placement -> cage in mold; casting -> cage with concrete rising; curing onward -> solid concrete.
+ * Look by stage: 1 receiving -> a bundle of tagged bars; 2 cutting -> shorter cut bars;
+ * 3 cage assembly -> bars waiting, then the cage on the bench; 4 into mold -> the cage (waiting in
+ * the aisle, then in the mold); 5 pouring -> cage with concrete rising; curing onward -> solid concrete.
  * Positions glide toward the snapshot (with a small lift when travelling far, like a crane move);
  * pieces on trucks or crane hooks are glued to them.
  */
@@ -12,36 +14,45 @@ import * as THREE from 'three';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { PIECE_TYPES, type Piece, type PieceType, type SimSnapshot } from '@/types/factory';
 import { palette, pieceColor, statusColor, moldStatusColor } from '@/lib/theme';
-import { buildPieceGeometries, visualHeight } from './pieceGeometry';
+import { barBundleGeometry, buildPieceGeometries, visualHeight } from './pieceGeometry';
 import { displayed, hookPos, peekDisplayed, pruneDisplayed } from './registry';
 import { ringQueue } from './ProgressRings';
 import { damp, dampAngle, pickHandlers } from './util';
 
 const MAX_PER_TYPE = 700;
+const MAX_BARS = 240;
 /** Height of a mold's base plate; pieces in a mold sit on top of it. */
 export const MOLD_H = 0.3;
 /** Truck bed height and centre (truck-local, truck faces +x). */
 export const TRUCK_BED = { y: 1.35, x: -1.5 };
 
-type Look = 'hidden' | 'cage' | 'cast' | 'solid';
+type Look = 'hidden' | 'bars' | 'cage' | 'cast' | 'solid';
 
 function lookOf(p: Piece): Look {
   if (p.stage === 'planned' || p.stage === 'delivered' || p.status === 'done') return 'hidden';
   switch (p.stage) {
-    case 'rebar':
-    case 'placement':
+    case 'receiving':
+    case 'cutting':
+      return 'bars';
+    case 'cage':
+      return p.status === 'waiting' || p.status === 'moving' ? 'bars' : 'cage';
+    case 'intoMold':
       return 'cage';
-    case 'moldPrep':
-      return p.status === 'inProcess' ? 'hidden' : 'cage';
-    case 'casting':
+    case 'pouring':
       return p.status === 'inProcess' ? 'cast' : 'cage';
     default:
       return 'solid';
   }
 }
 
-const IN_MOLD = new Set(['moldPrep', 'placement', 'casting', 'curing', 'demolding']);
-export const isInMold = (p: Piece) => !!p.moldId && IN_MOLD.has(p.stage);
+/** Length of the bar bundle drawn for a piece: stock bars at receiving, shorter cut bars after. */
+const barLength = (p: Piece, spec: { dims: { length: number } }) =>
+  Math.max(2.4, spec.dims.length * (p.stage === 'receiving' ? 0.55 : 0.42));
+
+const IN_MOLD = new Set(['intoMold', 'pouring', 'curing', 'stacking']);
+/** In a mold: from the moment the cage is lifted in (mold phase 'rebar') until it is lifted out. */
+export const isInMold = (p: Piece, snap?: SimSnapshot) =>
+  !!p.moldId && IN_MOLD.has(p.stage) && (p.stage !== 'intoMold' || snap?.molds[p.moldId]?.phase === 'rebar');
 
 interface Disp {
   pos: THREE.Vector3;
@@ -98,6 +109,10 @@ export default function Pieces() {
   const solidMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.85, color: '#ffffff' }), []);
   const cageMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1, color: '#ffffff' }), []);
 
+  const barsGeo = useMemo(() => barBundleGeometry(), []);
+  useEffect(() => () => barsGeo.dispose(), [barsGeo]);
+  const barsRef = useRef<THREE.InstancedMesh | null>(null);
+  const barsIds = useRef<string[]>([]);
   const solidRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
   const cageRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
   /** instanceId -> piece id, per mesh. */
@@ -116,6 +131,7 @@ export default function Pieces() {
     const carried = new Map<string, string>();
     for (const c of Object.values(snap.cranes)) if (c.carryingPieceId) carried.set(c.carryingPieceId, c.id);
 
+    let nBars = 0;
     const nSolid: Record<string, number> = {};
     const nCage: Record<string, number> = {};
     for (const t of PIECE_TYPES) {
@@ -148,7 +164,7 @@ export default function Pieces() {
         target.set(h.x, Math.max(0, h.y - 0.9 - heights[p.type]), h.z);
         attached = true;
       } else {
-        target.set(p.pos.x, p.pos.y + (isInMold(p) ? MOLD_H : 0), p.pos.z);
+        target.set(p.pos.x, p.pos.y + (isInMold(p, snap) ? MOLD_H : 0), p.pos.z);
       }
 
       // Smooth display state.
@@ -168,13 +184,14 @@ export default function Pieces() {
       const lift = attached ? 0 : Math.min(3.5, far * 0.4);
       seen.add(p.id);
 
-      const h = look === 'solid' || look === 'cast' ? heights[p.type] : heights[p.type] * 0.8;
+      const bars = look === 'bars';
+      const h = bars ? 0.3 : look === 'solid' || look === 'cast' ? heights[p.type] : heights[p.type] * 0.8;
       const reg = displayed('piece', p.id);
       reg.x = d.pos.x;
       reg.y = d.pos.y + lift;
       reg.z = d.pos.z;
-      reg.w = spec.dims.length + 0.6;
-      reg.d = spec.dims.width + 0.6;
+      reg.w = (bars ? barLength(p, spec) : spec.dims.length) + 0.6;
+      reg.d = (bars ? 0.5 : spec.dims.width) + 0.6;
       reg.rotY = d.rotY;
       reg.top = reg.y + h + 0.4;
       reg.visible = look !== 'hidden';
@@ -192,6 +209,19 @@ export default function Pieces() {
 
       tmpObj.position.set(d.pos.x, d.pos.y + lift, d.pos.z);
       tmpObj.rotation.set(0, d.rotY, 0);
+
+      if (bars) {
+        const mesh = barsRef.current;
+        if (mesh && nBars < MAX_BARS) {
+          tmpObj.scale.set(barLength(p, spec), 1, 1);
+          tmpObj.updateMatrix();
+          mesh.setMatrixAt(nBars, tmpObj.matrix);
+          mesh.setColorAt(nBars, tint(colors.rebar));
+          barsIds.current[nBars] = p.id;
+          nBars += 1;
+        }
+        continue;
+      }
 
       if (look === 'cage' || look === 'cast') {
         const mesh = cageRefs.current[p.type];
@@ -221,7 +251,7 @@ export default function Pieces() {
 
       // Progress rings: casting (blue), curing (purple), ready to demold (green). Close up they lie
       // flat on the piece; zoomed out only the selected / hovered one shows, floating above it.
-      const ready = (p.stage === 'curing' && p.progress >= 1) || (p.stage === 'demolding' && p.status === 'waiting');
+      const ready = (p.stage === 'curing' && p.progress >= 1) || (p.stage === 'stacking' && p.status === 'waiting');
       const focus = isSel || isHov || (!!p.moldId && (sel?.kind === 'mold' && sel.id === p.moldId));
       if ((near || focus) && (look === 'cast' || (p.stage === 'curing' && p.status !== 'moving') || ready)) {
         ringQueue.push({
@@ -247,6 +277,13 @@ export default function Pieces() {
         mesh.boundingSphere = null; // recomputed lazily for raycasting
       }
     }
+    const bm = barsRef.current;
+    if (bm) {
+      bm.count = nBars;
+      bm.instanceMatrix.needsUpdate = true;
+      if (bm.instanceColor) bm.instanceColor.needsUpdate = true;
+      bm.boundingSphere = null;
+    }
     for (const id of disp.current.keys()) if (!seen.has(id)) disp.current.delete(id);
     pruneDisplayed('piece', seen);
   }, -1);
@@ -259,6 +296,19 @@ export default function Pieces() {
 
   return (
     <group>
+      <instancedMesh
+        ref={(m) => {
+          barsRef.current = m;
+          if (m && !m.instanceColor) m.setColorAt(0, colors.rebar);
+        }}
+        args={[barsGeo, cageMat, MAX_BARS]}
+        castShadow
+        frustumCulled={false}
+        {...pickHandlers((e) => {
+          const id = e.instanceId !== undefined ? barsIds.current[e.instanceId] : undefined;
+          return id ? { kind: 'piece', id } : null;
+        })}
+      />
       {PIECE_TYPES.map((t) => (
         <group key={t}>
           <instancedMesh

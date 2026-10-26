@@ -147,7 +147,7 @@ export default function Molds() {
       const isSel = st.selection?.kind === 'mold' && st.selection.id === m.id;
       const isHov = st.hover?.kind === 'mold' && st.hover.id === m.id;
       const ready =
-        !!piece && ((piece.stage === 'curing' && piece.progress >= 1) || (piece.stage === 'demolding' && piece.status === 'waiting'));
+        !!piece && ((piece.stage === 'curing' && piece.progress >= 1) || (piece.stage === 'stacking' && piece.status === 'waiting'));
 
       // Base plate.
       tmp.position.set(d.pos.x, y, d.pos.z);

@@ -7,7 +7,7 @@ import { MOLD_KINDS } from '@/types/factory';
 import { presetScenarios } from '@/data/samplePlant';
 import { useTwinStore } from '@/store/useTwinStore';
 import { statusColor } from '@/lib/theme';
-import { moldKindName, stageShortLabel } from './lookup';
+import { moldKindName, stageLabel } from './lookup';
 import { compareResults, describeChanges, resultBottleneck } from './verdict';
 import { piecesOfKind } from '@/sim/bottleneck';
 import { COMPARE_SEEDS } from '@/store/useTwinStore';
@@ -119,7 +119,11 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
 
         <Group title="Crews per step" hint="One crew per work place, so the most is the number of places">
           {crewSteps.map((s) => (
-            <Knob key={s.id} label={stageShortLabel[s.kind]} sub={`${s.workersPerCrew} workers each · ${s.capacity} place${s.capacity === 1 ? '' : 's'}`}>
+            <Knob
+              key={s.id}
+              label={`${s.step}. ${stageLabel[s.kind]}`}
+              sub={`${s.workersPerCrew} worker${s.workersPerCrew === 1 ? '' : 's'} each · ${s.capacity} place${s.capacity === 1 ? '' : 's'}`}
+            >
               <Stepper
                 value={draft.crews[s.id] ?? s.crews}
                 base={live.crews[s.id] ?? s.crews}
@@ -226,7 +230,7 @@ function ResultView({ before, after, stale }: { before: ScenarioResult; after: S
   const down = c.tone === 'down';
   const verdictColor = up ? statusColor.ok : down ? statusColor.bad : statusColor.off;
   const maxDay = Math.max(1, ...before.finishedPerDay, ...after.finishedPerDay);
-  const stations = factory.stations.filter((s) => s.kind !== 'storage');
+  const stations = factory.stations;
 
   return (
     <>
@@ -271,7 +275,9 @@ function ResultView({ before, after, stale }: { before: ScenarioResult; after: S
           const bn = after.bottleneckStationId === s.id && resultBottleneck(factory, after) !== 'none';
           return (
             <div key={s.id} className={clsx('ui-util-row', bn && 'is-bn')}>
-              <span>{stageShortLabel[s.kind]}</span>
+              <span>
+                {s.step}. {stageLabel[s.kind]}
+              </span>
               <span className="ui-util-bars">
                 <span className="ui-bar is-before">
                   <span style={{ width: `${Math.min(1, b) * 100}%` }} />

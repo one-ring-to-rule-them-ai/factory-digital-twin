@@ -167,6 +167,24 @@ export function cageGeometry(spec: PieceTypeSpec): THREE.BufferGeometry {
   }
 }
 
+/**
+ * A bundle of straight bars, unit length along x (scale x to the bundle length), with two tie
+ * bands and a small tag. Base at y = 0.
+ */
+export function barBundleGeometry(): THREE.BufferGeometry {
+  const bar = 0.055;
+  const parts: THREE.BufferGeometry[] = [];
+  // 3 + 4 + 3 bars in two layers, slightly staggered.
+  const layers = [
+    { y: bar / 2, zs: [-0.18, -0.06, 0.06, 0.18] },
+    { y: bar * 1.5, zs: [-0.12, 0, 0.12] },
+    { y: bar * 2.5, zs: [-0.06, 0.06] },
+  ];
+  for (const l of layers) for (const z of l.zs) parts.push(new THREE.BoxGeometry(1, bar, bar).translate(0, l.y, z));
+  for (const x of [-0.3, 0.3]) parts.push(new THREE.BoxGeometry(0.025, bar * 3.4, 0.46).translate(x, bar * 1.6, 0));
+  return toBase(mergeGeometries(parts)!);
+}
+
 export type PieceGeometries = Record<PieceType, { solid: THREE.BufferGeometry; cage: THREE.BufferGeometry }>;
 
 export function buildPieceGeometries(specs: Record<PieceType, PieceTypeSpec>): PieceGeometries {

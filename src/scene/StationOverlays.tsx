@@ -23,7 +23,7 @@ import './scene.css';
  */
 export function labelAnchor(s: StationDef): [number, number, number] {
   const fp = s.footprint;
-  if (s.kind === 'storage') return [fp.x, 2, fp.z + fp.d / 2 - 4];
+  if (s.labelAt) return [s.labelAt.x, 1.2, s.labelAt.z];
   return [fp.x, 1.2, fp.z + fp.d / 2 - 0.6];
 }
 
@@ -166,7 +166,7 @@ function BottleneckBeacon() {
 }
 
 /** Below this camera zoom, labels use the short step name (full name on hover / selection). */
-const COMPACT_ZOOM = 14;
+const COMPACT_ZOOM = 7;
 
 /** True while the camera is zoomed out far enough for compact labels. Re-renders only on change. */
 function useCompact() {
@@ -221,8 +221,8 @@ function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]
         <span className="tw-name">{short ? stageShortLabel[s.kind] : s.name}</span>
         {v.status !== 'working' && <span className="tw-status">{v.pill}</span>}
         {v.queue > 0 && (
-          <span className="tw-q" style={{ color: alertColor[v.alert] }} title={s.kind === 'storage' ? 'Finished pieces in the yard' : 'Pieces waiting in the queue'}>
-            {v.queue} {s.kind === 'storage' ? 'in stock' : 'queued'}
+          <span className="tw-q" style={{ color: alertColor[v.alert] }} title="Pieces waiting in the queue">
+            {v.queue} queued
           </span>
         )}
       </div>
@@ -242,7 +242,36 @@ export default function StationOverlays() {
           <Label s={s} at={labelAnchor(s)} compact={compact} />
         </group>
       ))}
+      <YardLabel />
       <BottleneckBeacon />
     </group>
+  );
+}
+
+/**
+ * The stacking yard is where step 7 ends and trucks take over; it is not a numbered step. Its sign
+ * shows the stock waiting for trucks; clicking it opens step 7.
+ */
+function YardLabel() {
+  const yard = useTwinStore((s) => s.factory.layout.yard);
+  const stackingId = useTwinStore((s) => s.factory.stations.find((d) => d.kind === 'stacking')?.id);
+  const inYard = useTwinStore((s) => s.snapshot.kpis.inYard);
+  const select = useTwinStore((s) => s.select);
+  return (
+    <Html position={[yard.x, 2, yard.z + yard.d / 2 - 4]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      <div
+        className="tw-label tw-yard"
+        title="Finished pieces stacked in the yard, waiting for trucks"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (stackingId) select({ kind: 'station', id: stackingId });
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+      >
+        <span className="tw-name">Yard</span>
+        <span className="tw-q">{inYard} stacked · to trucks</span>
+      </div>
+    </Html>
   );
 }

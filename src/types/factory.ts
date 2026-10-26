@@ -63,39 +63,39 @@ export interface PieceTypeSpec {
 }
 
 /**
- * The linear route every piece follows. Stations map 1:1 onto these stages.
- * 'planned' = released order, not started. 'delivered' = left the plant on a truck.
+ * The seven numbered process steps every piece goes through, in order. Stations map 1:1 onto these.
+ *  1 receiving  rebar receiving & sorting (bars for the element picked and tagged)
+ *  2 cutting    rebar cutting & bending
+ *  3 cage       cage assembly (the element's rebar cage / mesh)
+ *  4 intoMold   mold cleaned & oiled, cage lifted in, embedded parts fixed
+ *  5 pouring    concrete pour + vibration (concrete from the batching plant)
+ *  6 curing     hours; steam curing is faster
+ *  7 stacking   demold, crane lift, carry outside and stack in the yard
  */
-export type StageKind =
-  | 'rebar' // rebar cage fabrication
-  | 'moldPrep' // clean + oil mold
-  | 'placement' // rebar cage & embedded parts into mold
-  | 'casting' // pour concrete + vibration (concrete from batching plant)
-  | 'curing' // hours; steam curing is faster
-  | 'demolding' // lift out of mold, needs a crane
-  | 'finishing' // patching, finishing, quality check
-  | 'storage' // yard storage
-  | 'dispatch'; // loading onto truck
+export type StageKind = 'receiving' | 'cutting' | 'cage' | 'intoMold' | 'pouring' | 'curing' | 'stacking';
 
-export type PieceStage = 'planned' | StageKind | 'delivered';
+/**
+ * Where a piece is. Besides the numbered steps: 'planned' = ordered, not started; 'stacked' = in the
+ * yard waiting for a truck; 'shipping' = being loaded onto / riding on a truck; 'delivered' = on site.
+ * Trucks are the end of the flow, not a numbered step.
+ */
+export type PieceStage = 'planned' | StageKind | 'stacked' | 'shipping' | 'delivered';
 
 export const STAGE_ORDER: readonly StageKind[] = [
-  'rebar',
-  'moldPrep',
-  'placement',
-  'casting',
+  'receiving',
+  'cutting',
+  'cage',
+  'intoMold',
+  'pouring',
   'curing',
-  'demolding',
-  'finishing',
-  'storage',
-  'dispatch',
+  'stacking',
 ] as const;
 
 /**
  * - waiting: in a station queue
  * - inProcess: being worked on at a station
  * - moving: being carried (crane, forklift, truck)
- * - rework: failed QC, being repaired
+ * - rework: a defect found at demolding, being patched
  * - done: delivered
  */
 export type PieceStatus = 'waiting' | 'inProcess' | 'moving' | 'rework' | 'done';
@@ -123,7 +123,7 @@ export interface Piece {
   status: PieceStatus;
   /** Station currently holding the piece (queue or slot). */
   stationId?: string;
-  /** Mold occupied from moldPrep until demolding. */
+  /** Mold occupied from step 4 (into mold) until it is lifted out at step 7. */
   moldId?: string;
   craneId?: string;
   truckId?: string;
@@ -133,7 +133,7 @@ export interface Piece {
   pos: Vec3;
   /** Rotation about Y in radians (0 = length along x). */
   rotY?: number;
-  /** True if it failed quality check at least once. */
+  /** True if a defect was found (and patched) at demolding. */
   defect?: boolean;
   /** True if delivered (or will certainly be) after dueAt. */
   late: boolean;
@@ -168,6 +168,16 @@ export interface StationDef {
   cycle: CycleTime;
   /** Curing only: cycle used when Scenario.steamCuring is on. */
   steamCycle?: CycleTime;
+  /**
+   * Parts of the work, in order, when a step does several things (e.g. clean & oil the mold, then
+   * cage and embeds). `cycle` holds their sum. A crane lift happens between the first and second part
+   * at steps that need one.
+   */
+  parts?: { label: string; minutes: CycleTime['minutes'] }[];
+  /** Where finished work is set down by the crane (step 7: the outbound cart by the east door). */
+  dropAt?: Vec2;
+  /** Where the floating 3D label sits. Default: the middle of the footprint's south edge. */
+  labelAt?: Vec2;
   /** Default number of crews (each crew handles one piece at a time). 0 = no crew needed. */
   crews: number;
   workersPerCrew: number;
@@ -176,7 +186,7 @@ export interface StationDef {
   needsMold?: boolean;
   needsCrane?: boolean;
   usesConcrete?: boolean;
-  /** Fraction of pieces failing QC here (sent to rework). */
+  /** Fraction of pieces with a defect found here (patched before moving on). */
   defectRate?: number;
   /** Random breakdowns. */
   breakdown?: { mtbfHours: number; mttrMinutes: number };
@@ -300,8 +310,10 @@ export interface FactoryLayout {
   roads: Vec2[][];
   /** Main piece flow path (for arrows / animation), polyline. */
   flowPath: Vec2[];
-  /** Path of empty molds from demolding back to mold prep. */
+  /** Path of empty molds from step 7 (demolding) back to the mold store. */
   moldReturnPath: Vec2[];
+  /** Rebar delivery truck: where it stands while unloading, and its road in from the site edge. */
+  rebarDock?: { at: Vec2; path: Vec2[] };
   /** Hall doors on the outline, for drawing openings. */
   doors: { at: Vec2; width: number; facing: 'n' | 's' | 'e' | 'w' }[];
 }
@@ -325,9 +337,13 @@ export interface FactoryDef {
   layout: FactoryLayout;
   /**
    * Hours when building sites accept deliveries; trucks are only loaded and sent inside these
-   * windows (and while the dispatch crew is on shift). Missing = whole shift.
+   * windows (and while the yard crew is on shift). Missing = whole shift.
    */
   dispatchWindows?: { startHour: number; endHour: number }[];
+  /** Securing one piece on a truck after the yard gantry set it down (not a numbered step). */
+  truckLoading?: CycleTime;
+  /** Rebar deliveries: a truck unloads at step 1 at these hours (on shift), taking one receiving crew. */
+  rebarDeliveries?: { hours: number[]; unloadMinutes: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -343,7 +359,7 @@ export interface Scenario {
   hallCranes: number;
   /** Number of yard gantry cranes in use. */
   yardCranes: number;
-  /** Crews per station id. Missing = station default. */
+  /** Crews per station id (any of the 7 steps that has crews). Missing = station default. */
   crews: Record<string, number>;
   shiftsPerDay: 1 | 2 | 3;
   steamCuring: boolean;
@@ -437,8 +453,9 @@ export type MoldStatus = 'free' | 'prep' | 'inUse' | 'curing' | 'down';
 
 /**
  * Finer mold state for drawing:
- * empty (in store) -> cleaning -> prepared -> rebar (cage in) -> casting -> curing -> ready
- * (cured, waiting for demolding) -> demolding -> returning (empty, on the way back to the store).
+ * empty (in store) -> cleaning (step 4) -> prepared (waiting for the cage) -> rebar (cage in, embeds)
+ * -> casting (step 5) -> curing (step 6) -> ready (cured, waiting for step 7) -> demolding ->
+ * returning (empty, on the way back to the store).
  */
 export type MoldPhase =
   | 'empty'
@@ -543,7 +560,7 @@ export interface SimEvent {
 }
 
 export interface Kpis {
-  /** Pieces that passed finishing/QC today. */
+  /** Pieces finished today: demolded and stacked in the yard (step 7 done). */
   finishedToday: number;
   deliveredToday: number;
   /** Planned output per day (scenario demand). */
@@ -552,7 +569,7 @@ export interface Kpis {
   onTimePct: number;
   /** Pieces released but not delivered. */
   wip: number;
-  /** Pieces in yard storage. */
+  /** Pieces stacked in the yard, waiting for a truck. */
   inYard: number;
   /** Rolling average order-to-delivery, hours. */
   avgLeadTimeHours: number;
@@ -563,7 +580,7 @@ export interface Kpis {
   concreteM3Today: number;
   /** Ordered pieces not yet released to the floor (production plan backlog). */
   backlog?: number;
-  /** Pieces that passed QC yesterday. */
+  /** Pieces stacked yesterday. */
   finishedYesterday?: number;
   /** Pieces that came due in the on-time window (the on-time % is over these; 0 = no data yet). */
   onTimeDue?: number;
@@ -597,6 +614,19 @@ export interface SimSnapshot {
   bottleneck: Bottleneck | null;
   /** Newest first, capped (~50). */
   events: SimEvent[];
+  /** Pieces stacked in the yard (waiting for a truck), oldest first. */
+  yard?: string[];
+  /** Rebar delivery truck at step 1, while one is at the plant. */
+  rebarDelivery?: RebarDeliveryState;
+}
+
+export interface RebarDeliveryState {
+  /** arriving -> waiting (for a free receiving crew) -> unloading -> leaving. */
+  phase: 'arriving' | 'waiting' | 'unloading' | 'leaving';
+  /** 0..1 progress of the current phase. */
+  progress: number;
+  /** Tonnes of bars on the truck (sample). */
+  tonnes: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -609,7 +639,7 @@ export interface ScenarioResult {
   scenario: Scenario;
   days: number;
   seed: number;
-  /** Pieces finished (passed QC) per day, length = days. */
+  /** Pieces finished (stacked in the yard) per day, length = days. */
   finishedPerDay: number[];
   piecesFinished: number;
   piecesDelivered: number;
@@ -635,7 +665,7 @@ export interface ScenarioResult {
   /** Cause and resource of the most frequent bottleneck. */
   bottleneckCause?: BottleneckCause;
   bottleneckResourceId?: string;
-  /** Plain name of the most frequent bottleneck, e.g. "Tilting tables", "Crane OC-1", "Demolding crew". */
+  /** Plain name of the most frequent bottleneck, e.g. "Tilting tables", "Crane OC-1", "Stacking crew". */
   bottleneckName?: string;
   /** Pieces whose due date fell inside the run (on-time % is over these). */
   piecesDue?: number;

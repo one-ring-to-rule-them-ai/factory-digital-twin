@@ -2,18 +2,20 @@
  * Precast plant simulation: fine time-step (<= 1 sim minute per sub-step), seeded and
  * deterministic.
  *
- * Flow of one piece:
- *   plan (backlog) -> rebar cage -> cage buffer -> [mold claimed] mold prep -> placement
- *   (crane lifts the cage in) -> casting (concrete batches, crane bucket) -> curing (hours,
- *   no crew, runs off shift) -> demolding (strip, crane lifts the piece out, mold returns to the
- *   store) -> finishing & QC (some rework) -> forklift to the yard -> gantry loads a truck ->
- *   building site.
+ * Flow of one piece through the seven steps:
+ *   plan (backlog) -> 1 receiving & sorting (bars picked and tagged; rebar trucks unload here too)
+ *   -> 2 cutting & bending -> 3 cage assembly -> cage buffer -> 4 into mold ([mold claimed] clean &
+ *   oil, crane lifts the cage in, embeds) -> 5 pouring (concrete batches, crane bucket) -> 6 curing
+ *   (hours, no crew, runs off shift) -> 7 out & stacking (strip and check, some patching; crane
+ *   lifts the piece out onto the outbound cart, mold returns to the store; carried out and stacked)
+ *   -> yard -> gantry loads a truck -> building site.
  *
  * Shared resources: crews per station (only on shift), molds per kind, hall cranes, the yard
  * gantry, the batching plant and the trucks.
  */
 import type {
   Bottleneck,
+  CycleTime,
   EventLevel,
   FactoryDef,
   MoldKind,
@@ -61,6 +63,10 @@ import {
 } from './model';
 import { buildSnapshot } from './snapshot';
 import { RollingMean, ewma, mean } from './stats';
+
+/** Crane requests for loading trucks use this id (the yard is not a numbered step). */
+export const YARD = 'yard';
+const DEFAULT_LOADING: CycleTime = { minutes: { default: 6 }, cv: 0.2 };
 
 export interface SimOptions {
   /** Minutes simulated before the first snapshot so the plant is busy. Default: to Day 3 09:00. */
@@ -132,6 +138,7 @@ export class PrecastSim implements Sim {
   private readonly rngProcess: Rng;
   private readonly rngFail: Rng;
   private readonly rngTrucks: Rng;
+  private readonly rngRebar: Rng;
 
   /** Released pieces (on the floor, on trucks) and recently delivered ones. */
   readonly pieces = new Map<string, PieceRt>();
@@ -148,7 +155,21 @@ export class PrecastSim implements Sim {
   readonly cageBuffer: PieceRt[] = [];
   /** Yard stacks, one per layout yard slot. */
   readonly yard: PieceRt[][];
-  /** Per mold kind: on-shift wait for a free mold at mold prep, wait in the plan backlog, and how long cured molds wait for demolding. */
+  /** Pieces stacked in the yard and free to ship, oldest first. */
+  readonly yardStock: PieceRt[] = [];
+  /** The piece being loaded onto the truck at the bay (the gantry lifts it, then it is strapped down). */
+  loadJob?: Job;
+  /** Rebar delivery truck at step 1, while one is at the plant. */
+  delivery?: {
+    phase: 'arriving' | 'waiting' | 'unloading' | 'leaving';
+    from: number;
+    to: number;
+    tonnes: number;
+    /** Unloading minutes left and in all. */
+    left: number;
+    total: number;
+  };
+  /** Per mold kind: on-shift wait for a free mold at step 4, wait in the plan backlog, and how long cured molds wait for step 7. */
   readonly moldWaits: Record<MoldKind, RollingMean>;
   readonly backlogWaits: Record<MoldKind, RollingMean>;
   readonly readyWaits: Record<MoldKind, RollingMean>;
@@ -212,6 +233,7 @@ export class PrecastSim implements Sim {
     this.rngProcess = createRng(s + 2);
     this.rngFail = createRng(s + 3);
     this.rngTrucks = createRng(s + 4);
+    this.rngRebar = createRng(s + 5);
 
     const moldDefs = MOLD_KINDS.flatMap((k) => makeMolds(k, Math.max(0, Math.round(scenario.molds[k] ?? 0))));
     this.molds = moldDefs.map((def, index) => ({
@@ -397,12 +419,14 @@ export class PrecastSim implements Sim {
     }
 
     this.failures(dt, on);
+    this.rebarDelivery(prev, on);
     if (on) this.release();
     this.progressStations(dt, on);
     this.startCuring();
     this.progressCranes(dt, on);
     this.progressBatching(dt, on);
     for (const st of this.downstream) this.startJobs(st, on);
+    this.progressLoading(dt, on);
     this.dispatch(on);
     this.moveTrucks(dt);
     this.accountWaits(dt, on);
@@ -413,6 +437,53 @@ export class PrecastSim implements Sim {
     }
     if (Math.floor(this.t / 60) !== Math.floor(prev / 60)) this.cleanup();
     if (this.recording) this.record(dt);
+  }
+
+  /**
+   * Rebar trucks: one arrives at each delivery hour that falls on shift, waits for a free receiving
+   * crew, is unloaded (that crew sorts no pieces meanwhile) and drives off.
+   */
+  private rebarDelivery(prev: number, on: boolean) {
+    const plan = this.factory.rebarDeliveries;
+    if (!plan) return;
+    const d = this.delivery;
+    if (!d) {
+      if (!on) return;
+      for (const h of plan.hours) {
+        const at = h * 60;
+        if (Math.floor((this.t - at) / MIN_PER_DAY) === Math.floor((prev - at) / MIN_PER_DAY)) continue;
+        const tonnes = Math.round(this.rngRebar.around(22, 0.12));
+        this.delivery = { phase: 'arriving', from: this.t, to: this.t + C.rebarTruckDrive, tonnes, left: 0, total: 1 };
+        this.pushEvent('info', `Rebar delivery arriving (${tonnes} t of bars)`, 'station', this.st.receiving.def.id);
+        return;
+      }
+      return;
+    }
+    const recv = this.st.receiving;
+    switch (d.phase) {
+      case 'arriving':
+        if (this.t >= d.to) d.phase = 'waiting';
+        return;
+      case 'waiting':
+        if (on && !isDown(recv.failure) && recv.active.length < recv.slots) {
+          d.phase = 'unloading';
+          d.total = d.left = Math.max(10, this.rngRebar.around(plan.unloadMinutes, 0.2));
+          d.from = this.t;
+        }
+        return;
+      case 'unloading':
+        if (on) d.left -= this.t - prev;
+        if (d.left <= 0) {
+          d.phase = 'leaving';
+          d.from = this.t;
+          d.to = this.t + C.rebarTruckDrive;
+          this.pushEvent('info', `Rebar delivery unloaded and sorted into the racks`, 'station', recv.def.id);
+        }
+        return;
+      case 'leaving':
+        if (this.t >= d.to) this.delivery = undefined;
+        return;
+    }
   }
 
   private newDay() {
@@ -479,7 +550,7 @@ export class PrecastSim implements Sim {
           stage: 'planned',
           status: 'waiting',
           progress: 0,
-          pos: v3(this.st.rebar.def.queueAt),
+          pos: v3(this.st.receiving.def.queueAt),
           late: false,
           history: [{ stage: 'planned', enteredAt: orderedAt }],
         };
@@ -558,24 +629,27 @@ export class PrecastSim implements Sim {
       this.makeOrders(perDay, due - f.demand.leadTimeDays * MIN_PER_DAY, due, () => true, (pr) => {
         this.pieces.set(pr.p.id, pr);
         this.releasedTotal += 1;
-        this.toStation(pr, 'storage', 0);
         this.placeInYard(pr);
+        this.toYard(pr);
       });
     }
   }
 
   /**
-   * Release planned pieces to the rebar shop in due order. Cages are only made a little ahead
-   * of the molds: per mold kind at most `releaseCap` pieces wait before mold preparation.
+   * Release planned pieces to rebar receiving in due order. Rebar is only prepared a little ahead
+   * of the molds: per mold kind at most `releaseCap` pieces are in steps 1-3 or wait (as a cage)
+   * for step 4.
    */
   private release() {
-    const rebar = this.st.rebar;
-    if (this.backlog.length === 0 || rebar.queue.length >= rebar.slots * 2) return;
+    const recv = this.st.receiving;
+    if (this.backlog.length === 0 || recv.queue.length >= recv.slots * 2 + 1) return;
     const ahead = Object.fromEntries(MOLD_KINDS.map((k) => [k, 0])) as Record<MoldKind, number>;
-    for (const pr of rebar.queue) ahead[pr.moldKind] += 1;
-    for (const j of rebar.active) ahead[j.pr.moldKind] += 1;
-    for (const pr of this.st.moldPrep.queue) ahead[pr.moldKind] += 1;
-    for (let i = 0; i < this.backlog.length && rebar.queue.length < rebar.slots * 2; ) {
+    for (const st of [this.st.receiving, this.st.cutting, this.st.cage]) {
+      for (const pr of st.queue) ahead[pr.moldKind] += 1;
+      for (const j of st.active) ahead[j.pr.moldKind] += 1;
+    }
+    for (const pr of this.st.intoMold.queue) ahead[pr.moldKind] += 1;
+    for (let i = 0; i < this.backlog.length && recv.queue.length < recv.slots * 2 + 1; ) {
       const pr = this.backlog[i]!;
       if (ahead[pr.moldKind] >= this.releaseCap[pr.moldKind]) {
         i += 1;
@@ -588,21 +662,35 @@ export class PrecastSim implements Sim {
       pr.p.releasedAt = this.t;
       this.pieces.set(pr.p.id, pr);
       this.releasedTotal += 1;
-      this.toStation(pr, 'rebar', this.t);
+      this.toStation(pr, 'receiving', this.t);
     }
+  }
+
+  /** Close the piece's current stage record and open a new one. */
+  private pushStage(pr: PieceRt, stage: Piece['stage'], stationId?: string) {
+    const h = pr.p.history;
+    const last = h[h.length - 1];
+    if (last && last.finishedAt === undefined) last.finishedAt = this.t;
+    pr.p.stage = stage;
+    pr.p.stationId = stationId;
+    h.push({ stage, stationId, enteredAt: this.t });
+  }
+
+  /** Step 7 done: the piece is stacked in the yard (its stack place is already reserved). */
+  private toYard(pr: PieceRt) {
+    this.pushStage(pr, 'stacked');
+    pr.p.status = 'waiting';
+    pr.p.progress = 0;
+    pr.readyAt = this.t;
+    this.yardStock.push(pr);
   }
 
   /** Put a piece in a station's queue (closing its previous stage record). */
   private toStation(pr: PieceRt, kind: StageKind, readyAt: number, status: PieceStatus = 'waiting') {
     const st = this.st[kind];
-    const h = pr.p.history;
-    const last = h[h.length - 1];
-    if (last && last.finishedAt === undefined) last.finishedAt = this.t;
-    pr.p.stage = kind;
-    pr.p.stationId = st.def.id;
+    this.pushStage(pr, kind, st.def.id);
     pr.p.status = readyAt > this.t ? 'moving' : status;
     pr.p.progress = 0;
-    h.push({ stage: kind, stationId: st.def.id, enteredAt: this.t });
     pr.readyAt = readyAt;
     pr.waitOwn = 0;
     pr.waitInput = 0;
@@ -618,8 +706,19 @@ export class PrecastSim implements Sim {
 
   cycleMinutes(def: StationDef, type: Piece['type']): number {
     const c = def.kind === 'curing' && this.scenario.steamCuring && def.steamCycle ? def.steamCycle : def.cycle;
+    return this.sample(c, type);
+  }
+
+  private sample(c: CycleTime, type: Piece['type']): number {
     const m = c.minutes[type] ?? c.minutes.default;
     return Math.max(1, this.rngProcess.around(m, c.cv));
+  }
+
+  /** Work of a step with parts: total minutes and when the crane lift happens (after the first part). */
+  private partsWork(def: StationDef, type: Piece['type']): { work: number; craneAt?: number } {
+    if (!def.parts?.length) return { work: this.cycleMinutes(def, type) };
+    const mins = def.parts.map((p) => Math.max(1, this.rngProcess.around(p.minutes[type] ?? p.minutes.default, def.cycle.cv)));
+    return { work: mins.reduce((a, b) => a + b, 0), craneAt: def.needsCrane || def.kind === 'intoMold' ? mins[0] : undefined };
   }
 
   private freeSlot(st: StationRt): number {
@@ -656,13 +755,13 @@ export class PrecastSim implements Sim {
       st.waits.push(this.t - rec.enteredAt);
     }
     st.ownWaits.push(pr.waitOwn);
-    if (st.kind === 'moldPrep') {
+    if (st.kind === 'intoMold') {
       this.moldWaits[pr.moldKind].push(pr.waitInput);
       this.moldWaitAll.push(pr.waitInput);
     }
-    if (st.def.needsCrane || st.kind === 'placement' || st.kind === 'casting')
+    if (st.def.needsCrane || st.kind === 'intoMold' || st.kind === 'pouring')
       (this.craneQueueWaitsAt[st.def.id] ??= new RollingMean(C.waitWindow)).push(pr.waitCrane ?? 0);
-    if (st.kind === 'casting') this.concreteQueueWaits.push(pr.waitConcrete ?? 0);
+    if (st.kind === 'pouring') this.concreteQueueWaits.push(pr.waitConcrete ?? 0);
     const job: Job = {
       pr,
       slot: this.freeSlot(st),
@@ -692,10 +791,20 @@ export class PrecastSim implements Sim {
     job.pr.p.progress = 1;
   }
 
+  /**
+   * Crews free for pieces: at receiving one crew is kept for a rebar truck that is waiting (it takes
+   * the next crew to finish a piece) and is busy while the truck is unloaded.
+   */
+  slotsFor(st: StationRt): number {
+    const ph = this.delivery?.phase;
+    return st.kind === 'receiving' && (ph === 'waiting' || ph === 'unloading') ? Math.max(0, st.slots - 1) : st.slots;
+  }
+
   private startJobs(st: StationRt, on: boolean) {
-    if (!st.manual || st.kind === 'dispatch') return;
+    if (!st.manual) return;
     if (!on || isDown(st.failure)) return;
-    for (let i = 0; i < st.queue.length && st.active.length < st.slots; ) {
+    const slots = this.slotsFor(st);
+    for (let i = 0; i < st.queue.length && st.active.length < slots; ) {
       const pr = st.queue[i]!;
       if (pr.readyAt > this.t || !this.tryStart(st, pr)) {
         i += 1;
@@ -707,13 +816,14 @@ export class PrecastSim implements Sim {
 
   /** Start `pr` at `st` if its inputs are there. */
   private tryStart(st: StationRt, pr: PieceRt): boolean {
-    const work = this.cycleMinutes(st.def, pr.p.type);
     switch (st.kind) {
-      case 'moldPrep': {
+      case 'intoMold': {
         const m = this.molds.find((x) => x.def.kind === pr.moldKind && x.phase === 'empty');
         if (!m) return false;
+        const { work, craneAt } = this.partsWork(st.def, pr.p.type);
         this.markMold(m, C.moldTransfer);
-        this.startJob(st, pr, work, this.t + C.moldTransfer);
+        const job = this.startJob(st, pr, work, this.t + C.moldTransfer);
+        job.craneAt = craneAt;
         m.piece = pr;
         m.stationId = st.def.id;
         m.phase = 'cleaning';
@@ -721,10 +831,12 @@ export class PrecastSim implements Sim {
         pr.p.moldId = m.def.id;
         return true;
       }
-      case 'demolding': {
+      case 'stacking': {
         if (pr.curedAt !== undefined) this.readyWaits[pr.moldKind].push(this.t - pr.curedAt);
+        const { work, craneAt } = this.partsWork(st.def, pr.p.type);
         if (pr.mold) this.markMold(pr.mold, C.rackTransfer);
-        this.startJob(st, pr, work, this.t + C.rackTransfer);
+        const job = this.startJob(st, pr, work, this.t + C.rackTransfer);
+        job.craneAt = craneAt;
         if (pr.rackSlot !== undefined) this.rackUsed.delete(pr.rackSlot);
         pr.rackSlot = undefined;
         if (pr.mold) pr.mold.stationId = st.def.id;
@@ -732,9 +844,11 @@ export class PrecastSim implements Sim {
       }
       default: {
         // Never start a pour that would be cut off by the end of the shift.
-        if (st.kind === 'casting' && this.shiftLeft() < C.castCutoffMin) return false;
+        if (st.kind === 'pouring' && this.shiftLeft() < C.castCutoffMin) return false;
+        const work = this.cycleMinutes(st.def, pr.p.type);
         if (pr.mold) this.markMold(pr.mold, 1);
-        this.startJob(st, pr, work, this.t + (pr.mold ? 1 : 0));
+        else this.markPiece(pr, C.rebarMove);
+        this.startJob(st, pr, work, this.t + (pr.mold ? 1 : C.rebarMove));
         if (pr.mold) pr.mold.stationId = st.def.id;
         return true;
       }
@@ -743,11 +857,11 @@ export class PrecastSim implements Sim {
 
   private progressStations(dt: number, on: boolean) {
     for (const st of this.downstream) {
-      if (st.kind === 'storage' || st.active.length === 0) continue;
+      if (st.active.length === 0) continue;
       for (const job of [...st.active]) {
         job.progressed = false;
         // A pour that has started is finished in overtime: concrete cannot wait for the morning.
-        const overtime = !on && st.kind === 'casting' && job.batches > 0;
+        const overtime = !on && st.kind === 'pouring' && job.batches > 0;
         const canWork = st.manual ? (on || overtime) && !isDown(st.failure) : true;
         if (!canWork) continue;
         if (job.phase === 'arrive') {
@@ -755,12 +869,18 @@ export class PrecastSim implements Sim {
           this.enterWork(st, job);
         }
         if (job.phase !== 'work') continue;
-        const limit = job.batches > 0 ? (job.work * job.batchesIn) / job.batches : job.work;
+        let limit = job.batches > 0 ? (job.work * job.batchesIn) / job.batches : job.work;
+        // Work stops at the crane point until the lift is done.
+        if (job.craneAt !== undefined && !job.craneDone) limit = Math.min(limit, job.craneAt);
         if (job.done < limit) {
           job.done = Math.min(limit, job.done + dt);
           job.progressed = true;
         }
         job.pr.p.progress = Math.min(1, job.done / job.work);
+        if (job.craneAt !== undefined && !job.craneDone && !job.craneAsked && job.done >= job.craneAt - 1e-9) {
+          this.atCranePoint(st, job);
+          continue;
+        }
         if (job.done >= job.work - 1e-9 && job.batchesIn >= job.batches) this.completeWork(st, job);
       }
     }
@@ -771,17 +891,11 @@ export class PrecastSim implements Sim {
     pr.p.status = 'inProcess';
     job.phase = 'work';
     switch (st.kind) {
-      case 'moldPrep':
-        break;
-      case 'placement':
-        job.phase = 'crane';
-        this.requestCage(job);
-        break;
-      case 'casting':
+      case 'pouring':
         if (pr.mold) pr.mold.phase = 'casting';
         this.requestConcrete(job);
         break;
-      case 'demolding':
+      case 'stacking':
         if (pr.mold) pr.mold.phase = 'demolding';
         break;
       default:
@@ -789,28 +903,66 @@ export class PrecastSim implements Sim {
     }
   }
 
+  /** The first part of a step's work is done and the crane is needed. */
+  private atCranePoint(st: StationRt, job: Job) {
+    const pr = job.pr;
+    if (st.kind === 'intoMold') {
+      if (pr.mold) pr.mold.phase = 'prepared';
+      job.craneAsked = true;
+      job.phase = 'crane';
+      this.requestCage(job);
+      return;
+    }
+    if (st.kind === 'stacking') {
+      // Check after stripping: a small share of pieces need a patch before they leave.
+      const rate = st.def.defectRate ?? 0;
+      if (!job.rework && rate > 0 && this.rngProcess.next() < rate) {
+        job.rework = true;
+        const patch = Math.max(5, (st.def.parts?.[0]?.minutes.default ?? 20) * C.reworkFactor * this.rngProcess.around(1, 0.3));
+        job.work += patch;
+        job.craneAt = (job.craneAt ?? 0) + patch;
+        pr.p.defect = true;
+        pr.p.status = 'rework';
+        st.defectsToday += 1;
+        this.reworkTotal += 1;
+        this.pushEvent('warn', `${pr.p.mark}: surface defect found at demolding — patching`, 'piece', pr.p.id);
+        return;
+      }
+      job.craneAsked = true;
+      job.phase = 'crane';
+      pr.p.status = 'inProcess';
+      this.requestDemold(job);
+      return;
+    }
+    job.craneDone = true;
+  }
+
   private completeWork(st: StationRt, job: Job) {
     const pr = job.pr;
     const m = pr.mold;
     switch (st.kind) {
-      case 'rebar':
+      case 'receiving':
+        this.markPiece(pr, C.rebarMove);
+        this.finishJob(st, job);
+        this.toStation(pr, 'cutting', this.t + C.rebarMove);
+        return;
+      case 'cutting':
+        this.markPiece(pr, C.rebarMove);
+        this.finishJob(st, job);
+        this.toStation(pr, 'cage', this.t + C.rebarMove);
+        return;
+      case 'cage':
         this.markPiece(pr, C.cageToBuffer);
         this.finishJob(st, job);
-        this.toStation(pr, 'moldPrep', this.t + C.cageToBuffer);
+        this.toStation(pr, 'intoMold', this.t + C.cageToBuffer);
         this.cageBuffer.push(pr);
         return;
-      case 'moldPrep':
+      case 'intoMold':
         if (m) this.markMold(m, C.moldTransfer);
         this.finishJob(st, job);
-        if (m) m.phase = 'prepared';
-        this.toStation(pr, 'placement', this.t + C.moldTransfer);
+        this.toStation(pr, 'pouring', this.t + C.moldTransfer);
         return;
-      case 'placement':
-        if (m) this.markMold(m, C.moldTransfer);
-        this.finishJob(st, job);
-        this.toStation(pr, 'casting', this.t + C.moldTransfer);
-        return;
-      case 'casting': {
+      case 'pouring': {
         if (m) this.markMold(m, C.rackTransfer);
         this.finishJob(st, job);
         this.toStation(pr, 'curing', this.t + C.rackTransfer);
@@ -826,36 +978,14 @@ export class PrecastSim implements Sim {
         pr.curedAt = this.t;
         this.finishJob(st, job);
         if (m) m.phase = 'ready';
-        this.toStation(pr, 'demolding', this.t);
+        this.toStation(pr, 'stacking', this.t);
         return;
-      case 'demolding':
-        job.phase = 'crane';
-        this.requestDemold(job);
-        return;
-      case 'finishing': {
-        const rate = st.def.defectRate ?? 0;
-        if (!job.rework && this.rngProcess.next() < rate) {
-          job.rework = true;
-          job.work += this.cycleMinutes(st.def, pr.p.type) * C.reworkFactor;
-          pr.p.defect = true;
-          pr.p.status = 'rework';
-          st.defectsToday += 1;
-          this.reworkTotal += 1;
-          this.pushEvent('warn', `${pr.p.mark} failed QC — sent to rework`, 'piece', pr.p.id);
-          return;
-        }
-        this.markPiece(pr, C.forklift);
+      case 'stacking':
+        // Carried out and set down on its yard stack.
+        pr.outFrom = undefined;
         this.finishJob(st, job);
         this.finishedToday += 1;
-        this.toStation(pr, 'storage', this.t + C.forklift);
-        this.placeInYard(pr);
-        return;
-      }
-      case 'dispatch':
-        this.finishJob(st, job);
-        pr.p.status = 'moving';
-        return;
-      case 'storage':
+        this.toYard(pr);
         return;
     }
   }
@@ -895,17 +1025,17 @@ export class PrecastSim implements Sim {
 
   private requestCage(job: Job) {
     const pr = job.pr;
-    const placement = this.st.placement;
+    const into = this.st.intoMold;
     this.lift(
       {
         kind: 'cage',
         taskKind: 'move',
         cargo: 'cage',
         priority: 1,
-        stationId: placement.def.id,
+        stationId: into.def.id,
         pieceId: pr.p.id,
         pick: () => this.piecePos(pr),
-        drop: () => this.slotPos(placement, job.slot),
+        drop: () => this.slotPos(into, job.slot),
         onAttach: (c) => {
           pr.carriedBy = c;
           pr.p.craneId = c.def.id;
@@ -919,30 +1049,28 @@ export class PrecastSim implements Sim {
           pr.p.status = 'inProcess';
           if (pr.mold) pr.mold.phase = 'rebar';
           job.phase = 'work';
+          job.craneDone = true;
         },
       },
       0,
     );
   }
 
+  /** Step 7: the hall crane lifts the stripped piece out of its mold onto the outbound cart. */
   private requestDemold(job: Job) {
     const pr = job.pr;
-    const demolding = this.st.demolding;
-    const finishing = this.st.finishing;
+    const st = this.st.stacking;
+    const drop = st.def.dropAt ?? st.def.queueAt;
     this.lift(
       {
         kind: 'demold',
         taskKind: 'demold',
         cargo: 'piece',
         priority: 2,
-        stationId: demolding.def.id,
+        stationId: st.def.id,
         pieceId: pr.p.id,
-        pick: () => this.slotPos(demolding, job.slot),
-        drop: () => {
-          const i = finishing.queue.indexOf(pr);
-          const p = this.finishingQueuePos(i >= 0 ? i : finishing.queue.length);
-          return { x: p.x, z: p.z };
-        },
+        pick: () => this.slotPos(st, job.slot),
+        drop: () => drop,
         onAttach: (c) => {
           const m = pr.mold;
           if (m) {
@@ -955,8 +1083,6 @@ export class PrecastSim implements Sim {
           }
           pr.mold = undefined;
           pr.p.moldId = undefined;
-          this.finishJob(demolding, job);
-          this.toStation(pr, 'finishing', Infinity);
           pr.carriedBy = c;
           pr.p.craneId = c.def.id;
           pr.p.status = 'moving';
@@ -964,8 +1090,12 @@ export class PrecastSim implements Sim {
         onRelease: () => {
           pr.carriedBy = undefined;
           pr.p.craneId = undefined;
-          pr.readyAt = this.t;
-          pr.p.status = 'waiting';
+          pr.p.status = 'inProcess';
+          // The crew now carries it out to the stack it will sit on.
+          pr.outFrom = v3(drop);
+          this.placeInYard(pr);
+          job.phase = 'work';
+          job.craneDone = true;
         },
       },
       C.demoldLift,
@@ -980,7 +1110,7 @@ export class PrecastSim implements Sim {
         taskKind: 'load',
         cargo: 'piece',
         priority: 2,
-        stationId: this.st.dispatch.def.id,
+        stationId: YARD,
         pieceId: pr.p.id,
         pick: () => this.piecePos(pr),
         drop: () => truck.pos,
@@ -1015,7 +1145,7 @@ export class PrecastSim implements Sim {
 
   private requestBucket(r: BatchReq) {
     const job = r.job;
-    const casting = this.st.casting;
+    const casting = this.st.pouring;
     const b = this.batching;
     this.lift(
       {
@@ -1138,7 +1268,7 @@ export class PrecastSim implements Sim {
    */
   private pickProject(capT: number): string | undefined {
     const groups = new Map<string, { t: number; due: number }>();
-    for (const pr of this.st.storage.queue) {
+    for (const pr of this.yardStock) {
       if (!this.shippable(pr)) continue;
       const g = groups.get(pr.p.projectId) ?? { t: 0, due: Infinity };
       g.t += this.factory.pieceTypes[pr.p.type].weightT;
@@ -1161,10 +1291,9 @@ export class PrecastSim implements Sim {
   }
 
   private dispatch(on: boolean) {
-    const disp = this.st.dispatch;
     const L = this.factory.layout;
     const roadZ = L.roads[0]?.[0]?.z ?? L.truckBay.z;
-    const open = on && this.windowLeft() > 0 && !isDown(disp.failure);
+    const open = on && this.windowLeft() > 0;
     const truck = this.truckAtBay();
     if (!truck) {
       if (!open) return;
@@ -1184,7 +1313,7 @@ export class PrecastSim implements Sim {
       ];
       return;
     }
-    if (truck.phase !== 'atBay' || disp.active.length > 0) return;
+    if (truck.phase !== 'atBay' || this.loadJob) return;
     if (!open) {
       if (truck.pieces.length > 0) this.depart(truck);
       else this.sendToParking(truck);
@@ -1192,7 +1321,7 @@ export class PrecastSim implements Sim {
     }
     const cap = truck.def.capacityT;
     let next: PieceRt | undefined;
-    for (const pr of this.st.storage.queue) {
+    for (const pr of this.yardStock) {
       if (!this.shippable(pr) || pr.p.projectId !== truck.projectId) continue;
       if (truck.loadT + this.factory.pieceTypes[pr.p.type].weightT > cap + 1e-9) continue;
       if (!next || pr.p.dueAt < next.p.dueAt) next = pr;
@@ -1204,13 +1333,43 @@ export class PrecastSim implements Sim {
     }
     next.reserved = true;
     truck.loadT += this.factory.pieceTypes[next.p.type].weightT;
-    const work = this.cycleMinutes(disp.def, next.p.type);
-    this.toStation(next, 'dispatch', this.t);
-    // Removing from storage happens here; the piece stays in its yard stack until the gantry lifts it.
-    const si = this.st.storage.queue.indexOf(next);
-    if (si >= 0) this.st.storage.queue.splice(si, 1);
-    const job = this.startJob(disp, next, work, this.t, 'crane');
+    // Leaves the free stock now; it stays on its yard stack until the gantry lifts it.
+    this.yardStock.splice(this.yardStock.indexOf(next), 1);
+    this.pushStage(next, 'shipping');
+    next.p.status = 'waiting';
+    next.p.progress = 0;
+    const job: Job = {
+      pr: next,
+      slot: 0,
+      crew: 0,
+      phase: 'crane',
+      arriveAt: this.t,
+      progressed: false,
+      work: this.sample(this.factory.truckLoading ?? DEFAULT_LOADING, next.p.type),
+      done: 0,
+      batches: 0,
+      batchesIn: 0,
+      rework: false,
+    };
+    this.loadJob = job;
+    next.job = job;
     this.requestLoad(job, truck);
+  }
+
+  /** Strapping the piece down once the gantry has set it on the truck (yard crew, on shift). */
+  private progressLoading(dt: number, on: boolean) {
+    const job = this.loadJob;
+    if (!job || job.phase !== 'work') return;
+    job.progressed = false;
+    if (!on) return;
+    job.done = Math.min(job.work, job.done + dt);
+    job.progressed = true;
+    job.pr.p.progress = job.done / job.work;
+    if (job.done >= job.work - 1e-9) {
+      job.pr.job = undefined;
+      job.pr.p.status = 'moving';
+      this.loadJob = undefined;
+    }
   }
 
   private depart(tr: TruckRt) {
@@ -1360,7 +1519,7 @@ export class PrecastSim implements Sim {
     for (const m of this.molds) if (m.phase === 'empty') freeKinds.add(m.def.kind);
     for (const st of this.stationList) {
       if (st.queue.length === 0) continue;
-      const full = st.active.length >= st.slots || isDown(st.failure);
+      const full = st.active.length >= this.slotsFor(st) || isDown(st.failure);
       // When every slot is taken, blame the wait on what holds the slots up.
       let blame: 'own' | 'crane' | 'concrete' = 'own';
       if (full && !isDown(st.failure)) {
@@ -1371,7 +1530,7 @@ export class PrecastSim implements Sim {
         if (pr.readyAt > this.t) continue;
         if (pr.p.status === 'moving' && !pr.carriedBy) pr.p.status = 'waiting';
         if (!on || !st.manual) continue;
-        if (st.kind === 'moldPrep' && !freeKinds.has(pr.moldKind)) pr.waitInput += dt;
+        if (st.kind === 'intoMold' && !freeKinds.has(pr.moldKind)) pr.waitInput += dt;
         else if (!full) continue;
         else if (blame === 'crane') pr.waitCrane = (pr.waitCrane ?? 0) + dt;
         else if (blame === 'concrete') pr.waitConcrete = (pr.waitConcrete ?? 0) + dt;
@@ -1387,7 +1546,7 @@ export class PrecastSim implements Sim {
    */
   private moldWaiting(m: MoldRt): boolean {
     const pr = m.piece;
-    if (!pr || pr.p.stage === 'curing' || pr.p.stage === 'demolding') return false;
+    if (!pr || pr.p.stage === 'curing' || pr.p.stage === 'stacking') return false;
     if (pr.job) return pr.job.phase !== 'arrive' && !pr.job.progressed;
     return pr.readyAt <= this.t;
   }
@@ -1401,11 +1560,11 @@ export class PrecastSim implements Sim {
       if (st.manual && !on) continue;
       let busy: number;
       if (st.kind === 'curing') busy = st.active.length / Math.max(1, st.slots);
-      else if (st.kind === 'storage')
-        busy = st.queue.length / Math.max(1, this.factory.layout.yardSlots.length * C.yardStackMax);
       else {
         let n = 0;
         for (const j of st.active) if (j.progressed || j.phase === 'arrive') n += 1;
+        // Unloading a rebar truck keeps a receiving crew busy.
+        if (st.kind === 'receiving' && this.delivery?.phase === 'unloading') n += 1;
         busy = n / Math.max(1, st.slots);
       }
       busy = Math.min(1, busy);
@@ -1488,7 +1647,7 @@ export class PrecastSim implements Sim {
   candidates(): Candidate[] {
     const out: Candidate[] = [];
     for (const st of this.stationList) {
-      if (!st.manual || st.kind === 'dispatch') continue;
+      if (!st.manual) continue;
       const name = st.def.name;
       const down = isDown(st.failure);
       out.push({
@@ -1531,14 +1690,14 @@ export class PrecastSim implements Sim {
         resourceId: k,
         util: mean(ms.map((m) => m.effUtil)),
         shownUtil: mean(ms.map((m) => m.util)),
-        // Orders wait in the plan for this kind, then for a free mold at mold prep.
+        // Orders wait in the plan for this kind, then for a free mold at step 4.
         waitMin: this.backlogWaits[k].mean + this.moldWaits[k].mean,
         waitScale: 720,
         // Pressure: orders of this kind turned away because it is booked full, or pieces queuing for a mold.
         pressure: Math.max(Math.min(1, this.lostShare[k] * 1.5), Math.min(1, this.moldWaits[k].mean / 600)),
         describe: (pct, wait) =>
           readyMin >= 90
-            ? `${kindName} (${what}) busy ${pct}% — curing takes ~${cureH} h, then they stand cured ~${Math.round(readyMin / 60)} h until the demold crew is on shift`
+            ? `${kindName} (${what}) busy ${pct}% — curing takes ~${cureH} h, then they stand cured ~${Math.round(readyMin / 60)} h until the stacking crew is on shift`
             : `${kindName} (${what}) busy ${pct}% — orders wait ${wait} for a free one; curing takes ~${cureH} h`,
       });
     }
@@ -1571,6 +1730,8 @@ export class PrecastSim implements Sim {
       }
       if (!sid) sid = [...c.serves].find((s) => this.factory.stations.some((d) => d.id === s && d.needsCrane)) ?? [...c.serves][0] ?? '';
       if (!sid) continue;
+      // Truck loading in the yard counts against the last step (where stacked pieces wait).
+      if (!this.factory.stations.some((d) => d.id === sid)) sid = this.st.stacking.def.id;
       const name = c.def.name.split(' ')[0];
       let queueWait = 0;
       for (const s of c.serves) queueWait = Math.max(queueWait, this.craneQueueWaitsAt[s]?.mean ?? 0);
@@ -1585,20 +1746,20 @@ export class PrecastSim implements Sim {
       });
     }
     out.push({
-      stationId: this.st.casting.def.id,
+      stationId: this.st.pouring.def.id,
       cause: 'concrete',
       resourceId: this.factory.batchingPlant.id,
       util: this.batching.util,
       waitMin: this.batching.waits.mean + this.concreteQueueWaits.mean,
       waitScale: 30,
-      describe: (pct, wait) => `Batching plant busy ${pct}% — casting waits ${wait} for concrete`,
+      describe: (pct, wait) => `Batching plant busy ${pct}% — pouring waits ${wait} for concrete`,
     });
     {
       // Pressure on the fleet: loads that had to go found no truck, and finished pieces going late in the yard.
       let lateInYard = 0;
-      for (const pr of this.st.storage.queue) if (pr.p.dueAt < this.t) lateInYard += 1;
+      for (const pr of this.yardStock) if (pr.p.dueAt < this.t) lateInYard += 1;
       out.push({
-        stationId: this.st.dispatch.def.id,
+        stationId: this.st.stacking.def.id,
         cause: 'trucks',
         resourceId: 'trucks',
         util: this.trucks.length ? this.truckUtil : 1,
@@ -1711,19 +1872,35 @@ export class PrecastSim implements Sim {
   }
 
   slotPos(st: StationRt, slot: number): Vec2 {
-    return st.kind === 'rebar'
-      ? benchSlot(st.def.footprint, slot, st.def.capacity)
-      : stationSlot(st.def.footprint, slot, st.def.capacity);
-  }
-
-  private finishingQueuePos(i: number): Vec3 {
-    return stackPos(this.st.finishing.def.queueAt, i, { perLayer: 3, spacing: 4, dy: 0.5 });
+    const fp = st.def.footprint;
+    switch (st.kind) {
+      case 'cage':
+        // Assembly benches side by side along x, cages lying along z; waiting bars at the east end.
+        return benchSlot({ ...fp, x: fp.x - 2, z: fp.z + 1, w: 12 }, slot, st.def.capacity);
+      case 'receiving':
+      case 'cutting':
+        // Sorting places / machines in a row along z (bars lying along x); waiting bars at the east end.
+        return stationSlot({ ...fp, x: fp.x - 2, d: fp.d - 2 }, slot, st.def.capacity);
+      case 'stacking':
+        // Demolding bays in the north part of the step (the south part is the outbound area).
+        return stationSlot({ x: fp.x, z: -8, w: fp.w, d: 14 }, slot, st.def.capacity);
+      default:
+        return stationSlot(fp, slot, st.def.capacity);
+    }
   }
 
   piecePos(pr: PieceRt): Vec3 {
     const target = this.pieceTarget(pr);
     if (pr.from && this.t < pr.toT && pr.toT > pr.fromT) return lerp3(pr.from, target, (this.t - pr.fromT) / (pr.toT - pr.fromT));
     return target;
+  }
+
+  /** Bars waiting at a rebar step: small bundles stacked at the east end of the station. */
+  private rebarQueuePos(st: StationRt, pr: PieceRt): Vec3 {
+    const i = Math.max(0, st.queue.indexOf(pr));
+    return st.kind === 'cage'
+      ? stackPos(st.def.queueAt, i, { perLayer: 3, spacing: 0.9, dy: 0.25, alongX: true })
+      : stackPos(st.def.queueAt, i, { perLayer: 3, spacing: 1, dy: 0.25 });
   }
 
   private pieceTarget(pr: PieceRt): Vec3 {
@@ -1735,36 +1912,38 @@ export class PrecastSim implements Sim {
     }
     if (pr.truck) return this.onTruckPos(pr.truck, pr.truck.pieces.indexOf(pr));
     const stage = p.stage;
-    if (stage === 'planned' || stage === 'rebar') {
-      const st = this.st.rebar;
-      if (pr.job) return v3(benchSlot(st.def.footprint, pr.job.slot, st.def.capacity), 0.3);
-      return stackPos(st.def.queueAt, Math.max(0, st.queue.indexOf(pr)), { perLayer: 3, spacing: 2.2, dy: 0.35 });
+    if (stage === 'planned' || stage === 'receiving' || stage === 'cutting' || stage === 'cage') {
+      const st = this.st[stage === 'planned' ? 'receiving' : stage];
+      if (pr.job) return v3(this.slotPos(st, pr.job.slot), stage === 'cage' ? 0.8 : 0.9);
+      return this.rebarQueuePos(st, pr);
     }
-    if (stage === 'moldPrep' || (stage === 'placement' && pr.job?.phase !== 'work')) return this.bufferPos(pr);
-    if (stage === 'placement' || stage === 'casting' || stage === 'curing' || stage === 'demolding') {
+    if (stage === 'intoMold' && !(pr.job?.craneDone && pr.mold)) return this.bufferPos(pr);
+    if (stage === 'intoMold' || stage === 'pouring' || stage === 'curing' || stage === 'stacking') {
       if (pr.mold) {
         const m = this.moldPos(pr.mold);
         return { x: m.x, y: m.y + MOLD_DECK, z: m.z };
       }
+      if (stage === 'stacking' && pr.job && pr.outFrom) {
+        // Carried from the outbound cart to its yard stack as the last part of the work.
+        const job = pr.job;
+        const start = job.craneAt ?? 0;
+        const f = Math.min(1, Math.max(0, (job.done - start) / Math.max(1e-6, job.work - start)));
+        return lerp3(pr.outFrom, this.yardPos(pr), f);
+      }
       return v3(this.st[stage].def.queueAt);
     }
-    if (stage === 'finishing') {
-      const st = this.st.finishing;
-      if (pr.job) return v3(this.slotPos(st, pr.job.slot), 0.4);
-      return this.finishingQueuePos(Math.max(0, st.queue.indexOf(pr)));
-    }
-    if (stage === 'storage' || stage === 'dispatch') return this.yardPos(pr);
+    if (stage === 'stacked' || stage === 'shipping') return this.yardPos(pr);
     return v3(L.siteExit);
   }
 
   private bufferPos(pr: PieceRt): Vec3 {
     const i = Math.max(0, this.cageBuffer.indexOf(pr));
-    return stackPos(this.st.moldPrep.def.queueAt, i, { perLayer: 3, spacing: 2.6, dy: 0.4 });
+    return stackPos(this.st.intoMold.def.queueAt, i, { perLayer: 2, spacing: 2.4, dy: 0.45 });
   }
 
   private yardPos(pr: PieceRt): Vec3 {
     const L = this.factory.layout;
-    if (pr.yardSlot === undefined) return v3(this.st.storage.def.queueAt);
+    if (pr.yardSlot === undefined) return v3(L.yard);
     const slot = L.yardSlots[pr.yardSlot]!;
     const stack = this.yard[pr.yardSlot]!;
     let y = 0;
@@ -1799,8 +1978,8 @@ export class PrecastSim implements Sim {
       return moldStorePos(this.factory.layout.moldStore, m.def.kind, level);
     }
     const stage = pr.p.stage;
-    if (stage === 'curing' || (stage === 'demolding' && !pr.job)) return rackSlot(this.st.curing.def.footprint, pr.rackSlot ?? 0);
-    if (stage === 'moldPrep' || stage === 'placement' || stage === 'casting' || stage === 'demolding') {
+    if (stage === 'curing' || (stage === 'stacking' && !pr.job)) return rackSlot(this.st.curing.def.footprint, pr.rackSlot ?? 0);
+    if (stage === 'intoMold' || stage === 'pouring' || stage === 'stacking') {
       const st = this.st[stage];
       if (pr.job) return v3(this.slotPos(st, pr.job.slot));
       return moldQueuePos(st.def.queueAt, Math.max(0, st.queue.indexOf(pr)));
@@ -1829,6 +2008,8 @@ export class PrecastSim implements Sim {
       for (const pr of st.queue) mark(pr, `${st.kind} queue`);
       for (const j of st.active) mark(j.pr, `${st.kind} active`);
     }
+    for (const pr of this.yardStock) mark(pr, 'yard');
+    if (this.loadJob) mark(this.loadJob.pr, 'loading');
     for (const tr of this.trucks) for (const pr of tr.pieces) if (!pr.job && pr.deliveredAt === undefined) mark(pr, `truck ${tr.def.id}`);
     let live = 0;
     let delivered = 0;

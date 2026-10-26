@@ -1,16 +1,16 @@
-/** Bottom-left: the journey of the selected piece (or the next one due) through every step. */
+/**
+ * Bottom-left: the journey of the selected piece (or the next one due) through the seven steps,
+ * then stacked in the yard and delivered by truck.
+ */
 import clsx from 'clsx';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Route } from 'lucide-react';
-import type { Piece, PieceStage, Selection, SimSnapshot } from '@/types/factory';
-import { STAGE_ORDER } from '@/types/factory';
+import type { Piece, Selection, SimSnapshot } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock, formatDayClock } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
 import { stageIcon } from './icons';
-import { nextDuePiece, piecePill, projectName, shortDuration, stageIndex, stageShortLabel, truckPill } from './lookup';
+import { JOURNEY, journeyLabel, nextDuePiece, piecePill, projectName, shortDuration, stageIndex, stageLabel, truckPill } from './lookup';
 import { IconTile, Pill } from './primitives';
-
-const STEPS: PieceStage[] = [...STAGE_ORDER, 'delivered'];
 
 /** Picks the piece to follow: selected piece, first piece on a selected truck, piece in a selected mold, or next due. */
 function followedPiece(snap: SimSnapshot, sel: Selection | null): { piece?: Piece; following: boolean } {
@@ -37,7 +37,7 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
   const { piece, following } = followedPiece(snap, sel);
   const truck = piece?.truckId ? snap.trucks[piece.truckId] : undefined;
   const pill =
-    piece && piece.stage === 'dispatch' && truck
+    piece && piece.stage === 'shipping' && truck
       ? truckPill(truck)
       : piecePill(piece);
   const overdue = !!piece && piece.stage !== 'delivered' && piece.dueAt < snap.t;
@@ -63,7 +63,7 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
       {!collapsed && piece && (
         <div className="ui-journey-body">
           <ol className="ui-timeline">
-            {STEPS.map((stage, i) => {
+            {JOURNEY.map((stage, i) => {
               const cur = stageIndex(piece.stage);
               const rec = [...piece.history].reverse().find((h) => h.stage === stage);
               const state = i < cur ? 'done' : i === cur ? 'current' : 'todo';
@@ -71,11 +71,15 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
               if (state === 'done' && rec?.finishedAt !== undefined) time = stamp(rec.finishedAt, snap.day);
               else if (state === 'done' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
               else if (state === 'current' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
-              else if (state === 'current' && stage === 'dispatch' && truck) {
-                // Dispatch follows the truck: loading at the bay, then on the road.
-                time = truck.status === 'loading' ? `loading ${Math.round(truck.progress * 100)}%` : 'on the road';
+              else if (state === 'current' && piece.stage === 'shipping') {
+                // On its way: loading at the bay, then on the road.
+                time = truck?.status === 'loading' || !truck ? `loading ${Math.round((truck?.progress ?? 0) * 100)}%` : 'on the road';
               } else if (state === 'current') {
-                if (stage === 'storage') time = rec ? `${shortDuration(snap.t - rec.enteredAt)} in yard` : '';
+                if (stage === 'stacked') {
+                  // "5 h in yard"; long stays just "2 d 1 h" so it fits the column.
+                  const d = rec ? shortDuration(snap.t - rec.enteredAt) : '';
+                  time = d && d.length <= 5 ? `${d} in yard` : d;
+                }
                 else if (piece.status === 'waiting') time = rec ? `${shortDuration(snap.t - rec.enteredAt).replace(/ /g, '\u00a0')} wait` : 'waiting';
                 else time = `${Math.round(piece.progress * 100)}%`;
               }
@@ -84,14 +88,16 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
                     <span className="ui-timeline-dot">
                       {state === 'done' ? <Check size={13} strokeWidth={3} /> : stageIcon(stage, 13)}
                     </span>
-                    <span className="ui-timeline-label">{stageShortLabel[stage]}</span>
+                    <span className="ui-timeline-label" title={stageLabel[stage]}>
+                      {journeyLabel[stage]}
+                    </span>
                     <span className="ui-timeline-time">{time || ' '}</span>
                 </li>
               );
             })}
           </ol>
           <button type="button" className="ui-journey-summary" onClick={() => select({ kind: 'piece', id: piece.id })}>
-            <IconTile size="lg">{stageIcon('dispatch', 20)}</IconTile>
+            <IconTile size="lg">{stageIcon('delivered', 20)}</IconTile>
             <span className="ui-journey-summary-text">
               <b>#{piece.mark}</b>
               <small>To: {projectName(factory, piece.projectId)}</small>

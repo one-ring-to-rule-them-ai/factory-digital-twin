@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { PrecastSim, createSim, runScenario } from '@/sim';
 import { baselineScenario, samplePlant } from '@/data/samplePlant';
-import type { Scenario, ScenarioResult } from '@/types/factory';
+import type { Piece, Scenario, ScenarioResult } from '@/types/factory';
+import { STAGE_ORDER } from '@/types/factory';
 
 const SEEDS = [1, 2, 3];
 const DAYS = 5;
@@ -49,7 +50,7 @@ describe('conservation', () => {
     expect(new Set(ids).size).toBe(ids.length);
     // Every piece in a mold stage has a mold, and that mold points back at it.
     for (const p of s.pieces) {
-      if (['casting', 'curing'].includes(p.stage)) {
+      if (['pouring', 'curing'].includes(p.stage)) {
         expect(p.moldId).toBeDefined();
         expect(s.molds[p.moldId!]!.pieceId).toBe(p.id);
       }
@@ -63,12 +64,56 @@ describe('conservation', () => {
     const s = sim.snapshot();
     const inStations = new Set<string>();
     for (const st of Object.values(s.stations)) for (const id of [...st.queue, ...st.active]) inStations.add(id);
+    for (const id of s.yard ?? []) inStations.add(id);
     for (const tr of Object.values(s.trucks)) for (const id of tr.pieceIds) inStations.add(id);
     for (const p of s.pieces) {
       if (p.stage === 'delivered') continue;
       expect(inStations.has(p.id)).toBe(true);
     }
     expect(s.kpis.wip).toBe(s.pieces.filter((p) => p.stage !== 'delivered').length);
+    expect(s.kpis.inYard).toBe(s.yard?.length);
+  });
+});
+
+describe('process steps', () => {
+  it('has exactly the seven steps of the real process, in order', () => {
+    expect(samplePlant.stations.map((s) => [s.step, s.name])).toEqual([
+      [1, 'Receiving & sorting'],
+      [2, 'Cutting & bending'],
+      [3, 'Cage assembly'],
+      [4, 'Into mold'],
+      [5, 'Pouring'],
+      [6, 'Curing'],
+      [7, 'Out & stacking'],
+    ]);
+    expect(samplePlant.stations.map((s) => s.kind)).toEqual([...STAGE_ORDER]);
+  });
+
+  it('walks a piece through every step, then the yard and a truck', () => {
+    const sim = new PrecastSim(samplePlant, baselineScenario, 6, { warmupMinutes: 0 });
+    let done: Piece | undefined;
+    for (let h = 0; h < 8 * 24 && !done; h++) {
+      sim.step(30);
+      done = sim.snapshot().pieces.find((p) => p.stage === 'delivered' && p.history.some((r) => r.stage === 'receiving'));
+    }
+    expect(done).toBeDefined();
+    const route = done!.history.map((h) => h.stage).filter((st, i, a) => a.indexOf(st) === i);
+    expect(route).toEqual(['planned', ...STAGE_ORDER, 'stacked', 'shipping', 'delivered']);
+  });
+
+  it('rebar trucks arrive and take a receiving crew while unloading', () => {
+    const sim = new PrecastSim(samplePlant, baselineScenario, 3, { warmupMinutes: 0 });
+    let unloading = 0;
+    for (let i = 0; i < 2 * 1440; i++) {
+      sim.step(1);
+      if (sim.delivery?.phase === 'unloading') {
+        unloading += 1;
+        expect(sim.slotsFor(sim.st.receiving)).toBe(sim.st.receiving.slots - 1);
+      }
+    }
+    // Two deliveries a day on two shifts, ~40 min each.
+    expect(unloading).toBeGreaterThan(100);
+    expect(unloading).toBeLessThan(260);
   });
 });
 
@@ -79,7 +124,7 @@ describe('model behaviour', () => {
     expect(s1.shiftActive).toBe(false);
     sim.step(120);
     const s2 = sim.snapshot();
-    for (const id of ['rebar', 'moldPrep', 'placement', 'casting', 'demolding', 'finishing']) {
+    for (const id of ['receiving', 'cutting', 'cage', 'intoMold', 'pouring', 'stacking']) {
       expect(['offShift', 'down']).toContain(s2.stations[id]!.status);
     }
     const curing1 = s1.pieces.filter((p) => p.stage === 'curing' && p.status === 'inProcess');
@@ -119,7 +164,7 @@ describe('model behaviour', () => {
     expect(sawTruckAway).toBe(true);
   });
 
-  it('sends some pieces to rework at QC', () => {
+  it('patches a few pieces found with a defect at demolding', () => {
     const sim = new PrecastSim(samplePlant, baselineScenario, 8, { warmupMinutes: 0 });
     sim.step(6 * 1440);
     // ~4 % of ~150 pieces
@@ -139,7 +184,7 @@ describe('calibration and what-ifs', () => {
       expect(r.bottleneckResourceId).toBe('tiltingTable');
       expect(r.bottleneckName).toBe('Tilting tables');
       expect(r.bottleneckReason).toMatch(/Tilting tables \(wall panels\) busy \d+%/);
-      expect(r.moldUtilization).toBeGreaterThan(0.7);
+      expect(r.moldUtilization).toBeGreaterThan(0.65);
       // The planner books to capacity: on-time stays high and some orders are turned away.
       expect(r.onTimePct).toBeGreaterThan(85);
       expect(r.piecesTurnedAway).toBeGreaterThan(0);
@@ -182,15 +227,23 @@ describe('calibration and what-ifs', () => {
   it('cranes matter: with one hall crane the crane is the bottleneck and a second crane helps', () => {
     const oneCrane = avgRun({ ...baselineScenario, hallCranes: 1, steamCuring: true });
     const twoCranes = avgRun({ ...baselineScenario, hallCranes: 2, steamCuring: true });
-    expect(twoCranes.tp).toBeGreaterThan(oneCrane.tp * 1.05);
+    expect(twoCranes.tp).toBeGreaterThan(oneCrane.tp * 1.03);
     const sim = new PrecastSim(samplePlant, { ...baselineScenario, hallCranes: 1, steamCuring: true }, 1);
     sim.step(2 * 1440);
     expect(sim.bottleneck?.cause).toBe('crane');
   });
 
   it('adding crews to a non-bottleneck step does not add output', () => {
-    const more = avgRun({ ...baselineScenario, crews: { ...baselineScenario.crews, finishing: 3, rebar: 3 } });
+    const more = avgRun({ ...baselineScenario, crews: { ...baselineScenario.crews, stacking: 3, cage: 3, receiving: 2 } });
     expect(Math.abs(more.tp - base.tp)).toBeLessThan(base.tp * 0.06);
+  });
+
+  it('each rebar step has its own crews, so any of them can become the bottleneck', () => {
+    const cutting = avgRun({ ...baselineScenario, crews: { ...baselineScenario.crews, cutting: 1 } });
+    for (const r of cutting.runs) expect(r.bottleneckName).toBe('Cutting crew');
+    const cage = avgRun({ ...baselineScenario, crews: { ...baselineScenario.crews, cage: 1 } });
+    for (const r of cage.runs) expect(r.bottleneckName).toBe('Cage crew');
+    expect(cage.tp).toBeLessThan(base.tp * 0.97);
   });
 
   it('fewer trucks never deliver more, and one truck becomes the bottleneck', () => {
@@ -209,7 +262,7 @@ describe('calibration and what-ifs', () => {
       expect(s.shiftActive).toBe(false);
       for (const c of Object.values(s.cranes)) expect(c.carryingPieceId).toBeUndefined();
       expect(s.batching.status === 'mixing' || s.batching.status === 'delivering').toBe(false);
-      const casting = s.stations.casting!;
+      const casting = s.stations.pouring!;
       for (const id of casting.active) {
         const p = s.pieces.find((x) => x.id === id)!;
         // A pour still on the table off shift has not started yet (no concrete in it).

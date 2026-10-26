@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import {
   Anchor,
   ArrowUpFromLine,
-  BadgeCheck,
   Box,
   Cylinder,
   Droplets,
   Grid3x3,
   LayoutGrid,
-  SprayCan,
+  PackageOpen,
+  Scissors,
   Thermometer,
   Truck,
   UsersRound,
@@ -20,23 +20,23 @@ import { CraneIcon } from './primitives';
 
 export function stageIcon(stage: PieceStage, size = 16): ReactNode {
   switch (stage) {
-    case 'rebar':
+    case 'receiving':
+      return <PackageOpen size={size} />;
+    case 'cutting':
+      return <Scissors size={size} />;
+    case 'cage':
       return <Grid3x3 size={size} />;
-    case 'moldPrep':
-      return <SprayCan size={size} />;
-    case 'placement':
+    case 'intoMold':
       return <Anchor size={size} />;
-    case 'casting':
+    case 'pouring':
       return <Droplets size={size} />;
     case 'curing':
       return <Thermometer size={size} />;
-    case 'demolding':
+    case 'stacking':
       return <ArrowUpFromLine size={size} />;
-    case 'finishing':
-      return <BadgeCheck size={size} />;
-    case 'storage':
+    case 'stacked':
       return <Warehouse size={size} />;
-    case 'dispatch':
+    case 'shipping':
     case 'delivered':
       return <Truck size={size} />;
     case 'planned':

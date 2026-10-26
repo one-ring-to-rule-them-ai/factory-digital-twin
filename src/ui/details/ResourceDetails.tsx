@@ -4,7 +4,7 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { formatClock, formatDuration } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
 import { DetailsHeader, Missing, Section } from '../DetailsCard';
-import { cranePill, moldKindName, moldName, moldPill, projectName, stageShortLabel, stationName, truckPill } from '../lookup';
+import { cranePill, moldKindName, moldName, moldPill, projectName, servedName, stationName, truckPill } from '../lookup';
 import { Bar, CraneIcon, KV, Link, Pill } from '../primitives';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -26,7 +26,7 @@ function PieceLink({ id }: { id: string | undefined }) {
   return <Link to={{ kind: 'piece', id }}>{mark ?? id}</Link>;
 }
 
-const taskWord = { demold: 'Demolding', move: 'Moving', load: 'Loading truck', unload: 'Unloading' } as const;
+const taskWord = { demold: 'Lifting a piece out of its mold', move: 'Moving', load: 'Loading truck', unload: 'Unloading' } as const;
 
 export function CraneDetails({ id }: { id: string }) {
   const factory = useTwinStore((s) => s.factory);
@@ -71,11 +71,15 @@ export function CraneDetails({ id }: { id: string }) {
       <Section title="Setup">
         <KV k="Serves">
           <span className="ui-chips ui-chips-inline">
-            {def.serves.map((sid) => (
-              <Link key={sid} to={{ kind: 'station', id: sid }}>
-                {stageShortLabel[factory.stations.find((s) => s.id === sid)?.kind ?? 'planned']}
-              </Link>
-            ))}
+            {def.serves.map((sid) =>
+              factory.stations.some((s) => s.id === sid) ? (
+                <Link key={sid} to={{ kind: 'station', id: sid }}>
+                  {servedName(factory, sid)}
+                </Link>
+              ) : (
+                <span key={sid}>{servedName(factory, sid)}</span>
+              ),
+            )}
           </span>
         </KV>
         <KV k="Speed">{def.speedMPerMin} m/min</KV>

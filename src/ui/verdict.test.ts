@@ -40,14 +40,14 @@ describe('compareResults', () => {
       result({}),
       result({
         throughputPerDay: 21.24,
-        bottleneckStationId: 'demolding',
+        bottleneckStationId: 'stacking',
         bottleneckCause: 'station',
-        bottleneckName: 'Demolding crew',
+        bottleneckName: 'Stacking crew',
         scenario: steam,
       }),
     );
     expect(Math.round(c.outputChangePct)).toBe(18);
-    expect(c.verdict).toBe('+18% output (3.2 more pieces/day); the bottleneck moves from Tilting tables to Demolding crew.');
+    expect(c.verdict).toBe('+18% output (3.2 more pieces/day); the bottleneck moves from Tilting tables to Stacking crew.');
     expect(c.changes).toEqual(['steam curing on']);
   });
 
@@ -84,11 +84,11 @@ describe('describeChanges', () => {
     const next = {
       ...baselineScenario,
       hallCranes: 0,
-      crews: { ...baselineScenario.crews, casting: 9 },
+      crews: { ...baselineScenario.crews, pouring: 9 },
       trucks: 1,
       molds: { ...baselineScenario.molds, stairMold: 0 },
     };
-    // 0 hall cranes still runs 1; casting has 2 places, so 9 crews are 2 (no change).
+    // 0 hall cranes still runs 1; pouring has 2 places, so 9 crews are 2 (no change).
     expect(describeChanges(samplePlant, baselineScenario, next)).toEqual(['no stair molds', '1 hall crane', '1 truck']);
   });
 
@@ -96,12 +96,14 @@ describe('describeChanges', () => {
     const next = {
       ...baselineScenario,
       molds: { ...baselineScenario.molds, tiltingTable: baselineScenario.molds.tiltingTable + 4 },
-      crews: { ...baselineScenario.crews, demolding: 2 },
+      crews: { ...baselineScenario.crews, stacking: 3, receiving: 2, cage: 3 },
       shiftsPerDay: 3 as const,
     };
     expect(describeChanges(samplePlant, baselineScenario, next)).toEqual([
       '+4 tilting tables',
-      '+1 demolding crew',
+      '+1 receiving crew',
+      '+1 cage crew',
+      '+1 stacking crew',
       '3 shifts a day',
     ]);
   });

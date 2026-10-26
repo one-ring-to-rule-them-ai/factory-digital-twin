@@ -30,10 +30,10 @@ export function KpiCards() {
         value={kpis.finishedToday}
         delta={lastHour > 0 ? `+${lastHour}` : undefined}
         sub={`so far · ${booked} in today's plan`}
-        title={`Pieces that passed QC today so far. Today's plan booked ${booked} of the ${kpis.targetPerDay} pieces ordered${
+        title={`Pieces demolded and stacked in the yard today so far. Today's plan booked ${booked} of the ${kpis.targetPerDay} pieces ordered${
           kpis.turnedAwayToday ? `; ${kpis.turnedAwayToday} turned away (plant booked full)` : ''
         }.`}
-        deltaTitle="Finished in the last hour"
+        deltaTitle="Stacked in the last hour"
       />
       <Kpi
         icon={<Clock3 size={18} />}

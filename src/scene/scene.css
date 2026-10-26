@@ -133,3 +133,13 @@
   border: 4px solid transparent;
   border-top-color: var(--bad, #ef4444);
 }
+
+/* The stacking yard sign: not a numbered step, so no step badge. */
+.tw-label.tw-yard {
+  padding-left: 9px;
+  background: rgba(240, 253, 244, 0.95);
+}
+.tw-label.tw-yard .tw-q {
+  color: var(--ok, #16a34a);
+  background: rgba(22, 163, 74, 0.1);
+}

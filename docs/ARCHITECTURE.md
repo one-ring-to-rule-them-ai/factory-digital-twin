@@ -43,23 +43,30 @@ Y up, floor is the XZ plane, north = -z, east = +x. `Footprint` is centred `{x, 
 - **FactoryDef**: `stations[]`, `cranes[]`, `molds[]`, `crews[]`, `trucks[]`, `batchingPlant`,
   `projects[]`, `pieceTypes` (dims, weight, concrete, mold kind), `shifts`, `demand`, `layout`.
 - **StationDef**: `id, name, kind (StageKind), step, description, footprint, queueAt, capacity,
-  cycle {minutes per piece type, cv}, steamCycle?, crews, workersPerCrew, equipment[], needsMold?,
-  needsCrane?, usesConcrete?, defectRate?, breakdown?, costPerPiece?`.
-  Route (`STAGE_ORDER`): rebar -> moldPrep -> placement -> casting -> curing -> demolding ->
-  finishing -> storage -> dispatch. Station ids equal their kind in the sample plant.
+  cycle {minutes per piece type, cv}, steamCycle?, parts?, dropAt?, crews, workersPerCrew, equipment[],
+  needsMold?, needsCrane?, usesConcrete?, defectRate?, breakdown?, costPerPiece?`.
+  The seven numbered steps of the real process (`STAGE_ORDER`): 1 receiving (Receiving & sorting)
+  -> 2 cutting (Cutting & bending) -> 3 cage (Cage assembly) -> 4 intoMold (Into mold: clean & oil
+  the mold, cage in, embeds) -> 5 pouring -> 6 curing -> 7 stacking (Out & stacking: demold, crane
+  lift, carry out, stack in the yard). Station ids equal their kind in the sample plant. The yard
+  and the trucks are the end of the flow, not numbered steps: `PieceStage` adds `stacked` (in the
+  yard) and `shipping` (loading / on a truck) before `delivered`.
 - **CraneDef**: `runway {xMin, xMax, zMin, zMax, height}` (bridge moves along x, hook along z),
   `serves[]` station ids, `capacityT, speedMPerMin, hookMinutes, home`.
 - **MoldDef** (`kind`: tiltingTable, slabBed, beamMold, columnMold, stairMold), **CrewDef**,
   **TruckDef**, **BatchingPlantDef** (`footprint, deliveryPoint`), **ProjectDef** (`travelMinutes`).
 - **FactoryLayout**: `bounds, hall (+height), yard, moldStore, yardSlots[], truckBay,
-  truckParking[], siteExit, roads[][], flowPath[], moldReturnPath[], doors[]`.
+  truckParking[], siteExit, roads[][], flowPath[], moldReturnPath[], rebarDock?, doors[]`.
+  `FactoryDef` also has `truckLoading?` (strapping a piece on a truck) and `rebarDeliveries?`
+  (rebar trucks unloading at step 1).
 - **Scenario** (what-if knobs): `molds per kind, hallCranes, yardCranes, crews per station,
   shiftsPerDay, steamCuring, trucks, demandPerDay, breakdowns`.
 - **Piece**: `id, mark ("WP-0142"), type, orderId, projectId, releasedAt, dueAt, stage, status,
   stationId?, moldId?, craneId?, truckId?, progress 0..1, pos {x,y,z}, rotY?, defect?, late,
   history[] {stage, stationId, enteredAt, startedAt, finishedAt}`.
 - **SimSnapshot**: `t, day, minuteOfDay, shiftActive, pieces[], stations{id: StationState},
-  cranes{}, molds{}, crews{}, trucks{}, batching, kpis, bottleneck, events[]`.
+  cranes{}, molds{}, crews{}, trucks{}, batching, kpis, bottleneck, events[], yard?[] (stacked piece
+  ids), rebarDelivery?`.
   - StationState: `status (idle|working|blocked|starved|down|offShift), queue[], active[], slots,
     utilization, avgWaitMin, processedToday, defectsToday, queueAlert (ok|warn|critical), note?`.
   - CraneState: `x, z, hookY, status, task? {kind, pieceId, from, to, progress},
@@ -120,11 +127,16 @@ Fixed sub-steps of at most 1 sim minute; seeded random streams per concern, so w
 fairly. The sim starts with finished stock in the yard and warms up to Day 3 09:00. Each day the
 market orders `demandPerDay` pieces; the planner books each mold kind only up to ~1.3 days of what
 the floor has been taking of it and turns the rest away, so the order book stays steady. Pieces flow
-rebar -> mold prep -> placement -> casting -> curing (~10 h, ~7 h with steam; 30 rack places) ->
-demolding -> finishing/QC -> yard -> dispatch. A started pour is finished in overtime; cranes finish
-the lift in hand. Trucks ship full loads within 24 h of the due date, or when waiting for the next
-delivery window would make a piece late. On-time delivery is measured over every piece that came
-due in the window (made or not), lead time from the order. Cranes, molds, crews, the batching plant
-and trucks are shared and can break down. The bottleneck scores each limiting resource (each mold
-kind separately) by on-shift busyness and pressure (orders turned away, waits); in the baseline it is
-the tilting tables (wall panels). What-if runs average 3 seeds. See `src/sim/engine.ts`.
+through the seven steps: 1 receiving & sorting (a rebar truck at 07:00 and 15:00 takes a receiving
+crew while it is unloaded) -> 2 cutting & bending -> 3 cage assembly -> cage buffer -> 4 into mold
+(mold claimed, cleaned and oiled, crane lifts the cage in, embeds) -> 5 pouring -> 6 curing (~10 h,
+~7 h with steam; 30 rack places) -> 7 out & stacking (strip and check, ~4 % patched; the hall crane
+lifts the piece onto the outbound cart, the crew carries it out and stacks it in the yard). Steps 1-3
+each have their own crews, cycle times and queue, so any of them can become the bottleneck. From the
+yard the gantry loads trucks: they ship full loads within 24 h of the due date, or when waiting for
+the next delivery window would make a piece late. A started pour is finished in overtime; cranes
+finish the lift in hand. On-time delivery is measured over every piece that came due in the window
+(made or not), lead time from the order. Cranes, molds, crews, the batching plant and trucks are
+shared and can break down. The bottleneck scores each limiting resource (each mold kind separately)
+by on-shift busyness and pressure (orders turned away, waits); in the baseline it is the tilting
+tables (wall panels), about 26 pieces a day. What-if runs average 3 seeds. See `src/sim/engine.ts`.

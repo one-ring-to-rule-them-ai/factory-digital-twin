@@ -1,21 +1,26 @@
 /**
- * SAMPLE DATA. A made-up but plausible precast concrete plant.
+ * SAMPLE DATA. A made-up but plausible precast concrete plant, with the seven steps of the real
+ * process (1 receiving & sorting, 2 cutting & bending, 3 cage assembly, 4 into mold, 5 pouring,
+ * 6 curing, 7 out & stacking).
  *
  * Layout (metres, Y up, floor = XZ plane, north = -z, east = +x):
  *
- *            [Batching plant]  (north, outside hall)
- *   +------------------------------- HALL --------------------------------+
- *   |  Mold prep -> Placement -> Casting -> [  Curing chamber  ] -> Demold |  north line z = -8
- *   |       ^                                                         |    |
- *   |  [Rebar shop]   [Mold store]   <---- mold return lane ----      v    |
- *   |                                                       Finishing & QC |--> Yard (east)
- *   +----------------------------------------------------------------------+     |
- *   ======================= site road (south, z = 36) ======================  Truck bay
+ *                         [Batching plant]  (north, outside hall)
+ *   +--------------------------------- HALL ---------------------------------+
+ *   | [3 Cage]  -> 4 Into mold -> 5 Pouring -> [ 6 Curing rack ] -> 7 Out &   |  north line z = -8
+ *   |    ^                                                        stacking    |
+ *   | [2 Cutting]   <------------ mold return lane ------------      |        |
+ *   |    ^          [Mold store]                                     v        |--> Yard (east)
+ *   | [1 Receiving]                                            outbound cart  |      |
+ *   +--||---------------------------------------------------------------------+      |
+ *   ===||======================= site road (south, z = 36) ======================  Truck bay
+ *     rebar deliveries
  *
- * Pieces read left-to-right along the north line, turn south at demolding, and leave east
- * into the yard. Trucks load south of the yard and drive off east.
+ * Rebar goes up the west end (1 -> 2 -> 3), the cage turns east into the mold line, and the
+ * finished piece leaves through the east door into the yard, where trucks pick it up.
  */
 import type {
+  CycleTime,
   CraneDef,
   CrewDef,
   FactoryDef,
@@ -28,6 +33,7 @@ import type {
   TruckDef,
   Vec2,
 } from '@/types/factory';
+import { PIECE_TYPES } from '@/types/factory';
 
 const pieceTypes: Record<PieceType, PieceTypeSpec> = {
   hollowCoreSlab: {
@@ -79,61 +85,103 @@ const pieceTypes: Record<PieceType, PieceTypeSpec> = {
 
 const NORTH_Z = -8;
 const SOUTH_Z = 13;
+/** Centre line of the rebar column at the west end of the hall. */
+const REBAR_X = -43;
+
+type Minutes = CycleTime['minutes'];
+/** Sum of a step's parts, per piece type (the step's total cycle). */
+function sumParts(parts: { minutes: Minutes }[]): Minutes {
+  const out: Minutes = { default: 0 };
+  for (const t of ['default', ...PIECE_TYPES] as const) {
+    if (t !== 'default' && !parts.some((p) => p.minutes[t] !== undefined)) continue;
+    out[t] = parts.reduce((a, p) => a + (p.minutes[t] ?? p.minutes.default), 0);
+  }
+  return out;
+}
+
+const intoMoldParts = [
+  { label: 'Clean & oil mold', minutes: { default: 30, beam: 40, hollowCoreSlab: 35 } },
+  { label: 'Cage in, embeds & shutters', minutes: { default: 40, hollowCoreSlab: 25, wallPanel: 45, column: 35, stair: 35 } },
+];
+const stackingParts = [
+  { label: 'Strip mold & check', minutes: { default: 20, wallPanel: 25, beam: 22 } },
+  { label: 'Carry out & stack', minutes: { default: 12, wallPanel: 14 } },
+];
 
 const stations: StationDef[] = [
   {
-    id: 'rebar',
-    name: 'Rebar shop',
-    kind: 'rebar',
+    id: 'receiving',
+    name: 'Receiving & sorting',
+    kind: 'receiving',
     step: 1,
-    description: 'Cut, bend and tie rebar cages and mesh; prepare strands and embedded parts.',
-    footprint: { x: -40, z: SOUTH_Z, w: 20, d: 12 },
-    queueAt: { x: -49, z: SOUTH_Z + 4 },
-    capacity: 3,
-    cycle: { minutes: { default: 60, hollowCoreSlab: 25, wallPanel: 55, beam: 85, column: 70, stair: 50 }, cv: 0.2 },
-    crews: 3,
+    description: 'Rebar deliveries are unloaded and sorted by diameter; the bars each element needs are picked and tagged.',
+    footprint: { x: REBAR_X, z: 16, w: 16, d: 11 },
+    queueAt: { x: REBAR_X + 5.5, z: 16 },
+    // Nudged east of the corner so the label stays on screen in the home view.
+    labelAt: { x: REBAR_X + 5, z: 20.9 },
+    capacity: 2,
+    cycle: { minutes: { default: 20, hollowCoreSlab: 10, wallPanel: 18, beam: 26, column: 24, stair: 16 }, cv: 0.25 },
+    crews: 1,
     workersPerCrew: 2,
-    equipment: ['Rebar bending machine', 'Mesh welding machine', 'Tying benches x3'],
-    breakdown: { mtbfHours: 60, mttrMinutes: 45 },
-    costPerPiece: { labour: 38, energy: 4 },
+    equipment: ['Bar stock racks (12 m bars)', 'Sorting racks by diameter', 'Forklift with bar clamps', 'Tag printer'],
+    costPerPiece: { labour: 6, energy: 0 },
   },
   {
-    id: 'moldPrep',
-    name: 'Mold preparation',
-    kind: 'moldPrep',
+    id: 'cutting',
+    name: 'Cutting & bending',
+    kind: 'cutting',
     step: 2,
-    description: 'Clean the mold, set shutters, spray release oil.',
-    footprint: { x: -40, z: NORTH_Z, w: 16, d: 14 },
-    queueAt: { x: -40, z: NORTH_Z + 9 },
+    description: 'Bars are cut to length on the shear line and bent into stirrups and shapes.',
+    footprint: { x: REBAR_X, z: 4, w: 16, d: 11 },
+    queueAt: { x: REBAR_X + 5.5, z: 4 },
     capacity: 3,
-    cycle: { minutes: { default: 30, beam: 40, hollowCoreSlab: 35 }, cv: 0.15 },
+    cycle: { minutes: { default: 40, hollowCoreSlab: 15, wallPanel: 38, beam: 55, column: 50, stair: 35 }, cv: 0.2 },
+    crews: 2,
+    workersPerCrew: 1,
+    equipment: ['Bar shear line', 'Bending machine', 'Stirrup bender'],
+    breakdown: { mtbfHours: 50, mttrMinutes: 40 },
+    costPerPiece: { labour: 12, energy: 3 },
+  },
+  {
+    id: 'cage',
+    name: 'Cage assembly',
+    kind: 'cage',
+    step: 3,
+    description: "Cut and bent bars are tied and welded into the element's rebar cage or mesh on the assembly benches.",
+    footprint: { x: REBAR_X, z: -9, w: 16, d: 13 },
+    queueAt: { x: REBAR_X + 6, z: -8 },
+    capacity: 3,
+    cycle: { minutes: { default: 45, hollowCoreSlab: 18, wallPanel: 42, beam: 65, column: 55, stair: 40 }, cv: 0.2 },
     crews: 2,
     workersPerCrew: 2,
-    equipment: ['Mold cleaning brush unit', 'Release-oil sprayer', 'Shutter magnets'],
-    needsMold: true,
-    costPerPiece: { labour: 18, energy: 1 },
+    equipment: ['Assembly benches x3', 'Mesh welding machine', 'Tying tools and spacers'],
+    costPerPiece: { labour: 22, energy: 1 },
   },
   {
-    id: 'placement',
-    name: 'Rebar & embeds placement',
-    kind: 'placement',
-    step: 3,
-    description: 'Lift rebar cage into the mold, fix spacers, embedded plates, sleeves and lifting anchors.',
-    footprint: { x: -22, z: NORTH_Z, w: 16, d: 14 },
-    queueAt: { x: -22, z: NORTH_Z + 9 },
-    capacity: 3,
-    cycle: { minutes: { default: 40, hollowCoreSlab: 25, wallPanel: 45, beam: 40, column: 35, stair: 35 }, cv: 0.25 },
-    crews: 2,
-    workersPerCrew: 3,
-    equipment: ['Hall crane (shared)', 'Spacer and anchor kits'],
-    needsMold: true,
-    costPerPiece: { labour: 30, energy: 1 },
-  },
-  {
-    id: 'casting',
-    name: 'Casting & vibration',
-    kind: 'casting',
+    id: 'intoMold',
+    name: 'Into mold',
+    kind: 'intoMold',
     step: 4,
+    description: 'The mold is cleaned and oiled, the crane lifts the cage in, then embedded plates, sleeves, lifting anchors and shutters are fixed.',
+    footprint: { x: -22, z: NORTH_Z, w: 18, d: 16 },
+    // Finished cages wait in the aisle in front of the step.
+    queueAt: { x: -22, z: NORTH_Z + 11 },
+    // A little east of centre, clear of the Cutting & bending label.
+    labelAt: { x: -20, z: NORTH_Z + 7.4 },
+    capacity: 4,
+    parts: intoMoldParts,
+    cycle: { minutes: sumParts(intoMoldParts), cv: 0.2 },
+    crews: 3,
+    workersPerCrew: 3,
+    equipment: ['Mold cleaning unit', 'Release-oil sprayer', 'Shutter magnets', 'Hall crane OC-1 (cage lift)', 'Embed and anchor kits'],
+    needsMold: true,
+    costPerPiece: { labour: 48, energy: 2 },
+  },
+  {
+    id: 'pouring',
+    name: 'Pouring',
+    kind: 'pouring',
+    step: 5,
     description: 'Concrete from the batching plant is poured by bucket and compacted on the vibrating table.',
     footprint: { x: -4, z: NORTH_Z, w: 16, d: 14 },
     queueAt: { x: -4, z: NORTH_Z + 9 },
@@ -149,10 +197,10 @@ const stations: StationDef[] = [
   },
   {
     id: 'curing',
-    name: 'Curing chamber',
+    name: 'Curing',
     kind: 'curing',
-    step: 5,
-    description: 'Molds rest in the rack until concrete reaches demolding strength. Steam curing shortens it.',
+    step: 6,
+    description: 'Molds rest in the curing rack until the concrete reaches demolding strength. Steam curing shortens it.',
     footprint: { x: 17, z: NORTH_Z, w: 22, d: 16 },
     queueAt: { x: 7, z: NORTH_Z + 10 },
     capacity: 30,
@@ -166,69 +214,26 @@ const stations: StationDef[] = [
     costPerPiece: { labour: 0, energy: 14 },
   },
   {
-    id: 'demolding',
-    name: 'Demolding',
-    kind: 'demolding',
-    step: 6,
-    description: 'Strip the mold and lift the piece out with the hall crane. Empty mold returns to preparation.',
-    footprint: { x: 40, z: NORTH_Z, w: 16, d: 14 },
-    queueAt: { x: 31, z: NORTH_Z + 9 },
-    capacity: 2,
-    cycle: { minutes: { default: 20, wallPanel: 25, beam: 22 }, cv: 0.2 },
-    crews: 1,
-    workersPerCrew: 2,
-    equipment: ['Hall crane OC-2', 'Tilting table hydraulics', 'Lifting clutches'],
-    needsMold: true,
-    needsCrane: true,
-    costPerPiece: { labour: 12, energy: 2 },
-  },
-  {
-    id: 'finishing',
-    name: 'Finishing & QC',
-    kind: 'finishing',
+    id: 'stacking',
+    name: 'Out & stacking',
+    kind: 'stacking',
     step: 7,
-    description: 'Patch, grind and clean surfaces; check dimensions, cover and embeds. Failures go to rework.',
-    footprint: { x: 40, z: SOUTH_Z, w: 16, d: 12 },
-    queueAt: { x: 31, z: SOUTH_Z },
+    description:
+      'The crew strips the mold and checks the piece, the hall crane lifts it out onto the outbound cart, and it is carried outside and stacked in the yard. Trucks pick it up there.',
+    // Demolding bays in the north half, the outbound cart by the east door in the south half.
+    footprint: { x: 40, z: 2.5, w: 16, d: 37 },
+    queueAt: { x: 31, z: NORTH_Z + 9 },
     capacity: 3,
-    cycle: { minutes: { default: 35, hollowCoreSlab: 25, wallPanel: 40, stair: 45 }, cv: 0.3 },
+    parts: stackingParts,
+    cycle: { minutes: sumParts(stackingParts), cv: 0.2 },
     crews: 2,
     workersPerCrew: 2,
-    equipment: ['Grinders', 'Patch mortar station', 'QC tablet and tape'],
-    defectRate: 0.04,
-    costPerPiece: { labour: 20, energy: 1 },
-  },
-  {
-    id: 'storage',
-    name: 'Yard storage',
-    kind: 'storage',
-    step: 8,
-    description: 'Finished pieces wait in the yard, grouped by project, until their truck is ready.',
-    footprint: { x: 80, z: 0, w: 44, d: 44 },
-    queueAt: { x: 60, z: SOUTH_Z },
-    capacity: 240,
-    cycle: { minutes: { default: 0 }, cv: 0 },
-    crews: 0,
-    workersPerCrew: 0,
-    equipment: ['Yard gantry GC-1', 'Timber bearers', 'A-frames for wall panels'],
-    costPerPiece: { labour: 2, energy: 0 },
-  },
-  {
-    id: 'dispatch',
-    name: 'Truck dispatch',
-    kind: 'dispatch',
-    step: 9,
-    description: 'Load pieces onto trucks in delivery order and send them to building sites.',
-    footprint: { x: 80, z: 30, w: 28, d: 8 },
-    queueAt: { x: 80, z: 24 },
-    capacity: 1,
-    // Securing the load after the gantry has set the piece on the truck.
-    cycle: { minutes: { default: 6, wallPanel: 8, hollowCoreSlab: 5 }, cv: 0.2 },
-    crews: 1,
-    workersPerCrew: 2,
-    equipment: ['Yard gantry GC-1', 'Load straps and frames'],
+    equipment: ['Hall crane OC-2', 'Tilting table hydraulics', 'Lifting clutches', 'Outbound cart and forklift', 'Timber bearers, A-frames'],
+    needsMold: true,
     needsCrane: true,
-    costPerPiece: { labour: 8, energy: 1 },
+    defectRate: 0.04,
+    dropAt: { x: 44, z: SOUTH_Z },
+    costPerPiece: { labour: 26, energy: 2 },
   },
 ];
 
@@ -238,7 +243,7 @@ const cranes: CraneDef[] = [
     name: 'OC-1 Hall crane west',
     kind: 'overhead',
     runway: { xMin: -50, xMax: 12, zMin: -20, zMax: 20, height: 9 },
-    serves: ['rebar', 'moldPrep', 'placement', 'casting'],
+    serves: ['receiving', 'cutting', 'cage', 'intoMold', 'pouring'],
     capacityT: 12.5,
     speedMPerMin: 40,
     hookMinutes: 3,
@@ -250,7 +255,7 @@ const cranes: CraneDef[] = [
     name: 'OC-2 Hall crane east',
     kind: 'overhead',
     runway: { xMin: -10, xMax: 50, zMin: -20, zMax: 20, height: 9 },
-    serves: ['curing', 'demolding', 'finishing'],
+    serves: ['curing', 'stacking'],
     capacityT: 16,
     speedMPerMin: 40,
     hookMinutes: 3,
@@ -262,7 +267,8 @@ const cranes: CraneDef[] = [
     name: 'GC-1 Yard gantry',
     kind: 'gantry',
     runway: { xMin: 60, xMax: 100, zMin: -20, zMax: 30, height: 10 },
-    serves: ['storage', 'dispatch'],
+    // Loads trucks in the yard (not a numbered step).
+    serves: ['yard'],
     capacityT: 20,
     speedMPerMin: 30,
     hookMinutes: 4,
@@ -354,6 +360,10 @@ export const samplePlant: FactoryDef = {
     { id: 'p-school', name: 'Old Town School', site: 'Site D · 7 km', travelMinutes: 25 },
   ],
   shifts: { dayStartHour: 6, shiftHours: 8, shiftsPerDay: 2 },
+  // Strapping a piece down after the gantry set it on the truck.
+  truckLoading: { minutes: { default: 6, wallPanel: 8, hollowCoreSlab: 5 }, cv: 0.2 },
+  // A rebar truck at 07:00 and 15:00 (when that shift runs); unloading ties up a receiving crew.
+  rebarDeliveries: { hours: [7, 15], unloadMinutes: 40 },
   demand: {
     piecesPerDay: 30,
     mix: { hollowCoreSlab: 0.28, wallPanel: 0.38, beam: 0.12, column: 0.12, stair: 0.1 },
@@ -389,11 +399,15 @@ export const samplePlant: FactoryDef = {
         { x: -4, z: 36 },
         { x: -4, z: -44 },
       ],
+      // Spur to the rebar receiving door.
+      [
+        { x: REBAR_X, z: 36 },
+        { x: REBAR_X, z: 23 },
+      ],
     ],
     flowPath: [
-      { x: -49, z: SOUTH_Z },
-      { x: -40, z: SOUTH_Z },
-      { x: -40, z: NORTH_Z },
+      { x: REBAR_X, z: 22 },
+      { x: REBAR_X, z: NORTH_Z },
       { x: -22, z: NORTH_Z },
       { x: -4, z: NORTH_Z },
       { x: 17, z: NORTH_Z },
@@ -404,14 +418,22 @@ export const samplePlant: FactoryDef = {
       { x: 80, z: 30 },
     ],
     moldReturnPath: [
-      { x: 40, z: 2 },
-      { x: -40, z: 2 },
-      { x: -40, z: NORTH_Z + 6 },
+      { x: 36, z: 2 },
+      { x: -8, z: 2 },
+      { x: -8, z: SOUTH_Z - 4 },
     ],
+    rebarDock: {
+      at: { x: REBAR_X, z: 29 },
+      path: [
+        { x: -90, z: 36 },
+        { x: REBAR_X, z: 36 },
+        { x: REBAR_X, z: 29 },
+      ],
+    },
     doors: [
       { at: { x: 52, z: SOUTH_Z }, width: 8, facing: 'e' },
       { at: { x: -4, z: -22 }, width: 4, facing: 'n' },
-      { at: { x: -40, z: 22 }, width: 8, facing: 's' },
+      { at: { x: REBAR_X, z: 22 }, width: 8, facing: 's' },
     ],
   },
 };

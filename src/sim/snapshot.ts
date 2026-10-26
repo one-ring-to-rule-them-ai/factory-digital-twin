@@ -8,6 +8,7 @@ import type {
   MoldState,
   MoldStatus,
   Piece,
+  RebarDeliveryState,
   SimSnapshot,
   StationState,
   StationStatus,
@@ -52,17 +53,11 @@ function stationStatus(sim: PrecastSim, st: StationRt, on: boolean): { status: S
   const concreteWait = st.active.some((j) => j.phase === 'work' && !j.progressed && j.batches > j.batchesIn);
   const readyQueue = st.queue.filter((p) => p.readyAt <= sim.t).length;
 
-  if (st.kind === 'moldPrep' && readyQueue > 0 && st.active.length < st.slots) {
+  if (st.kind === 'intoMold' && readyQueue > 0 && st.active.length < st.slots) {
     return { status: working ? 'working' : 'starved', note: 'Waiting for a free mold' };
   }
-  if (st.kind === 'dispatch') {
-    const truck = sim.trucks.find((t) => t.phase === 'toBay' || t.phase === 'atBay');
-    if (sim.windowLeft() <= 0) return { status: 'idle', note: 'Outside the delivery window' };
-    if (st.active.some((j) => j.phase === 'crane')) return { status: 'working', note: 'Gantry loading the truck' };
-    if (working) return { status: 'working', note: 'Securing the load' };
-    if (truck?.phase === 'toBay') return { status: 'starved', note: 'Truck driving to the bay' };
-    if (sim.truckShort > 0.5) return { status: 'starved', note: 'No truck available' };
-    return { status: 'idle' };
+  if (st.kind === 'receiving' && sim.delivery?.phase === 'unloading') {
+    return { status: 'working', note: 'Unloading a rebar delivery' };
   }
   if (working) {
     if (concreteWait) return { status: 'working', note: 'Waiting for concrete' };
@@ -75,12 +70,12 @@ function stationStatus(sim: PrecastSim, st: StationRt, on: boolean): { status: S
   }
   if (concreteWait) return { status: 'starved', note: 'Waiting for concrete' };
   if (st.kind === 'curing' && st.active.length > 0) return { status: 'working' };
-  if (st.kind === 'storage' && st.queue.length > 0) return { status: 'working' };
+  if (st.kind === 'stacking' && st.active.some((j) => j.pr.p.status === 'rework')) return { status: 'working', note: 'Patching a defect' };
   return { status: 'idle' };
 }
 
 function queueAlert(sim: PrecastSim, st: StationRt): AlertLevel {
-  if (st.kind === 'storage' || st.kind === 'curing' || st.kind === 'dispatch') return 'ok';
+  if (st.kind === 'curing') return 'ok';
   let q = 0;
   let oldest = 0;
   for (const p of st.queue) {
@@ -141,7 +136,8 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
       ...pr.p,
       late,
       pos: sim.piecePos(pr),
-      rotY: pr.p.stage === 'rebar' && pr.job ? Math.PI / 2 : pr.truck ? pr.truck.heading : 0,
+      // Cages are built across the assembly benches (along z), and their bars wait that way too.
+      rotY: pr.p.stage === 'cage' ? Math.PI / 2 : pr.truck ? pr.truck.heading : 0,
       history: pr.p.history.map((h) => ({ ...h })),
       hidden: away,
     });
@@ -165,7 +161,6 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
       note,
     };
   }
-  if (stations.storage) stations.storage.queue = sim.st.storage.queue.map((p) => p.p.id);
 
   const cranes: Record<string, CraneState> = {};
   for (const c of sim.cranes) {
@@ -217,13 +212,17 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
   const crews: Record<string, CrewState> = {};
   for (const st of sim.stationList) {
     if (!st.manual) continue;
+    // At receiving, one free crew is unloading the rebar truck.
+    let unloading = st.kind === 'receiving' && sim.delivery?.phase === 'unloading';
     for (let i = 0; i < st.crews; i++) {
       const id = `crew-${st.def.id}-${i + 1}`;
       const job = st.active.find((j) => j.crew === i);
+      const unloads = !job && unloading && i < st.slots;
+      if (unloads) unloading = false;
       crews[id] = {
         id,
         stationId: st.def.id,
-        busy: !!job,
+        busy: !!job || unloads,
         pieceId: job?.pr.p.id,
         onShift: on,
         utilization: i < st.slots ? st.util : 0,
@@ -238,7 +237,7 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
   const batching: BatchingState = {
     id: f.batchingPlant.id,
     status: b.status,
-    forStationId: b.cur ? sim.st.casting.def.id : undefined,
+    forStationId: b.cur ? sim.st.pouring.def.id : undefined,
     forPieceId: b.cur?.job.pr.p.id,
     progress: b.status === 'mixing' ? Math.min(1, Math.max(0, 1 - b.mixLeft / b.mixTotal)) : b.status === 'delivering' ? 1 : 0,
     batchesToday: b.batchesToday,
@@ -272,7 +271,7 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
       turnedAwayToday: sim.turnedAwayToday,
       truckLoadShare: sim.truckLoads.mean,
       wip: sim.wip(),
-      inYard: sim.st.storage.queue.length,
+      inYard: sim.yardStock.length,
       avgLeadTimeHours: sim.leadRecent.mean,
       moldUtilization: mean(sim.molds.map((m) => m.util)),
       craneUtilization: mean(enabledCranes.map((c) => c.util)),
@@ -283,8 +282,19 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
     },
     bottleneck: sim.bottleneck ? { ...sim.bottleneck } : null,
     events: sim.events.map((e) => ({ ...e, ref: e.ref ? { ...e.ref } : undefined })),
+    yard: sim.yardStock.map((p) => p.p.id),
+    rebarDelivery: deliveryState(sim),
   };
   return snap;
+}
+
+function deliveryState(sim: PrecastSim): RebarDeliveryState | undefined {
+  const d = sim.delivery;
+  if (!d) return undefined;
+  let progress = 0;
+  if (d.phase === 'unloading') progress = 1 - Math.max(0, d.left) / Math.max(1e-6, d.total);
+  else if (d.phase !== 'waiting') progress = Math.min(1, Math.max(0, (sim.t - d.from) / Math.max(1e-6, d.to - d.from)));
+  return { phase: d.phase, progress, tonnes: d.tonnes };
 }
 
 function truckOnSite(tr: TruckRt): boolean {

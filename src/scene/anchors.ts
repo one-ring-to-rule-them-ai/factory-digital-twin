@@ -9,7 +9,7 @@ export function anchorOf(sel: Selection, f: FactoryDef): Displayed | undefined {
     const st = f.stations.find((s) => s.id === sid);
     if (!st) return undefined;
     const fp = st.footprint;
-    return { x: fp.x, y: 0.05, z: fp.z, w: fp.w - 0.4, d: fp.d - 0.4, rotY: 0, top: st.kind === 'storage' ? 3 : 2.2, visible: true };
+    return { x: fp.x, y: 0.05, z: fp.z, w: fp.w - 0.4, d: fp.d - 0.4, rotY: 0, top: 2.2, visible: true };
   }
   return peekDisplayed(sel.kind, sel.id);
 }

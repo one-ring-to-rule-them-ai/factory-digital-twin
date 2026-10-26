@@ -27,6 +27,10 @@ export const C = {
   waitWindow: 30,
   /** Transfer times, minutes. */
   cageToBuffer: 1,
+  /** Moving bars between the rebar steps (forklift / roller table). */
+  rebarMove: 1,
+  /** Rebar truck driving in from the road to the receiving door, and out again. */
+  rebarTruckDrive: 6,
   moldTransfer: 2,
   rackTransfer: 3,
   moldReturn: 4,
@@ -35,7 +39,7 @@ export const C = {
   demoldLift: 3,
   /** Discharging one bucket of concrete into the mold. */
   pourPerBatch: 4,
-  /** QC failure: repair takes this multiple of the finishing time. */
+  /** Defect found at demolding: the patch takes about this multiple of the stripping time. */
   reworkFactor: 1.5,
   /** Truck speed on the plant roads, m/min (walking pace so trucks are visible). */
   truckSpeed: 80,
@@ -83,8 +87,12 @@ export interface Job {
   /** Casting: concrete batches needed / delivered. */
   batches: number;
   batchesIn: number;
-  /** Set after a QC failure. */
+  /** Set after a defect was found (the piece is patched). */
   rework: boolean;
+  /** Steps with a crane lift mid-way: work done before the lift, and the lift's progress. */
+  craneAt?: number;
+  craneAsked?: boolean;
+  craneDone?: boolean;
 }
 
 export interface PieceRt {
@@ -98,12 +106,14 @@ export interface PieceRt {
   fromT: number;
   toT: number;
   carriedBy?: CraneRt;
-  /** Mold carrying the piece (from placement until it is lifted out). */
+  /** Mold carrying the piece (from step 4 until it is lifted out at step 7). */
   mold?: MoldRt;
   /** Place in the curing rack while curing / waiting for demolding. */
   rackSlot?: number;
-  /** Yard stack index while in storage. */
+  /** Yard stack index (reserved when the piece is set on the outbound cart). */
   yardSlot?: number;
+  /** Step 7: where the crew picked it up to carry it out to the yard. */
+  outFrom?: Vec3;
   /** On-shift minutes waited at the current station because its crews were busy / it was down. */
   waitOwn: number;
   /** On-shift minutes waited for an input (a free mold). */

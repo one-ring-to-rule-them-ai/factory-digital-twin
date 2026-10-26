@@ -4,7 +4,7 @@ import { formatDayClock, formatDuration } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
 import { DetailsHeader, Missing, Section } from '../DetailsCard';
 import { stageIcon } from '../icons';
-import { craneCode, moldCode, piecePill, projectName, stageShortLabel, stationName, truckName } from '../lookup';
+import { craneCode, moldCode, piecePill, projectName, stageLabel, stationName, truckName } from '../lookup';
 import { Bar, KV, Link, Pill } from '../primitives';
 
 export function PieceDetails({ id }: { id: string }) {
@@ -15,7 +15,7 @@ export function PieceDetails({ id }: { id: string }) {
   const spec = factory.pieceTypes[p.type];
   const left = p.dueAt - now;
   const project = factory.projects.find((x) => x.id === p.projectId);
-  const showProgress = p.status === 'inProcess' && p.stage !== 'storage' && p.stage !== 'delivered';
+  const showProgress = p.status === 'inProcess' && p.stage !== 'stacked' && p.stage !== 'delivered';
 
   return (
     <>
@@ -29,7 +29,7 @@ export function PieceDetails({ id }: { id: string }) {
         <Pill spec={piecePill(p)} dot />
         {p.late && <Pill spec={{ label: 'Late', color: statusColor.bad }} />}
         {p.defect && <Pill spec={{ label: 'Reworked', color: statusColor.warn }} />}
-        <span className="ui-status-note">{stageShortLabel[p.stage]}</span>
+        <span className="ui-status-note">{stageLabel[p.stage]}</span>
       </div>
       {showProgress && (
         <div className="ui-progress-line">
@@ -39,7 +39,13 @@ export function PieceDetails({ id }: { id: string }) {
       )}
       <Section title="Where">
         <KV k="Step">
-          {p.stationId ? <Link to={{ kind: 'station', id: p.stationId }}>{stationName(factory, p.stationId)}</Link> : stageShortLabel[p.stage]}
+          {p.stationId ? (
+            <Link to={{ kind: 'station', id: p.stationId }}>{stationName(factory, p.stationId)}</Link>
+          ) : p.stage === 'stacked' ? (
+            'In the yard, waiting for a truck'
+          ) : (
+            stageLabel[p.stage]
+          )}
         </KV>
         {p.moldId && (
           <KV k="Mold">
@@ -76,7 +82,7 @@ export function PieceDetails({ id }: { id: string }) {
         </KV>
         <KV k="Weight">{spec.weightT} t</KV>
         <KV k="Concrete">{spec.concreteM3} m³</KV>
-        <KV k="Quality">{p.defect ? 'Failed QC once, reworked' : 'No defects so far'}</KV>
+        <KV k="Quality">{p.defect ? 'Defect found at demolding, patched' : 'No defects so far'}</KV>
       </Section>
     </>
   );

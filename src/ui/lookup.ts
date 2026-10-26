@@ -24,45 +24,59 @@ export interface PillSpec {
 
 const CURING_COLOR = moldStatusColor.curing;
 
-/** Short step names for timelines, tables and verdicts. */
+/** Short step names for compact labels and timelines. */
 export const stageShortLabel: Record<PieceStage, string> = {
   planned: 'Planned',
-  rebar: 'Rebar',
-  moldPrep: 'Mold prep',
-  placement: 'Placement',
-  casting: 'Casting',
+  receiving: 'Receiving',
+  cutting: 'Cutting',
+  cage: 'Cage',
+  intoMold: 'Into mold',
+  pouring: 'Pouring',
   curing: 'Curing',
-  demolding: 'Demolding',
-  finishing: 'Finishing',
-  storage: 'Yard',
-  dispatch: 'Dispatch',
+  stacking: 'Stacking',
+  stacked: 'Stacked',
+  shipping: 'On truck',
   delivered: 'Delivered',
+};
+
+/** Step names for lists, knobs and tables (the plant's own words for its steps). */
+export const stageLabel: Record<PieceStage, string> = {
+  ...stageShortLabel,
+  receiving: 'Receiving & sorting',
+  cutting: 'Cutting & bending',
+  cage: 'Cage assembly',
+  intoMold: 'Into mold',
+  pouring: 'Pouring',
+  curing: 'Curing',
+  stacking: 'Out & stacking',
+};
+
+/** Labels on the piece journey timeline (narrow columns). */
+export const journeyLabel: Record<PieceStage, string> = {
+  ...stageShortLabel,
+  stacking: 'Out & stacking',
 };
 
 /** What goes in and out of each step (sample wording for the step card). */
 export const stepIO: Record<StageKind, { inputs: string; outputs: string }> = {
-  rebar: { inputs: 'Rebar bars, mesh, strands', outputs: 'Tied rebar cages' },
-  moldPrep: { inputs: 'Empty mold, release oil', outputs: 'Clean, oiled mold' },
-  placement: { inputs: 'Rebar cage, embeds, anchors', outputs: 'Mold ready to cast' },
-  casting: { inputs: 'Fresh concrete, ready mold', outputs: 'Cast element in mold' },
+  receiving: { inputs: 'Rebar deliveries (bars by diameter)', outputs: 'Sorted, tagged bars per element' },
+  cutting: { inputs: 'Tagged bars', outputs: 'Bars cut and bent to shape' },
+  cage: { inputs: 'Cut and bent bars, spacers', outputs: 'Rebar cage or mesh' },
+  intoMold: { inputs: 'Empty mold, cage, embeds', outputs: 'Mold ready to pour' },
+  pouring: { inputs: 'Fresh concrete, ready mold', outputs: 'Cast element in mold' },
   curing: { inputs: 'Cast element', outputs: 'Element at lifting strength' },
-  demolding: { inputs: 'Cured element, crane', outputs: 'Bare element, free mold' },
-  finishing: { inputs: 'Bare element', outputs: 'Checked, finished element' },
-  storage: { inputs: 'Finished element', outputs: 'Element ready to load' },
-  dispatch: { inputs: 'Elements, truck', outputs: 'Loaded truck to site' },
+  stacking: { inputs: 'Cured element in its mold', outputs: 'Element stacked in the yard, free mold' },
 };
 
 /** Where this number would come from in a real plant (the plan's "data source" field). */
 export const stepDataSource: Record<StageKind, string> = {
-  rebar: 'Production record',
-  moldPrep: 'Camera',
-  placement: 'Camera + worker confirm',
-  casting: 'Batching plant log',
+  receiving: 'Delivery notes + rack count',
+  cutting: 'Machine counters',
+  cage: 'Camera + worker confirm',
+  intoMold: 'Camera',
+  pouring: 'Batching plant log',
   curing: 'Chamber sensors',
-  demolding: 'Crane log',
-  finishing: 'QC tablet',
-  storage: 'Yard scan',
-  dispatch: 'Delivery notes',
+  stacking: 'Crane log + yard scan',
 };
 
 export function stationName(f: FactoryDef, id: string | null | undefined): string {
@@ -74,6 +88,12 @@ export function shortStationName(f: FactoryDef, id: string | null | undefined): 
   if (!id) return '—';
   const st = f.stations.find((s) => s.id === id);
   return st ? stageShortLabel[st.kind] : id;
+}
+
+/** Plain name of something a crane serves: a step, or the yard (truck loading). */
+export function servedName(f: FactoryDef, id: string): string {
+  const st = f.stations.find((s) => s.id === id);
+  return st ? stageLabel[st.kind] : id === 'yard' ? 'Yard & trucks' : id;
 }
 
 const moldNames = new Map<string, string>();
@@ -191,7 +211,9 @@ export function truckPill(t: TruckState | undefined): PillSpec {
 export function piecePill(p: Piece | undefined): PillSpec {
   if (!p) return { label: 'Unknown', color: statusColor.off };
   if (p.stage === 'delivered') return { label: p.late ? 'Delivered late' : 'Delivered', color: statusColor.ok };
-  if (p.status === 'rework') return { label: 'Rework', color: statusColor.bad };
+  if (p.status === 'rework') return { label: 'Patching', color: statusColor.bad };
+  if (p.stage === 'stacked') return { label: 'In yard', color: statusColor.ok };
+  if (p.stage === 'shipping') return { label: p.status === 'moving' ? 'On truck' : 'Loading', color: statusColor.info };
   if (p.stage === 'curing') return { label: 'Curing', color: CURING_COLOR };
   if (p.status === 'moving') return { label: 'Moving', color: statusColor.info };
   if (p.status === 'waiting') return { label: 'Waiting', color: statusColor.warn };
@@ -203,11 +225,14 @@ export function piecePill(p: Piece | undefined): PillSpec {
 // Pieces
 // ---------------------------------------------------------------------------
 
-/** Index of a stage on the route; planned = -1, delivered = route length. */
+/** The journey of a piece: the seven steps, then waiting stacked in the yard, then delivered by truck. */
+export const JOURNEY: readonly PieceStage[] = [...STAGE_ORDER, 'stacked', 'delivered'];
+
+/** Index of a stage on the journey; planned = -1, on a truck counts as the last (delivery) stop. */
 export function stageIndex(stage: PieceStage): number {
   if (stage === 'planned') return -1;
-  if (stage === 'delivered') return STAGE_ORDER.length;
-  return STAGE_ORDER.indexOf(stage);
+  if (stage === 'shipping') return JOURNEY.length - 1;
+  return JOURNEY.indexOf(stage);
 }
 
 /** The piece to show when nothing is selected: the started piece due soonest. */
@@ -220,12 +245,12 @@ export function nextDuePiece(snap: SimSnapshot): Piece | undefined {
   return best;
 }
 
-/** Pieces that passed finishing in the last `window` sim minutes. */
+/** Pieces stacked in the yard (step 7 done) in the last `window` sim minutes. */
 export function finishedWithin(snap: SimSnapshot, window: number): number {
   const since = snap.t - window;
   let n = 0;
   for (const p of snap.pieces) {
-    const rec = p.history.find((h) => h.stage === 'finishing');
+    const rec = p.history.find((h) => h.stage === 'stacking');
     if (rec?.finishedAt !== undefined && rec.finishedAt > since) n++;
   }
   return n;
