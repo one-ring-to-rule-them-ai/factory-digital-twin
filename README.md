@@ -42,7 +42,30 @@ npm install
 npm run dev     # then open http://localhost:5173
 ```
 
-**Deploy.** Every push to `main` builds the app and publishes it to GitHub Pages
-(`.github/workflows/pages.yml`). One-time setup: Settings → Pages → Source: "GitHub Actions".
+## Test site
+
+**https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login). It runs on the Azure
+dev box `buildable-dev` (51.116.238.135) and serves the latest `main`:
+
+- **Auto-deploy:** a systemd timer (`factory-autodeploy`) checks GitHub every 2 minutes. When `main`
+  changes it builds from its own clean clone (`~/deploy/factory-digital-twin`) and publishes to
+  `/var/www/pourline`, which Caddy serves with HTTPS and basic auth. Unfinished work in other folders
+  never reaches the site.
+- **Deploy now:** `~/deploy-factory.sh` on the box. Log: `journalctl -u factory-autodeploy`.
+- **The box turns itself off** after 30 minutes idle and every night; website visits don't keep it on.
+  Start it (and "keep on 2 h") with the box's start button before testing.
+
+The site is behind a password because it contains real Buildable project designs.
+`.github/workflows/pages.yml` also builds a GitHub Pages copy, but Pages is not switched on: a free
+organisation cannot use Pages for a private repo, and a Pages site would be public with no password.
+
+## Working from the server
+
+The repo is cloned on the dev box at `~/physical/factory-digital-twin`. A Claude Code Remote Control
+session named **factory** runs there (tmux session `rc`, window `factory`, started by `~/rc-start.sh`)
+under its own Claude account (`CLAUDE_CONFIG_DIR=~/.claude-factory`). Open it from the Claude app or
+claude.ai/code. The box has no GPU: it can run the app and take screenshots
+(`node scripts/screenshot.mjs <url>`), but measure speed on a laptop. The laptop and the box are
+separate copies: pull before you start, push when you stop.
 
 Screenshots are in [docs/screenshots](docs/screenshots) (`mobile-*.png` for phones). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -96,12 +96,24 @@ Get worker and owner permission for any data use in contracts from day one. Keep
 
 ## First milestone
 
-1. Build a clickable prototype of the view with sample precast data, to show at Elcrete and to buyers.
+1. ~~Build a clickable prototype of the view with sample precast data, to show at Elcrete and to buyers.~~ Done (see below).
 2. Walk through Elcrete with operators and managers.
 3. Write a card for every step with real numbers.
 4. List the available cameras and records.
 5. Find the bottleneck. It becomes the first step to research.
 6. Talk to 5–10 factory owners outside Element and 2–3 robot companies about what they would pay for.
+
+## Where we are (26 October 2026)
+
+The prototype, **Pourline**, runs in the browser, on desktop and phone:
+
+- **Map** of the plant, the building sites and trucks on the road.
+- **Factory:** the 7 real steps (receiving & sorting → out & stacking) with queues, cranes, molds, the bottleneck and What if? tests.
+- **Two building sites** with real buildings from Buildable (Movie Studio, 718 pieces; Maxima, 644). The factory makes their pieces, trucks deliver them, a crane installs them in a valid order, and the site shows when it is waiting for the factory.
+- **Own look** (concrete & orange), light on the graphics card.
+- **Test site** on the dev server, updated automatically from `main` (see README).
+
+Only the two buildings are real. Factory times, crews, crane pace and locations are sample numbers. Next: steps 2–6 of the milestone above, starting with real Elcrete step times.
 
 ## Still open
 

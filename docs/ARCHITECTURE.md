@@ -273,3 +273,13 @@ finish the lift in hand. On-time delivery is measured over every piece that came
 shared and can break down. The bottleneck scores each limiting resource (each mold kind separately)
 by on-shift busyness and pressure (orders turned away, waits); in the baseline it is the tilting
 tables (wall panels), about 26 pieces a day. What-if runs average 3 seeds. See `src/sim/engine.ts`.
+
+## Deploy
+
+The test site (https://51-116-238-135.sslip.io, basic auth) lives on the Azure dev box. Caddy serves
+`/var/www/pourline`; the systemd timer `factory-autodeploy` runs `~/deploy/auto-deploy-factory.sh` every
+2 minutes, which fetches `origin/main` into a clean clone (`~/deploy/factory-digital-twin`), and on a new
+commit runs `npm install && npm run build` and rsyncs `dist/` into place. `~/deploy-factory.sh` forces a
+deploy. The working copy at `~/physical/factory-digital-twin` (used by the box's Claude session) is never
+deployed directly. `.github/workflows/pages.yml` exists but Pages is off (private repo on a free org,
+and Pages would publish without a password).
