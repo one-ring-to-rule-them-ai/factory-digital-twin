@@ -1,0 +1,598 @@
+/**
+ * Shared contracts for the precast factory twin.
+ *
+ * Owned by nobody in particular: every agent reads these, changes must be ADDITIVE ONLY
+ * (new optional fields / new types). Never rename or remove a field.
+ *
+ * Units, everywhere:
+ *  - time: minutes of sim time. `t = 0` is Day 1 00:00; the sim starts at the first shift start.
+ *  - distance: metres. three.js world: Y is up, the factory floor is the XZ plane.
+ *    "Isometric" camera looks from +x/+z (south-east) toward the origin.
+ */
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+/** A point on the floor (y = 0). */
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+/** A point in the world; y is height above the floor. */
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Axis-aligned rectangle on the floor, centred at (x, z). `w` spans x, `d` spans z. */
+export interface Footprint {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+}
+
+// ---------------------------------------------------------------------------
+// Pieces and process steps
+// ---------------------------------------------------------------------------
+
+export type PieceType = 'hollowCoreSlab' | 'wallPanel' | 'beam' | 'column' | 'stair';
+
+export const PIECE_TYPES: readonly PieceType[] = [
+  'hollowCoreSlab',
+  'wallPanel',
+  'beam',
+  'column',
+  'stair',
+] as const;
+
+export interface PieceTypeSpec {
+  type: PieceType;
+  label: string;
+  /** Short code used in piece marks, e.g. "WP" -> "WP-0142". */
+  code: string;
+  /** Size as cast (lying in the mold): length along x, width along z, height along y. */
+  dims: { length: number; width: number; height: number };
+  weightT: number;
+  concreteM3: number;
+  /** Mold kind this piece is cast in. */
+  moldKind: MoldKind;
+}
+
+/**
+ * The linear route every piece follows. Stations map 1:1 onto these stages.
+ * 'planned' = released order, not started. 'delivered' = left the plant on a truck.
+ */
+export type StageKind =
+  | 'rebar' // rebar cage fabrication
+  | 'moldPrep' // clean + oil mold
+  | 'placement' // rebar cage & embedded parts into mold
+  | 'casting' // pour concrete + vibration (concrete from batching plant)
+  | 'curing' // hours; steam curing is faster
+  | 'demolding' // lift out of mold, needs a crane
+  | 'finishing' // patching, finishing, quality check
+  | 'storage' // yard storage
+  | 'dispatch'; // loading onto truck
+
+export type PieceStage = 'planned' | StageKind | 'delivered';
+
+export const STAGE_ORDER: readonly StageKind[] = [
+  'rebar',
+  'moldPrep',
+  'placement',
+  'casting',
+  'curing',
+  'demolding',
+  'finishing',
+  'storage',
+  'dispatch',
+] as const;
+
+/**
+ * - waiting: in a station queue
+ * - inProcess: being worked on at a station
+ * - moving: being carried (crane, forklift, truck)
+ * - rework: failed QC, being repaired
+ * - done: delivered
+ */
+export type PieceStatus = 'waiting' | 'inProcess' | 'moving' | 'rework' | 'done';
+
+export interface StageRecord {
+  stage: PieceStage;
+  stationId?: string;
+  /** Joined the queue. */
+  enteredAt: number;
+  /** Work started (left the queue). */
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export interface Piece {
+  id: string;
+  /** Human readable mark, e.g. "WP-0142". */
+  mark: string;
+  type: PieceType;
+  orderId: string;
+  projectId: string;
+  releasedAt: number;
+  dueAt: number;
+  stage: PieceStage;
+  status: PieceStatus;
+  /** Station currently holding the piece (queue or slot). */
+  stationId?: string;
+  /** Mold occupied from moldPrep until demolding. */
+  moldId?: string;
+  craneId?: string;
+  truckId?: string;
+  /** 0..1 progress of the current stage's work. */
+  progress: number;
+  /** Where to draw it. y > 0 while lifted by a crane. */
+  pos: Vec3;
+  /** Rotation about Y in radians (0 = length along x). */
+  rotY?: number;
+  /** True if it failed quality check at least once. */
+  defect?: boolean;
+  /** True if delivered (or will certainly be) after dueAt. */
+  late: boolean;
+  history: StageRecord[];
+}
+
+// ---------------------------------------------------------------------------
+// Factory definition (static)
+// ---------------------------------------------------------------------------
+
+/** Minutes per piece, by piece type with a default, plus random spread. */
+export interface CycleTime {
+  minutes: Partial<Record<PieceType, number>> & { default: number };
+  /** Coefficient of variation (sd / mean). 0 = deterministic. */
+  cv: number;
+}
+
+export interface StationDef {
+  id: string;
+  name: string;
+  kind: StageKind;
+  /** 1-based position in the flow (matches STAGE_ORDER index + 1). */
+  step: number;
+  description: string;
+  footprint: Footprint;
+  /** Where waiting pieces are drawn (stacked / lined up from here). */
+  queueAt: Vec2;
+  /** Pieces worked on at the same time (benches, bays, curing slots...). */
+  capacity: number;
+  cycle: CycleTime;
+  /** Curing only: cycle used when Scenario.steamCuring is on. */
+  steamCycle?: CycleTime;
+  /** Default number of crews (each crew handles one piece at a time). 0 = no crew needed. */
+  crews: number;
+  workersPerCrew: number;
+  /** Plain list of equipment for the details card. */
+  equipment: string[];
+  needsMold?: boolean;
+  needsCrane?: boolean;
+  usesConcrete?: boolean;
+  /** Fraction of pieces failing QC here (sent to rework). */
+  defectRate?: number;
+  /** Random breakdowns. */
+  breakdown?: { mtbfHours: number; mttrMinutes: number };
+  /** Rough cost per piece for the card (sample). */
+  costPerPiece?: { labour: number; energy: number };
+}
+
+export type CraneKind = 'overhead' | 'gantry';
+
+export interface CraneDef {
+  id: string;
+  name: string;
+  kind: CraneKind;
+  /**
+   * The bridge travels along x within [xMin, xMax]; the trolley/hook moves along z within
+   * [zMin, zMax]. `height` is rail/bridge height.
+   */
+  runway: { xMin: number; xMax: number; zMin: number; zMax: number; height: number };
+  /** Station ids this crane serves. */
+  serves: string[];
+  capacityT: number;
+  /** Travel speed in metres per minute (bridge and trolley). */
+  speedMPerMin: number;
+  /** Fixed time to hook / unhook a load, minutes. */
+  hookMinutes: number;
+  /** Starting position of the hook. */
+  home: Vec2;
+}
+
+export type MoldKind = 'tiltingTable' | 'slabBed' | 'beamMold' | 'columnMold' | 'stairMold';
+
+export const MOLD_KINDS: readonly MoldKind[] = [
+  'tiltingTable',
+  'slabBed',
+  'beamMold',
+  'columnMold',
+  'stairMold',
+] as const;
+
+export interface MoldDef {
+  id: string;
+  name: string;
+  kind: MoldKind;
+  fits: PieceType[];
+  /** Outer size on the floor. */
+  length: number;
+  width: number;
+}
+
+export interface CrewDef {
+  id: string;
+  name: string;
+  role: string;
+  stationId: string;
+  workers: number;
+}
+
+export interface TruckDef {
+  id: string;
+  name: string;
+  capacityT: number;
+  /** Plate-like label for cards, sample only. */
+  plate: string;
+}
+
+export interface BatchingPlantDef {
+  id: string;
+  name: string;
+  footprint: Footprint;
+  /** Where concrete is handed over to casting. */
+  deliveryPoint: Vec2;
+  mixerM3: number;
+  batchMinutes: number;
+}
+
+export interface ProjectDef {
+  id: string;
+  name: string;
+  /** Building site label. */
+  site: string;
+  /** One-way truck travel time. */
+  travelMinutes: number;
+}
+
+export interface ShiftPattern {
+  /** Hour of day the first shift starts. */
+  dayStartHour: number;
+  shiftHours: number;
+  /** Default shifts per day (scenario may override). */
+  shiftsPerDay: number;
+}
+
+export interface DemandDef {
+  piecesPerDay: number;
+  /** Share of each piece type in released orders; sums to ~1. */
+  mix: Record<PieceType, number>;
+  /** dueAt = releasedAt + leadTimeDays * 1440. */
+  leadTimeDays: number;
+}
+
+export interface FactoryLayout {
+  /** Whole site, for camera framing and the ground plane. */
+  bounds: Footprint;
+  hall: Footprint & { height: number };
+  yard: Footprint;
+  /** Free molds wait here. */
+  moldStore: Footprint;
+  /** Grid of yard stack positions (pieces in storage are drawn on these). */
+  yardSlots: Vec2[];
+  /** Where a truck stands while loading. */
+  truckBay: Vec2;
+  /** Where idle trucks park (one point per truck, reused round-robin). */
+  truckParking: Vec2[];
+  /** Trucks leave and return here (edge of the map). */
+  siteExit: Vec2;
+  /** Road centre lines, each a polyline. */
+  roads: Vec2[][];
+  /** Main piece flow path (for arrows / animation), polyline. */
+  flowPath: Vec2[];
+  /** Path of empty molds from demolding back to mold prep. */
+  moldReturnPath: Vec2[];
+  /** Hall doors on the outline, for drawing openings. */
+  doors: { at: Vec2; width: number; facing: 'n' | 's' | 'e' | 'w' }[];
+}
+
+export interface FactoryDef {
+  id: string;
+  name: string;
+  /** Always shown in the UI. */
+  isSampleData: true;
+  pieceTypes: Record<PieceType, PieceTypeSpec>;
+  /** Ordered by `step`. */
+  stations: StationDef[];
+  cranes: CraneDef[];
+  molds: MoldDef[];
+  crews: CrewDef[];
+  trucks: TruckDef[];
+  batchingPlant: BatchingPlantDef;
+  projects: ProjectDef[];
+  shifts: ShiftPattern;
+  demand: DemandDef;
+  layout: FactoryLayout;
+}
+
+// ---------------------------------------------------------------------------
+// Scenario (what-if knobs)
+// ---------------------------------------------------------------------------
+
+export interface Scenario {
+  id: string;
+  name: string;
+  /** Number of molds of each kind (sim clones/omits MoldDefs to match). */
+  molds: Record<MoldKind, number>;
+  /** Number of hall overhead cranes in use (0..factory hall cranes). */
+  hallCranes: number;
+  /** Number of yard gantry cranes in use. */
+  yardCranes: number;
+  /** Crews per station id. Missing = station default. */
+  crews: Record<string, number>;
+  shiftsPerDay: 1 | 2 | 3;
+  steamCuring: boolean;
+  trucks: number;
+  demandPerDay: number;
+  /** Random breakdowns on/off. */
+  breakdowns: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Live state (snapshot)
+// ---------------------------------------------------------------------------
+
+/**
+ * - idle: free, nothing waiting
+ * - working: at least one slot busy
+ * - blocked: finished work cannot move on (next step full / no crane)
+ * - starved: waiting for an input (mold, concrete, crew) while pieces queue
+ * - down: broken down
+ * - offShift: outside working hours
+ */
+export type StationStatus = 'idle' | 'working' | 'blocked' | 'starved' | 'down' | 'offShift';
+
+/** Queue colour level: ok (normal), warn (amber), critical (red). */
+export type AlertLevel = 'ok' | 'warn' | 'critical';
+
+export interface StationState {
+  id: string;
+  status: StationStatus;
+  /** Piece ids waiting, in order. */
+  queue: string[];
+  /** Piece ids being worked on. */
+  active: string[];
+  /** Effective parallel slots right now (min of capacity and crews). */
+  slots: number;
+  /** 0..1 busy fraction, rolling over the recent working hours. */
+  utilization: number;
+  /** Average queue wait of pieces that started here recently, minutes. */
+  avgWaitMin: number;
+  processedToday: number;
+  defectsToday: number;
+  queueAlert: AlertLevel;
+  /** Minutes until repaired when status is 'down'. */
+  downForMin?: number;
+  /** Short human reason for the current status, e.g. "Waiting for free mold". */
+  note?: string;
+}
+
+export type CraneStatus = 'idle' | 'moving' | 'lifting' | 'down';
+
+export interface CraneTask {
+  kind: 'demold' | 'move' | 'load' | 'unload';
+  pieceId?: string;
+  from: Vec2;
+  to: Vec2;
+  /** 0..1 */
+  progress: number;
+}
+
+export interface CraneState {
+  id: string;
+  status: CraneStatus;
+  /** Bridge position along x (and hook position along z). */
+  x: number;
+  z: number;
+  /** Hook height above floor. */
+  hookY: number;
+  task?: CraneTask;
+  carryingPieceId?: string;
+  utilization: number;
+  liftsToday: number;
+  /** Tasks waiting for this crane. */
+  queueLength: number;
+  enabled: boolean;
+}
+
+export type MoldStatus = 'free' | 'prep' | 'inUse' | 'curing' | 'down';
+
+export interface MoldState {
+  id: string;
+  kind: MoldKind;
+  status: MoldStatus;
+  pieceId?: string;
+  stationId?: string;
+  pos: Vec2;
+  cyclesToday: number;
+  utilization: number;
+}
+
+export interface CrewState {
+  id: string;
+  stationId: string;
+  busy: boolean;
+  pieceId?: string;
+  onShift: boolean;
+  utilization: number;
+}
+
+export type TruckStatus = 'parked' | 'loading' | 'enRoute' | 'atSite' | 'returning';
+
+export interface TruckState {
+  id: string;
+  status: TruckStatus;
+  pos: Vec2;
+  /** Heading in radians about Y (0 = facing +x). */
+  heading: number;
+  projectId?: string;
+  pieceIds: string[];
+  loadT: number;
+  /** Sim minute of expected arrival at the current destination. */
+  eta?: number;
+  /** 0..1 progress of the current leg / loading. */
+  progress: number;
+  tripsToday: number;
+  /** Visible in the 3D scene (false while away at a building site). */
+  onSite: boolean;
+}
+
+export type BatchingStatus = 'idle' | 'mixing' | 'delivering' | 'down';
+
+export interface BatchingState {
+  id: string;
+  status: BatchingStatus;
+  /** Station currently being supplied. */
+  forStationId?: string;
+  forPieceId?: string;
+  progress: number;
+  batchesToday: number;
+  m3Today: number;
+  utilization: number;
+}
+
+export interface Bottleneck {
+  stationId: string;
+  /** Plain-language reason, e.g. "All 18 molds busy, curing takes 14 h". */
+  reason: string;
+  /** 0..1 how strongly this station limits output. */
+  score: number;
+}
+
+export type EventLevel = 'info' | 'warn' | 'alert';
+
+export interface SimEvent {
+  id: string;
+  t: number;
+  level: EventLevel;
+  text: string;
+  ref?: Selection;
+}
+
+export interface Kpis {
+  /** Pieces that passed finishing/QC today. */
+  finishedToday: number;
+  deliveredToday: number;
+  /** Planned output per day (scenario demand). */
+  targetPerDay: number;
+  /** Rolling on-time delivery, 0..100. */
+  onTimePct: number;
+  /** Pieces released but not delivered. */
+  wip: number;
+  /** Pieces in yard storage. */
+  inYard: number;
+  /** Rolling average release-to-delivery, hours. */
+  avgLeadTimeHours: number;
+  moldUtilization: number;
+  craneUtilization: number;
+  latePieces: number;
+  /** Concrete poured today. */
+  concreteM3Today: number;
+}
+
+export interface SimSnapshot {
+  t: number;
+  /** 1-based day number. */
+  day: number;
+  /** Minutes since midnight. */
+  minuteOfDay: number;
+  shiftActive: boolean;
+  /** Active pieces (released, not yet delivered) plus recently delivered ones. */
+  pieces: Piece[];
+  stations: Record<string, StationState>;
+  cranes: Record<string, CraneState>;
+  molds: Record<string, MoldState>;
+  crews: Record<string, CrewState>;
+  trucks: Record<string, TruckState>;
+  batching: BatchingState;
+  kpis: Kpis;
+  bottleneck: Bottleneck | null;
+  /** Newest first, capped (~50). */
+  events: SimEvent[];
+}
+
+// ---------------------------------------------------------------------------
+// Headless runs for comparison
+// ---------------------------------------------------------------------------
+
+export interface ScenarioResult {
+  scenarioId: string;
+  scenarioName: string;
+  scenario: Scenario;
+  days: number;
+  seed: number;
+  /** Pieces finished (passed QC) per day, length = days. */
+  finishedPerDay: number[];
+  piecesFinished: number;
+  piecesDelivered: number;
+  /** Average finished per day. */
+  throughputPerDay: number;
+  onTimePct: number;
+  avgLeadTimeHours: number;
+  avgWip: number;
+  /** Station id -> average utilization 0..1. */
+  stationUtilization: Record<string, number>;
+  /** Station id -> share of time it was the bottleneck 0..1. */
+  bottleneckShare: Record<string, number>;
+  bottleneckStationId: string | null;
+  moldUtilization: number;
+  craneUtilization: number;
+  truckTrips: number;
+  /** Wall-clock ms the run took (for info). */
+  runtimeMs: number;
+}
+
+// ---------------------------------------------------------------------------
+// Sim API (implemented in src/sim)
+// ---------------------------------------------------------------------------
+
+export interface Sim {
+  readonly factory: FactoryDef;
+  readonly scenario: Scenario;
+  readonly seed: number;
+  /** Advance sim time by `minutes` (may be fractional; implementation sub-steps). */
+  step(minutes: number): void;
+  /** A fresh, self-contained snapshot. Safe to keep; never mutated afterwards. */
+  snapshot(): SimSnapshot;
+}
+
+export type CreateSim = (factory: FactoryDef, scenario: Scenario, seed?: number) => Sim;
+
+export type RunScenario = (
+  factory: FactoryDef,
+  scenario: Scenario,
+  days: number,
+  seed?: number,
+) => ScenarioResult;
+
+// ---------------------------------------------------------------------------
+// UI selection
+// ---------------------------------------------------------------------------
+
+export type SelectionKind =
+  | 'station'
+  | 'crane'
+  | 'mold'
+  | 'crew'
+  | 'truck'
+  | 'batchingPlant'
+  | 'piece';
+
+export interface Selection {
+  kind: SelectionKind;
+  id: string;
+}

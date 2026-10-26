@@ -1,0 +1,121 @@
+# Architecture
+
+A clickable prototype of a precast concrete factory twin, styled like a strategy game.
+Everything runs in the browser. **All data is sample data** and the UI must say so.
+
+Stack: Vite, React 18, TypeScript (strict), three + @react-three/fiber 8 + @react-three/drei 9, zustand 4, vitest, Playwright (screenshots only). Icons: `lucide-react`. Font: Inter (`@fontsource/inter`, already imported in `main.tsx`). `clsx` for class names.
+
+```
+npm run dev        # http://localhost:5173
+npm run typecheck  # tsc --noEmit
+npm test           # vitest run
+npm run build      # typecheck + vite build
+npm run screenshot -- http://localhost:5173 screenshots/app.png 2500   # needs a running dev server
+```
+
+## Data flow
+
+```
+src/data/samplePlant.ts  (FactoryDef + Scenarios, static)
+          |
+          v
+src/sim   createSim(factory, scenario, seed) -> Sim { step(min), snapshot() }
+          runScenario(factory, scenario, days, seed) -> ScenarioResult   (headless)
+          |
+          v
+src/store/useTwinStore.ts  (zustand: sim, snapshot, play/speed, selection, hover, draft, comparison)
+          |                      ^
+          v                      | select / hover / setSpeed / updateDraft / runComparison
+src/scene (3D, reads snapshot)   src/ui (HUD cards, reads snapshot + factory)
+```
+
+`useSimTicker()` (mounted once in `App`) runs a `requestAnimationFrame` loop: each frame it calls
+`sim.step(realSeconds * speed)` and stores a fresh `snapshot`. `speed` is **sim-minutes per real
+second**, one of `SPEEDS = [1, 10, 60, 300]`.
+
+## Contracts (`src/types/factory.ts`)
+
+Units: time in **sim minutes** (`t = 0` is Day 1 00:00), distance in **metres**. three.js world:
+Y up, floor is the XZ plane, north = -z, east = +x. `Footprint` is centred `{x, z, w (along x), d (along z)}`.
+
+- **FactoryDef**: `stations[]`, `cranes[]`, `molds[]`, `crews[]`, `trucks[]`, `batchingPlant`,
+  `projects[]`, `pieceTypes` (dims, weight, concrete, mold kind), `shifts`, `demand`, `layout`.
+- **StationDef**: `id, name, kind (StageKind), step, description, footprint, queueAt, capacity,
+  cycle {minutes per piece type, cv}, steamCycle?, crews, workersPerCrew, equipment[], needsMold?,
+  needsCrane?, usesConcrete?, defectRate?, breakdown?, costPerPiece?`.
+  Route (`STAGE_ORDER`): rebar -> moldPrep -> placement -> casting -> curing -> demolding ->
+  finishing -> storage -> dispatch. Station ids equal their kind in the sample plant.
+- **CraneDef**: `runway {xMin, xMax, zMin, zMax, height}` (bridge moves along x, hook along z),
+  `serves[]` station ids, `capacityT, speedMPerMin, hookMinutes, home`.
+- **MoldDef** (`kind`: tiltingTable, slabBed, beamMold, columnMold, stairMold), **CrewDef**,
+  **TruckDef**, **BatchingPlantDef** (`footprint, deliveryPoint`), **ProjectDef** (`travelMinutes`).
+- **FactoryLayout**: `bounds, hall (+height), yard, moldStore, yardSlots[], truckBay,
+  truckParking[], siteExit, roads[][], flowPath[], moldReturnPath[], doors[]`.
+- **Scenario** (what-if knobs): `molds per kind, hallCranes, yardCranes, crews per station,
+  shiftsPerDay, steamCuring, trucks, demandPerDay, breakdowns`.
+- **Piece**: `id, mark ("WP-0142"), type, orderId, projectId, releasedAt, dueAt, stage, status,
+  stationId?, moldId?, craneId?, truckId?, progress 0..1, pos {x,y,z}, rotY?, defect?, late,
+  history[] {stage, stationId, enteredAt, startedAt, finishedAt}`.
+- **SimSnapshot**: `t, day, minuteOfDay, shiftActive, pieces[], stations{id: StationState},
+  cranes{}, molds{}, crews{}, trucks{}, batching, kpis, bottleneck, events[]`.
+  - StationState: `status (idle|working|blocked|starved|down|offShift), queue[], active[], slots,
+    utilization, avgWaitMin, processedToday, defectsToday, queueAlert (ok|warn|critical), note?`.
+  - CraneState: `x, z, hookY, status, task? {kind, pieceId, from, to, progress},
+    carryingPieceId?, utilization, liftsToday, enabled`.
+  - TruckState: `status (parked|loading|enRoute|atSite|returning), pos, heading, onSite, eta,
+    pieceIds, loadT, progress, projectId`.
+  - Kpis: `finishedToday, deliveredToday, targetPerDay, onTimePct, wip, inYard,
+    avgLeadTimeHours, moldUtilization, craneUtilization, latePieces, concreteM3Today`.
+  - Bottleneck: `stationId, reason (plain language), score`.
+- **ScenarioResult**: `finishedPerDay[], piecesFinished, piecesDelivered, throughputPerDay,
+  onTimePct, avgLeadTimeHours, avgWip, stationUtilization{}, bottleneckShare{},
+  bottleneckStationId, moldUtilization, craneUtilization, truckTrips, runtimeMs`.
+- **Selection** `{kind: station|crane|mold|crew|truck|batchingPlant|piece, id}`.
+
+Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
+
+## Shared helpers
+
+- `src/lib/time.ts`: `formatClock`, `formatDayClock` ("Day 2 · 09:42"), `formatDuration`, `dayOf`,
+  `minuteOfDay`, `isShiftActive`.
+- `src/lib/theme.ts`: palette and status colours used by **both** the scene and the UI
+  (`stationStatusColor`, `alertColor`, `moldStatusColor`, `craneStatusColor`, `truckStatusColor`,
+  `pieceColor`, `stationStatusLabel`).
+- `src/lib/rng.ts`: seeded PRNG (`createRng(seed)`), for deterministic sims.
+- `src/styles/global.css`: CSS tokens (`--card`, `--accent`, `--ok`, `--warn`, `--bad`, ...),
+  `.hud` overlay (pointer-events none, children re-enabled), `.card`, `.pill`.
+
+## Folder ownership
+
+| Folder | Owner | Notes |
+|---|---|---|
+| `src/sim/**` | **A** simulation | Replace the stub in `src/sim/index.ts`. Keep `createSim`, `runScenario` exports and `src/sim/contract.test.ts` passing. |
+| `src/scene/**` | **B** 3D scene | `src/scene/Scene.tsx` default export is mounted by `App`. Replace the placeholder. |
+| `src/ui/**` | **C** UI panels | `src/ui/Hud.tsx` default export is the overlay root. Replace the placeholder. Own CSS goes in `src/ui/`. |
+| `src/types/**`, `src/store/**`, `src/lib/**`, `src/data/**` | shared | **Additive changes only** (new optional fields, new types/actions/helpers). Never rename/remove. |
+| `package.json`, configs, `src/App.tsx`, `src/main.tsx`, `src/styles/global.css` | foundation | Do not edit. |
+
+## Rules for parallel agents
+
+1. Work only in your folder. Shared files: additive changes only, and keep them small.
+   In `src/data/samplePlant.ts`, A may tune numbers (cycle times, capacities); B may adjust
+   layout coordinates if a drawing needs it. Do not restructure the file.
+2. **Never edit `package.json`** or run `npm install`. Every dependency is already installed.
+3. **Never commit** (or push). The orchestrator commits.
+4. Keep `npm run typecheck` and `npm test` green before you finish.
+5. Use your own dev server port so you do not collide: A `5181`, B `5182`, C `5183`
+   (`npx vite --port 5182 --strictPort`). Put screenshots in `screenshots/` (git-ignored).
+6. All on-screen data is sample data: keep a visible "Sample data" label; site name
+   "Sample precast plant"; no real company names, logos or branding.
+7. Performance: read the snapshot in `useFrame` via `useTwinStore.getState()` when animating;
+   subscribe with narrow selectors in React components.
+8. Code style: small typed modules, comments only where they help.
+
+## Stub sim behaviour (until A replaces it)
+
+1-minute ticks, warms up 2 days + 3 h, so the first snapshot is Day 3 09:00 with a busy plant.
+Pieces jump between station queues (no travel animation). Positions are already in world
+coordinates: queue pieces line up at `queueAt`, active pieces sit on a grid inside the footprint,
+stored pieces stack on `yardSlots`, loaded pieces sit on their truck. Molds follow their piece or sit
+in `moldStore`. With the baseline scenario, molds (ambient curing ~14 h) are the bottleneck;
+steam curing lifts output from ~18 to ~29 pieces/day.
