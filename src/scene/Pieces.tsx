@@ -13,7 +13,8 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { PIECE_TYPES, type Piece, type PieceType, type SimSnapshot } from '@/types/factory';
-import { palette, pieceColor, statusColor, moldStatusColor } from '@/lib/theme';
+import { CURING_COLOR, palette, pieceColor, rebarColor, statusColor } from '@/lib/theme';
+import { speckleTexture } from './materials';
 import { barBundleGeometry, buildPieceGeometries, visualHeight } from './pieceGeometry';
 import { displayed, hookPos, peekDisplayed, pruneDisplayed } from './registry';
 import { ringQueue } from './ProgressRings';
@@ -61,10 +62,10 @@ interface Disp {
 
 const colors = {
   rework: new THREE.Color(statusColor.bad),
-  accent: new THREE.Color(palette.accent),
-  rebar: new THREE.Color('#b0603a'),
+  accent: new THREE.Color(palette.orange),
+  rebar: new THREE.Color(rebarColor),
   casting: new THREE.Color(statusColor.busy),
-  curing: new THREE.Color(moldStatusColor.curing),
+  curing: new THREE.Color(CURING_COLOR),
   ready: new THREE.Color(statusColor.ok),
 };
 // Pieces carry the colour: one strong tint per type (see the legend).
@@ -106,8 +107,14 @@ export default function Pieces() {
     [factory],
   );
 
-  const solidMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.85, color: '#ffffff' }), []);
-  const cageMat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1, color: '#ffffff' }), []);
+  // Cast concrete: flat shading with a speckle map (piece UVs are in metres, so one tile is ~1.4 m).
+  const solidMat = useMemo(() => {
+    const map = speckleTexture.clone();
+    map.repeat.set(0.7, 0.7);
+    map.needsUpdate = true;
+    return new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true, map });
+  }, []);
+  const cageMat = useMemo(() => new THREE.MeshLambertMaterial({ color: '#ffffff' }), []);
 
   const barsGeo = useMemo(() => barBundleGeometry(), []);
   useEffect(() => () => barsGeo.dispose(), [barsGeo]);
@@ -249,7 +256,7 @@ export default function Pieces() {
         }
       }
 
-      // Progress rings: casting (blue), curing (purple), ready to demold (green). Close up they lie
+      // Progress rings: casting (orange), curing (steel blue), ready to demold (green). Close up they lie
       // flat on the piece; zoomed out only the selected / hovered one shows, floating above it.
       const ready = (p.stage === 'curing' && p.progress >= 1) || (p.stage === 'stacking' && p.status === 'waiting');
       const focus = isSel || isHov || (!!p.moldId && (sel?.kind === 'mold' && sel.id === p.moldId));
@@ -302,7 +309,6 @@ export default function Pieces() {
           if (m && !m.instanceColor) m.setColorAt(0, colors.rebar);
         }}
         args={[barsGeo, cageMat, MAX_BARS]}
-        castShadow
         frustumCulled={false}
         {...pickHandlers((e) => {
           const id = e.instanceId !== undefined ? barsIds.current[e.instanceId] : undefined;
@@ -319,8 +325,6 @@ export default function Pieces() {
               }
             }}
             args={[geos[t].solid, solidMat, MAX_PER_TYPE]}
-            castShadow
-            receiveShadow
             frustumCulled={false}
             {...handlers(solidIds, t)}
           />
@@ -332,7 +336,6 @@ export default function Pieces() {
               }
             }}
             args={[geos[t].cage, cageMat, MAX_PER_TYPE]}
-            castShadow
             frustumCulled={false}
             {...handlers(cageIds, t)}
           />

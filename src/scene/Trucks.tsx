@@ -1,5 +1,5 @@
 /**
- * Cute low-poly flatbed trucks with a blue cab. Model faces +x (heading 0). Trucks away at a
+ * Low-poly flatbed trucks: slate cab with an orange stripe, grey flatbed, soft blob shadow. Model faces +x (heading 0). Trucks away at a
  * building site (`onSite: false`) are hidden; they reappear at the site exit.
  */
 import { useMemo, useRef } from 'react';
@@ -8,12 +8,12 @@ import * as THREE from 'three';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { palette, truckStatusColor } from '@/lib/theme';
 import { geo, mat } from './materials';
-import { Box } from './primitives';
+import { BlobShadow, Box, MergeStatic } from './primitives';
 import { displayed } from './registry';
 import { damp, dampAngle, selectHandlers } from './util';
 import { TRUCK_BED } from './Pieces';
 
-const accent = new THREE.Color(palette.accent);
+const accent = new THREE.Color(palette.orange);
 const LENGTH = 11;
 
 const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 14).rotateX(Math.PI / 2);
@@ -22,9 +22,7 @@ function Wheels({ xs }: { xs: number[] }) {
   return (
     <>
       {xs.flatMap((x) =>
-        [-1.05, 1.05].map((z) => (
-          <mesh key={`${x}${z}`} geometry={wheelGeo} material={mat.tyre} position={[x, 0.5, z]} castShadow />
-        )),
+        [-1.05, 1.05].map((z) => <mesh key={`${x}${z}`} geometry={wheelGeo} material={mat.tyre} position={[x, 0.5, z]} />),
       )}
     </>
   );
@@ -35,7 +33,7 @@ function Truck({ id }: { id: string }) {
   const light = useRef<THREE.MeshBasicMaterial>(null);
   const s = useRef<{ x: number; z: number; h: number; init: boolean }>({ x: 0, z: 0, h: 0, init: false });
   const cab = useMemo(() => {
-    const m = mat.accent.clone();
+    const m = mat.slate.clone();
     m.emissive = new THREE.Color(0);
     return m;
   }, []);
@@ -78,26 +76,30 @@ function Truck({ id }: { id: string }) {
   const bedX = TRUCK_BED.x;
   return (
     <group ref={group} visible={false} {...selectHandlers({ kind: 'truck', id })}>
-      {/* Chassis */}
-      <Box p={[-0.3, 0.55, 0]} s={[LENGTH - 0.6, 0.35, 1.7]} m={mat.dark} />
-      {/* Cab */}
-      <Box p={[3.85, 0.8, 0]} s={[2.5, 2.3, 2.4]} m={cab} />
-      <Box p={[4.2, 3.1, 0]} s={[1.6, 0.3, 2.2]} m={mat.white} />
-      <Box p={[5.12, 1.9, 0]} s={[0.06, 0.95, 2.1]} m={mat.windshield} shadow={false} />
-      {[-1.21, 1.21].map((z) => (
-        <Box key={z} p={[4.55, 1.95, z]} s={[0.9, 0.75, 0.04]} m={mat.windshield} shadow={false} />
-      ))}
-      <Box p={[5.12, 0.85, 0]} s={[0.1, 0.5, 2.3]} m={mat.steelLight} shadow={false} />
-      {/* Status light on the roof */}
-      <mesh position={[3.4, 3.35, 0]} geometry={geo.sphere} scale={0.38}>
-        <meshBasicMaterial ref={light} color={truckStatusColor.parked} toneMapped={false} />
-      </mesh>
-      {/* Flatbed with a low A-frame for panels */}
-      <Box p={[bedX, 0.95, 0]} s={[bedLen, 0.4, 2.5]} m={mat.white} />
-      <Box p={[bedX, 1.3, 1.2]} s={[bedLen, 0.12, 0.08]} m={mat.accent} shadow={false} />
-      <Box p={[bedX, 1.3, -1.2]} s={[bedLen, 0.12, 0.08]} m={mat.accent} shadow={false} />
-      <Box p={[bedX + bedLen / 2 - 0.15, 1.35, 0]} s={[0.25, 1.2, 2.4]} m={mat.steelLight} />
-      <Wheels xs={[3.9, -0.6, -1.9, -4.3]} />
+      <BlobShadow w={LENGTH + 1.4} d={3.6} x={-0.3} />
+      <MergeStatic>
+        {/* Chassis */}
+        <Box p={[-0.3, 0.55, 0]} s={[LENGTH - 0.6, 0.35, 1.7]} m={mat.charcoal} />
+        {/* Cab with an orange band */}
+        <Box p={[3.85, 0.8, 0]} s={[2.5, 2.3, 2.4]} m={cab} />
+        <Box p={[3.85, 1.3, 0]} s={[2.52, 0.28, 2.42]} m={mat.orange} />
+        <Box p={[4.2, 3.1, 0]} s={[1.6, 0.3, 2.2]} m={mat.charcoal} />
+        <Box p={[5.12, 1.9, 0]} s={[0.06, 0.95, 2.1]} m={mat.windshield} />
+        {[-1.21, 1.21].map((z) => (
+          <Box key={z} p={[4.55, 1.95, z]} s={[0.9, 0.75, 0.04]} m={mat.windshield} />
+        ))}
+        <Box p={[5.12, 0.85, 0]} s={[0.1, 0.5, 2.3]} m={mat.steelLight} />
+        {/* Status light on the roof */}
+        <mesh position={[3.4, 3.35, 0]} geometry={geo.sphere} scale={0.38}>
+          <meshBasicMaterial ref={light} color={truckStatusColor.parked} toneMapped={false} />
+        </mesh>
+        {/* Flatbed with a low A-frame for panels */}
+        <Box p={[bedX, 0.95, 0]} s={[bedLen, 0.4, 2.5]} m={mat.steelLight} />
+        <Box p={[bedX, 1.3, 1.2]} s={[bedLen, 0.12, 0.08]} m={mat.charcoal} />
+        <Box p={[bedX, 1.3, -1.2]} s={[bedLen, 0.12, 0.08]} m={mat.charcoal} />
+        <Box p={[bedX + bedLen / 2 - 0.15, 1.35, 0]} s={[0.25, 1.2, 2.4]} m={mat.steelLight} />
+        <Wheels xs={[3.9, -0.6, -1.9, -4.3]} />
+      </MergeStatic>
     </group>
   );
 }
@@ -176,25 +178,28 @@ function RebarTruck() {
   const bedX = TRUCK_BED.x;
   return (
     <group ref={group} visible={false} {...selectHandlers({ kind: 'station', id: stationId })}>
-      <Box p={[-0.3, 0.55, 0]} s={[LENGTH - 0.6, 0.35, 1.7]} m={mat.dark} />
-      <Box p={[3.85, 0.8, 0]} s={[2.5, 2.3, 2.4]} m={mat.white} />
-      <Box p={[3.85, 2.55, 0]} s={[2.5, 0.55, 2.42]} m={mat.yellow} />
-      <Box p={[5.12, 1.9, 0]} s={[0.06, 0.95, 2.1]} m={mat.windshield} shadow={false} />
-      {[-1.21, 1.21].map((z) => (
-        <Box key={z} p={[4.55, 1.95, z]} s={[0.9, 0.75, 0.04]} m={mat.windshield} shadow={false} />
-      ))}
-      <Box p={[bedX, 0.95, 0]} s={[bedLen, 0.4, 2.5]} m={mat.steelLight} />
-      {/* Stakes along the bed */}
-      {[-3, -1, 1, 3].map((dx) =>
-        [-1.2, 1.2].map((dz) => <Box key={`${dx}${dz}`} p={[bedX + dx, 1.35, dz]} s={[0.12, 0.9, 0.12]} m={mat.dark} shadow={false} />),
-      )}
+      <BlobShadow w={LENGTH + 1.4} d={3.6} x={-0.3} />
+      <MergeStatic>
+        <Box p={[-0.3, 0.55, 0]} s={[LENGTH - 0.6, 0.35, 1.7]} m={mat.charcoal} />
+        <Box p={[3.85, 0.8, 0]} s={[2.5, 2.3, 2.4]} m={mat.paper} />
+        <Box p={[3.85, 2.55, 0]} s={[2.5, 0.55, 2.42]} m={mat.yellow} />
+        <Box p={[5.12, 1.9, 0]} s={[0.06, 0.95, 2.1]} m={mat.windshield} />
+        {[-1.21, 1.21].map((z) => (
+          <Box key={z} p={[4.55, 1.95, z]} s={[0.9, 0.75, 0.04]} m={mat.windshield} />
+        ))}
+        <Box p={[bedX, 0.95, 0]} s={[bedLen, 0.4, 2.5]} m={mat.steelLight} />
+        {/* Stakes along the bed */}
+        {[-3, -1, 1, 3].map((dx) =>
+          [-1.2, 1.2].map((dz) => <Box key={`${dx}${dz}`} p={[bedX + dx, 1.35, dz]} s={[0.12, 0.9, 0.12]} m={mat.charcoal} />),
+        )}
+        <Wheels xs={[3.9, -0.6, -1.9, -4.3]} />
+      </MergeStatic>
       {/* Bundles of 12 m bars (shown shortened) */}
       {Array.from({ length: BUNDLES }, (_, i) => (
         <group key={i} ref={(g) => (bundles.current[i] = g)}>
-          <Box p={[bedX, 1.35 + Math.floor(i / 2) * 0.32, (i % 2 ? 0.55 : -0.55)]} s={[bedLen - 0.2, 0.3, 0.9]} m={mat.rebar} />
+          <Box p={[bedX, 1.35 + Math.floor(i / 2) * 0.32, i % 2 ? 0.55 : -0.55]} s={[bedLen - 0.2, 0.3, 0.9]} m={mat.rebar} />
         </group>
       ))}
-      <Wheels xs={[3.9, -0.6, -1.9, -4.3]} />
     </group>
   );
 }

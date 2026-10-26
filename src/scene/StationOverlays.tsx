@@ -49,7 +49,7 @@ function useStationView(id: string) {
 }
 
 const colors = {
-  accent: new THREE.Color(palette.accent),
+  accent: new THREE.Color(palette.orange),
   bad: new THREE.Color(statusColor.bad),
   warn: new THREE.Color(statusColor.warn),
 };
@@ -91,7 +91,7 @@ function Zone({ s }: { s: StationDef }) {
     m.opacity = op;
   });
 
-  const lineColor = v.selected || v.hovered ? palette.accent : v.bottleneck ? statusColor.bad : null;
+  const lineColor = v.selected || v.hovered ? palette.orange : v.bottleneck ? statusColor.bad : null;
 
   return (
     <group>
@@ -215,14 +215,17 @@ function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]
         {v.bottleneck && (
           <div className="tw-bn-tag">Bottleneck{v.bnTitle && v.bnTitle !== s.name ? ` · ${v.bnTitle}` : ''}</div>
         )}
-        <span className="tw-step" style={v.bottleneck ? undefined : { background: stationStatusColor[v.status] }}>
+        <span
+          className="tw-step"
+          style={v.bottleneck || v.selected || v.status === 'working' ? undefined : { background: stationStatusColor[v.status] }}
+        >
           {s.step}
         </span>
         <span className="tw-name">{short ? stageShortLabel[s.kind] : s.name}</span>
         {v.status !== 'working' && <span className="tw-status">{v.pill}</span>}
         {v.queue > 0 && (
-          <span className="tw-q" style={{ color: alertColor[v.alert] }} title="Pieces waiting in the queue">
-            {v.queue} queued
+          <span className="tw-q" style={v.alert === 'ok' ? undefined : { color: alertColor[v.alert] }} title="Pieces waiting in the queue">
+            {v.queue} waiting
           </span>
         )}
       </div>

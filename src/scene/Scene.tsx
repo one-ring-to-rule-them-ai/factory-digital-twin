@@ -1,11 +1,11 @@
 /**
- * 3D view of the precast plant, styled like a strategy game: isometric orthographic camera, light
- * low-poly models, soft shadows. Reads the latest sim snapshot from the store; clicks set the selection.
+ * 3D view of the precast plant, styled like a strategy game: isometric orthographic camera,
+ * flat-shaded low-poly models with cheap Lambert lighting, no real-time shadows (contact shadows are
+ * baked into the floor once; moving things carry blob shadows). Reads the latest sim snapshot from
+ * the store; clicks set the selection.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows } from '@react-three/drei';
-import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import { palette } from '@/lib/theme';
 import CameraRig from './CameraRig';
@@ -25,54 +25,32 @@ import Workers from './Workers';
 import SelectionMarkers from './SelectionMarkers';
 import DevHooks from './DevHooks';
 import { sceneHooks } from './registry';
-import { QUALITY_LEVELS, dprFor, effectiveLevel, patchShadowFilter, shadowsFor, useQuality } from './quality';
-
-patchShadowFilter();
+import { QUALITY_LEVELS, dprFor, effectiveLevel, useQuality } from './quality';
 
 function Lights() {
   const bounds = useTwinStore((s) => s.factory.layout.bounds);
-  const r = Math.max(bounds.w, bounds.d) * 0.62;
-  // Toggling castShadow changes the lights hash, so three recompiles the materials with or without shadows.
-  const shadows = useQuality((s) => shadowsFor(effectiveLevel(s)));
+  // Warm sky, concrete-coloured bounce, and a sun from the south-west so the faces of each box read
+  // as three clear tones (top, lit side, shade side).
   return (
     <>
-      {/* Softer fill and a stronger key light, so shadows and faces read. */}
-      <hemisphereLight args={['#ffffff', '#cfd8e6', 1.05]} />
-      <directionalLight
-        position={[bounds.x - 50, 120, bounds.z + 70]}
-        intensity={2.3}
-        castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
-        shadow-camera-left={-r}
-        shadow-camera-right={r}
-        shadow-camera-top={r}
-        shadow-camera-bottom={-r}
-        shadow-camera-near={1}
-        shadow-camera-far={400}
-      />
+      <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.9]} />
+      <directionalLight position={[bounds.x - 60, 110, bounds.z + 80]} intensity={2.1} color="#fff6ea" />
     </>
   );
 }
 
-/** Shadows of moving things refresh this often (seconds); the shadow map is not redrawn every frame. */
-const SHADOW_EVERY = 0.1;
 /** How long the scene keeps animating after a pause before it renders on demand only, ms. */
 const SETTLE_MS = 2000;
 
 /**
  * Render loop control: every frame while the sim plays, only on demand while paused (camera moves,
- * hover, selection) so a demo left paused does not keep the GPU busy. Shadows refresh ~10 times a second.
+ * hover, selection) so a demo left paused does not keep the GPU busy.
  */
 function FrameLoop() {
   const setFrameloop = useThree((s) => s.setFrameloop);
   const invalidate = useThree((s) => s.invalidate);
-  const gl = useThree((s) => s.gl);
   useEffect(() => {
     sceneHooks.invalidate = invalidate;
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
     // After pausing, keep rendering a moment so moving things finish gliding to where the sim put them.
     let settle = 0;
     const apply = (playing: boolean) => {
@@ -83,29 +61,17 @@ function FrameLoop() {
     apply(useTwinStore.getState().playing);
     const unsub = useTwinStore.subscribe((s, prev) => {
       if (s.playing !== prev.playing) apply(s.playing);
-      gl.shadowMap.needsUpdate = true;
       invalidate();
     });
-    // A graphics change (pixel ratio, shadows on/off) must show even while paused.
-    const unsubQuality = useQuality.subscribe(() => {
-      gl.shadowMap.needsUpdate = true;
-      invalidate();
-    });
+    // A graphics change (pixel ratio) must show even while paused.
+    const unsubQuality = useQuality.subscribe(() => invalidate());
     return () => {
       window.clearTimeout(settle);
       unsub();
       unsubQuality();
       sceneHooks.invalidate = () => {};
     };
-  }, [setFrameloop, invalidate, gl]);
-  const acc = useRef(0);
-  useFrame((_, dt) => {
-    acc.current += dt;
-    if (acc.current >= SHADOW_EVERY) {
-      acc.current = 0;
-      gl.shadowMap.needsUpdate = true;
-    }
-  });
+  }, [setFrameloop, invalidate]);
   return null;
 }
 
@@ -178,15 +144,12 @@ function AutoQuality() {
 
 export default function Scene() {
   const select = useTwinStore((s) => s.select);
-  const bounds = useTwinStore((s) => s.factory.layout.bounds);
   const level = useQuality(effectiveLevel);
   const { w, h } = useWindowSize();
   const dpr = dprFor(level, w, h);
   return (
     <Canvas
       flat
-      // PCF + radius: soft enough, and PCFSoft renders no shadows under software GL.
-      shadows={{ type: THREE.PCFShadowMap }}
       dpr={dpr}
       gl={{ antialias: true }}
       onPointerDown={(e) => {
@@ -207,21 +170,14 @@ export default function Scene() {
       <CameraRig />
       <Lights />
       <Ground />
-      <ContactShadows
-        position={[bounds.x, 0.02, bounds.z]}
-        scale={[bounds.w + 40, bounds.d + 40]}
-        resolution={512}
-        opacity={0.38}
-        blur={2}
-        far={8}
-        // The ground is static: render the contact shadows once, not six extra passes every frame.
-        frames={1}
-      />
-      <Hall />
-      <Yard />
-      <Trees />
-      <BatchingPlant />
-      <StationProps />
+      {/* Static models: their contact shadows are baked into the floor (see bakedShadows.ts). */}
+      <group userData={{ bake: true }}>
+        <Hall />
+        <Yard />
+        <Trees />
+        <BatchingPlant />
+        <StationProps />
+      </group>
       <StationOverlays />
       <Molds />
       <Pieces />

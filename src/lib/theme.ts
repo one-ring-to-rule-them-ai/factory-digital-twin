@@ -1,38 +1,46 @@
 /**
- * Shared colours so the 3D scene and the UI panels agree.
- * Light, clean "strategy game" look: white/light-grey ground, blue accents, yellow machines.
+ * Shared colours so the 3D scene and the UI panels agree. "Concrete & orange": warm concrete greys,
+ * charcoal steel, safety orange as the one signature colour.
+ *
+ * Colour meaning, everywhere:
+ *   orange  active / working / selected (attention)
+ *   ochre   waiting / backing up
+ *   red     problem: blocked, down, late, the bottleneck
+ *   green   done / free / fine
+ *   grey    idle / off shift
+ *   steel   curing (time passing), moving / on the road
  */
 import type { AlertLevel, StationStatus, PieceType, MoldStatus, TruckStatus, CraneStatus } from '@/types/factory';
 
 export const palette = {
-  ground: '#dde3ec',
-  groundLine: '#dfe4ec',
-  road: '#d9dee7',
-  roadMarking: '#f7c948',
-  hallWall: '#e4e9f1',
-  hallRoof: '#2f6bff',
-  hallTrim: '#2453d6',
-  concrete: '#c9ccd2',
-  concreteDark: '#a9adb5',
-  steel: '#8a94a6',
-  machineYellow: '#f5b301',
-  accent: '#2f6bff',
-  accentSoft: '#e7eeff',
-  text: '#0f172a',
-  textMuted: '#64748b',
-  card: '#ffffff',
-  cardBorder: '#e5e9f0',
-  tree: '#58c48a',
+  /** Background behind the site (also the canvas clear colour). */
+  ground: '#d9d4cc',
+  concrete: '#cdc8bf',
+  concreteDark: '#a8a298',
+  concreteLight: '#e6e2db',
+  steel: '#7c7a76',
+  steelLight: '#b4b0a9',
+  charcoal: '#3a3835',
+  orange: '#ee6a1f',
+  safetyYellow: '#efb917',
+  ink: '#1f1d1a',
+  inkMuted: '#6f6a62',
+  paper: '#f6f4f0',
+  tree: '#8ea97d',
+  treeDark: '#748f66',
 } as const;
 
 export const statusColor: Record<'ok' | 'busy' | 'warn' | 'bad' | 'off' | 'info', string> = {
-  ok: '#16a34a', // green: free / fine
-  busy: '#2f6bff', // blue: working
-  warn: '#f59e0b', // amber: backing up
-  bad: '#ef4444', // red: blocked / down / critical
-  off: '#94a3b8', // grey: idle / off shift
-  info: '#0ea5e9',
+  ok: '#3f8a57', // green: free / fine / done
+  busy: palette.orange, // orange: working
+  warn: '#c08a0c', // ochre: backing up / waiting
+  bad: '#d0303c', // red: blocked / down / critical
+  off: '#9b958b', // grey: idle / off shift
+  info: '#5d7a96', // steel blue: moving, on the road
 };
+
+/** Curing: a cool steel blue, so a curing piece never reads as "working" or "problem". */
+export const CURING_COLOR = '#5679a4';
 
 export const alertColor: Record<AlertLevel, string> = {
   ok: statusColor.ok,
@@ -51,9 +59,9 @@ export const stationStatusColor: Record<StationStatus, string> = {
 
 export const moldStatusColor: Record<MoldStatus, string> = {
   free: statusColor.ok,
-  prep: statusColor.info,
+  prep: statusColor.busy,
   inUse: statusColor.busy,
-  curing: '#8b5cf6',
+  curing: CURING_COLOR,
   down: statusColor.bad,
 };
 
@@ -66,31 +74,34 @@ export const craneStatusColor: Record<CraneStatus, string> = {
 
 export const truckStatusColor: Record<TruckStatus, string> = {
   parked: statusColor.off,
-  loading: statusColor.ok,
-  enRoute: statusColor.busy,
+  loading: statusColor.busy,
+  enRoute: statusColor.info,
   atSite: statusColor.info,
-  returning: statusColor.busy,
+  returning: statusColor.info,
 };
 
 /**
- * Piece colours: one clear, muted tint per type so a wall panel never reads as a beam. Chosen away
- * from the status colours (blue working, green free, amber, red, purple curing).
+ * Piece colours: concrete with a faint pigment per type, so a wall panel never reads as a beam
+ * while the pieces still look like concrete. Kept muted so orange (selection) and red pop.
  */
 export const pieceColor: Record<PieceType, string> = {
-  hollowCoreSlab: '#5fa9c2',
-  wallPanel: '#e6b05c',
-  beam: '#8db56d',
-  column: '#d9805f',
-  stair: '#df8fb0',
+  hollowCoreSlab: '#9db3c2',
+  wallPanel: '#dcc9a3',
+  beam: '#a9bb98',
+  column: '#cf9f8c',
+  stair: '#b6a6c7',
 };
+
+/** Rebar (cages and bar bundles). */
+export const rebarColor = '#9a5a3c';
 
 /** Mold base plate colour by what the mold is doing (rails stay dark steel). */
 export const moldPhaseColor = {
-  free: '#c3cad5',
-  working: '#93b3ef',
-  curing: '#b7a3ef',
-  ready: '#84cf9f',
-  down: '#f3a3a3',
+  free: '#c9c4bb',
+  working: '#f2a46e',
+  curing: '#9fb6d2',
+  ready: '#9ccaa8',
+  down: '#e99a9a',
 } as const;
 
 export const moldPhaseLabel: Record<keyof typeof moldPhaseColor, string> = {

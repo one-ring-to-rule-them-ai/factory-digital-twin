@@ -1,6 +1,7 @@
 /**
- * Paints the ground once onto a canvas: roads, hall floor, station zones, flow arrows, yard slots,
- * parking bays and floor text. One texture = one draw call for all the markings.
+ * Paints the ground once onto a canvas: roads, the concrete hall slab, painted station bays with
+ * stencilled step numbers, flow arrows, yard slots, parking bays and floor text. One texture = one
+ * draw call for all the markings.
  */
 import * as THREE from 'three';
 import type { FactoryDef, Footprint, Vec2 } from '@/types/factory';
@@ -15,18 +16,18 @@ const PPM = 10; // pixels per metre
 const MARGIN = 34; // metres of painted ground around the site bounds
 
 export const floorColors = {
-  // The outside ground is a step darker than the hall floor, so the hall reads as one bright slab.
-  outside: '#dde3ec',
-  hallFloor: '#f6f7fa',
-  hallGrid: '#e6eaf1',
-  yard: '#e8ebf0',
-  road: '#ccd3de',
-  roadEdge: '#ffffff',
-  zoneFill: 'rgba(47, 107, 255, 0.05)',
-  zoneLine: '#f2c14e',
-  arrow: 'rgba(47, 107, 255, 0.55)',
-  returnArrow: 'rgba(100, 116, 139, 0.45)',
-  text: 'rgba(100, 116, 139, 0.55)',
+  // The outside ground is a step darker than the hall slab, so the hall reads as one bright slab.
+  outside: '#d9d4cc',
+  hallFloor: '#ebe7e0',
+  hallGrid: 'rgba(120, 110, 95, 0.12)',
+  yard: '#e2ded6',
+  road: '#bdb8b0',
+  roadEdge: '#f4f1ea',
+  zoneLine: '#e3ac16',
+  arrow: 'rgba(238, 106, 31, 0.6)',
+  returnArrow: 'rgba(90, 84, 76, 0.35)',
+  text: 'rgba(80, 74, 66, 0.5)',
+  stencil: 'rgba(58, 56, 53, 0.13)',
 } as const;
 
 export function createFloorTexture(factory: FactoryDef): FloorArea {
@@ -98,7 +99,7 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
   // Base ground with a faint large grid.
   ctx.fillStyle = floorColors.outside;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.strokeStyle = 'rgba(120, 110, 95, 0.08)';
   ctx.lineWidth = 1;
   for (let x = Math.ceil(minX / 10) * 10; x < minX + area.w; x += 10) {
     ctx.beginPath();
@@ -133,7 +134,7 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
 
   // Yard paving + stack slots.
   rect(yard, floorColors.yard);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.strokeStyle = 'rgba(120, 110, 95, 0.3)';
   ctx.lineWidth = m(0.12);
   for (const s of yardSlots) {
     ctx.strokeRect(px(s.x - 2.6), pz(s.z - 1.6), m(5.2), m(3.2));
@@ -164,7 +165,7 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
   // Pedestrian walkway along the open south side: green painted strip with white edges.
   {
     const zw = hall.z + hall.d / 2 - 2.2;
-    ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
+    ctx.fillStyle = 'rgba(63, 138, 87, 0.16)';
     ctx.fillRect(px(hall.x - hall.w / 2 + 1.5), pz(zw - 0.8), m(hall.w - 3), m(1.6));
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.lineWidth = m(0.12);
@@ -176,29 +177,27 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
     }
   }
 
-  // Station zones: a light tint per kind of work, dashed yellow outline (like painted floor bays).
-  const tint: Partial<Record<string, string>> = {
-    receiving: 'rgba(217, 128, 95, 0.12)',
-    cutting: 'rgba(217, 128, 95, 0.12)',
-    cage: 'rgba(217, 128, 95, 0.12)',
-    intoMold: 'rgba(47, 107, 255, 0.08)',
-    pouring: 'rgba(71, 85, 105, 0.10)',
-    curing: 'rgba(139, 92, 246, 0.10)',
-    stacking: 'rgba(22, 163, 74, 0.08)',
-  };
-  const zones = [
-    ...factory.stations.map((s) => ({ fp: s.footprint, fill: tint[s.kind] ?? floorColors.zoneFill })),
-    { fp: moldStore, fill: 'rgba(100, 116, 139, 0.10)' },
-  ];
-  for (const { fp, fill } of zones) {
-    roundRect({ ...fp, w: fp.w - 0.8, d: fp.d - 0.8 }, 0.8);
-    ctx.fillStyle = fill;
+  // Painted bays: dashed safety-yellow outline, and the step number stencilled big in a corner.
+  const bays = [...factory.stations.map((s) => ({ fp: s.footprint, step: s.step })), { fp: moldStore, step: 0 }];
+  for (const { fp, step } of bays) {
+    roundRect({ ...fp, w: fp.w - 0.8, d: fp.d - 0.8 }, 0.4);
+    ctx.fillStyle = 'rgba(58, 56, 53, 0.035)';
     ctx.fill();
     ctx.strokeStyle = floorColors.zoneLine;
     ctx.lineWidth = m(0.2);
     ctx.setLineDash([m(1.2), m(0.7)]);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (step > 0) {
+      const size = Math.min(5, fp.d * 0.42, fp.w * 0.42);
+      ctx.save();
+      ctx.font = `900 ${m(size)}px Inter, system-ui, sans-serif`;
+      ctx.fillStyle = floorColors.stencil;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(step), px(fp.x - fp.w / 2 + 1.2), pz(fp.z - fp.d / 2 + 1));
+      ctx.restore();
+    }
   }
 
   // Truck bay: hatched box.
@@ -206,7 +205,7 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
   ctx.save();
   roundRect(bay, 0.3);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(242, 193, 78, 0.55)';
+  ctx.strokeStyle = 'rgba(227, 172, 22, 0.55)';
   ctx.lineWidth = m(0.3);
   for (let x = bay.x - bay.w; x < bay.x + bay.w; x += 1.4) {
     ctx.beginPath();

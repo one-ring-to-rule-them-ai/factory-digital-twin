@@ -55,7 +55,7 @@ const fragment = /* glsl */ `
     // Angle from 12 o'clock, clockwise, 0..1.
     float a = fract(atan(p.x, p.y) / 6.28318530718 + 1.0);
     float on = step(a, vProgress);
-    vec3 track = vec3(0.886, 0.91, 0.94);
+    vec3 track = vec3(0.87, 0.85, 0.81);
     vec3 col = mix(vec3(1.0), mix(track, vColor, on), ring);
     float dot_ = 1.0 - smoothstep(0.2, 0.2 + aa, r);
     col = mix(col, vColor, dot_ * 0.85);

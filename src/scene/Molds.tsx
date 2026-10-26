@@ -25,8 +25,8 @@ const base = Object.fromEntries(Object.entries(moldPhaseColor).map(([k, v]) => [
   keyof typeof moldPhaseColor,
   THREE.Color
 >;
-const railColor = new THREE.Color('#4f5a6c');
-const accent = new THREE.Color(palette.accent);
+const railColor = new THREE.Color(palette.charcoal);
+const accent = new THREE.Color(palette.orange);
 
 /** Which fill a mold gets. */
 function baseOf(m: MoldState, ready: boolean): keyof typeof moldPhaseColor {
@@ -77,8 +77,8 @@ export default function Molds() {
   const disp = useRef(new Map<string, Disp>());
   const materials = useMemo(
     () => ({
-      base: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.25 }),
-      rail: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0.1 }),
+      base: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+      rail: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
     }),
     [],
   );
@@ -205,8 +205,6 @@ export default function Molds() {
           if (m && !m.instanceColor) m.setColorAt(0, base.free);
         }}
         args={[geo.boxBase, materials.base, MAX]}
-        castShadow
-        receiveShadow
         frustumCulled={false}
         {...handlers}
       />
@@ -216,7 +214,6 @@ export default function Molds() {
           if (m && !m.instanceColor) m.setColorAt(0, railColor);
         }}
         args={[geo.boxBase, materials.rail, MAX * 4]}
-        castShadow
         frustumCulled={false}
         {...handlers}
       />

@@ -20,25 +20,26 @@ interface W {
 }
 
 const tmp = new THREE.Object3D();
-const vestColors = [new THREE.Color('#f97316'), new THREE.Color('#2f6bff'), new THREE.Color('#16a34a')];
+/** Hi-vis vests: orange, yellow and lime by station, so neighbouring crews read apart. */
+const vestColors = [new THREE.Color('#f07a2a'), new THREE.Color('#e8c21c'), new THREE.Color('#b5cf3a')];
 
 export default function Workers() {
   const factory = useTwinStore((s) => s.factory);
   const parts = useMemo(
     () => ({
-      legs: new THREE.CylinderGeometry(0.17, 0.15, 0.8, 8).translate(0, 0.4, 0),
-      body: new THREE.CylinderGeometry(0.2, 0.26, 0.75, 8).translate(0, 1.15, 0),
-      head: new THREE.SphereGeometry(0.17, 10, 8).translate(0, 1.72, 0),
-      hat: new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.78, 0),
+      legs: new THREE.CylinderGeometry(0.17, 0.15, 0.8, 6).translate(0, 0.4, 0),
+      body: new THREE.CylinderGeometry(0.2, 0.26, 0.75, 6).translate(0, 1.15, 0),
+      head: new THREE.SphereGeometry(0.17, 6, 4).translate(0, 1.72, 0),
+      hat: new THREE.SphereGeometry(0.2, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.78, 0),
     }),
     [],
   );
   const mats = useMemo(
     () => ({
-      legs: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.9 }),
-      body: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }),
-      head: new THREE.MeshStandardMaterial({ color: '#f1c7a0', roughness: 0.9 }),
-      hat: new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5 }),
+      legs: new THREE.MeshLambertMaterial({ color: '#3a3f47' }),
+      body: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+      head: new THREE.MeshLambertMaterial({ color: '#e7bf98' }),
+      hat: new THREE.MeshLambertMaterial({ color: '#f6f3ec' }),
     }),
     [],
   );
@@ -132,7 +133,6 @@ export default function Workers() {
             if (m && k === 'body' && !m.instanceColor) m.setColorAt(0, vestColors[0]!);
           }}
           args={[parts[k], mats[k], MAX]}
-          castShadow
           frustumCulled={false}
         />
       ))}

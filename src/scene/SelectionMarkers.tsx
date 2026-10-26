@@ -1,6 +1,6 @@
 /**
- * A small blue map-pin floating above the selected object (like the reference UI) and a blue outline
- * with a light fill on the ground under the hovered / selected object, so the selection shows on the
+ * A small orange survey marker (an inverted pyramid) floating above the selected object, and an
+ * orange outline with a light fill on the ground under the hovered / selected object, so the selection shows on the
  * object itself without covering it. Both follow moving objects via the display registry; the pin
  * keeps a constant size on screen. Stations are highlighted by their own zone, so they get no pin.
  */
@@ -15,8 +15,6 @@ import { anchorOf } from './anchors';
 const PIN_PX = 24;
 /** Gap between the object's top and the pin tip, in screen pixels. */
 const PIN_GAP_PX = 10;
-
-const dir = new THREE.Vector3();
 
 const UNIT_RECT: [number, number, number][] = [
   [-0.5, 0, -0.5],
@@ -52,11 +50,11 @@ function Outline({ which }: { which: 'hover' | 'selection' }) {
     <group ref={group} visible={false}>
       <mesh rotation-x={-Math.PI / 2} raycast={() => null}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial ref={fill} color={palette.accent} transparent depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={fill} color={palette.orange} transparent depthWrite={false} toneMapped={false} />
       </mesh>
       <Line
         points={UNIT_RECT}
-        color={palette.accent}
+        color={palette.orange}
         lineWidth={which === 'selection' ? 2.6 : 1.8}
         dashed={which === 'hover'}
         dashSize={0.08}
@@ -67,17 +65,15 @@ function Outline({ which }: { which: 'hover' | 'selection' }) {
   );
 }
 
-/** Classic map pin: blue head with a white dot, tapering to a point. Tip at the origin. */
+/** Survey marker: an orange inverted pyramid with a charcoal cap, tip at the origin, slowly turning. */
 function Pin() {
   const group = useRef<THREE.Group>(null);
   const inner = useRef<THREE.Group>(null);
   const factory = useTwinStore((s) => s.factory);
   const geom = useMemo(
     () => ({
-      head: new THREE.SphereGeometry(1, 24, 16),
-      tip: new THREE.ConeGeometry(0.72, 1.7, 24).rotateX(Math.PI).translate(0, 0.85, 0),
-      dot: new THREE.CircleGeometry(0.42, 24),
-      shadow: new THREE.CircleGeometry(0.6, 24),
+      body: new THREE.ConeGeometry(1, 2.6, 4).rotateX(Math.PI).translate(0, 1.3, 0),
+      cap: new THREE.CylinderGeometry(1.02, 1.02, 0.36, 4).translate(0, 2.78, 0),
     }),
     [],
   );
@@ -96,23 +92,18 @@ function Pin() {
     g.position.set(a.pinX ?? a.x, a.top + PIN_GAP_PX / zoom, a.pinZ ?? a.z);
     g.scale.setScalar(k);
     if (inner.current) {
-      inner.current.position.y = 0.35 + Math.abs(Math.sin(clock.elapsedTime * 2.4)) * 0.5;
-      // Face the camera around Y so the white dot is always visible.
-      camera.getWorldDirection(dir);
-      inner.current.rotation.y = Math.atan2(-dir.x, -dir.z);
+      inner.current.position.y = 0.3 + Math.abs(Math.sin(clock.elapsedTime * 2.4)) * 0.5;
+      inner.current.rotation.y = clock.elapsedTime * 0.8;
     }
   });
   return (
     <group ref={group} visible={false}>
       <group ref={inner}>
-        <mesh geometry={geom.tip} raycast={() => null}>
-          <meshStandardMaterial color={palette.accent} roughness={0.4} />
+        <mesh geometry={geom.body} raycast={() => null}>
+          <meshLambertMaterial color={palette.orange} flatShading />
         </mesh>
-        <mesh geometry={geom.head} position={[0, 2.35, 0]} raycast={() => null}>
-          <meshStandardMaterial color={palette.accent} roughness={0.35} />
-        </mesh>
-        <mesh geometry={geom.dot} position={[0, 2.35, 1.001]} raycast={() => null}>
-          <meshBasicMaterial color="#ffffff" toneMapped={false} />
+        <mesh geometry={geom.cap} raycast={() => null}>
+          <meshLambertMaterial color={palette.charcoal} flatShading />
         </mesh>
       </group>
     </group>

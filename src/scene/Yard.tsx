@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useTwinStore } from '@/store/useTwinStore';
 import type { FactoryDef, Vec2 } from '@/types/factory';
 import { mat } from './materials';
-import { Box, StaticInstances, type InstanceSpec } from './primitives';
+import { Box, MergeStatic, StaticInstances, type InstanceSpec } from './primitives';
 
 const POST_STEP = 3;
 const FENCE_H = 2;
@@ -65,16 +65,18 @@ export default function Yard() {
   return (
     <group>
       <StaticInstances items={posts} material={mat.steelLight} />
-      <StaticInstances items={rails} material={mat.steelLight} shadow={false} />
-      <StaticInstances items={panels} material={mat.fence} shadow={false} />
-      {/* Gatehouse + barrier at the site exit */}
-      <group position={[exit.x - 8, 0, exit.z - 6]}>
-        <Box p={[0, 0, 0]} s={[3.2, 2.6, 2.6]} m={mat.white} />
-        <Box p={[0, 2.6, 0]} s={[3.8, 0.3, 3.2]} m={mat.accent} />
-        <Box p={[-1.62, 1, 0]} s={[0.04, 1, 1.8]} m={mat.windshield} shadow={false} />
-        <Box p={[2.2, 0, 2]} s={[0.4, 1.1, 0.4]} m={mat.dark} />
-        <Box p={[2.2, 1, 4.5]} s={[0.2, 0.2, 5]} m={mat.red} />
-      </group>
+      <StaticInstances items={rails} material={mat.steelLight} />
+      <StaticInstances items={panels} material={mat.fence} />
+      {/* Gatehouse + striped barrier at the site exit */}
+      <MergeStatic>
+        <group position={[exit.x - 8, 0, exit.z - 6]}>
+          <Box p={[0, 0, 0]} s={[3.2, 2.6, 2.6]} m={mat.paper} />
+          <Box p={[0, 2.6, 0]} s={[3.8, 0.3, 3.2]} m={mat.charcoal} />
+          <Box p={[-1.62, 1, 0]} s={[0.04, 1, 1.8]} m={mat.windshield} />
+          <Box p={[2.2, 0, 2]} s={[0.4, 1.1, 0.4]} m={mat.charcoal} />
+          <Box p={[2.2, 1, 4.5]} s={[0.2, 0.2, 5]} m={mat.hazard} />
+        </group>
+      </MergeStatic>
     </group>
   );
 }

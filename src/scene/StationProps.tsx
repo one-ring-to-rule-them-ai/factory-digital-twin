@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import type { StationDef } from '@/types/factory';
 import { mat } from './materials';
-import { Box, Cyl, StaticInstances, type InstanceSpec } from './primitives';
+import { Box, Cyl, MergeStatic, StaticInstances, type InstanceSpec } from './primitives';
 import { selectHandlers } from './util';
 
 type P = { s: StationDef };
@@ -38,7 +38,11 @@ function Trestles({ x, z, len, h = 0.85, alongZ = false }: { x: number; z: numbe
       {ends.map((o) => (
         <group key={o}>
           <Box p={alongZ ? [x, 0, z + o] : [x + o, 0, z]} s={alongZ ? [1.5, h - 0.08, 0.14] : [0.14, h - 0.08, 1.2]} m={mat.steel} />
-          <Box p={alongZ ? [x, h - 0.08, z + o] : [x + o, h - 0.08, z]} s={alongZ ? [1.7, 0.08, 0.22] : [0.22, 0.08, 1.4]} m={mat.dark} shadow={false} />
+          <Box
+            p={alongZ ? [x, h - 0.08, z + o] : [x + o, h - 0.08, z]}
+            s={alongZ ? [1.7, 0.08, 0.22] : [0.22, 0.08, 1.4]}
+            m={mat.charcoal}
+          />
         </group>
       ))}
     </group>
@@ -50,17 +54,15 @@ function Forklift({ x, z, r = 0 }: { x: number; z: number; r?: number }) {
   return (
     <group position={[x, 0, z]} rotation-y={r}>
       <Box p={[0, 0.3, 0]} s={[2, 0.9, 1.2]} m={mat.yellow} />
-      <Box p={[-0.35, 1.2, 0]} s={[0.9, 0.08, 1.1]} m={mat.dark} shadow={false} />
+      <Box p={[-0.35, 1.2, 0]} s={[0.9, 0.08, 1.1]} m={mat.charcoal} />
       {[-0.5, 0.5].map((dz) => (
-        <Box key={dz} p={[-0.75, 1.2, dz]} s={[0.08, 0.9, 0.08]} m={mat.dark} shadow={false} />
+        <Box key={dz} p={[-0.75, 1.2, dz]} s={[0.08, 0.9, 0.08]} m={mat.charcoal} />
       ))}
-      <Box p={[1.05, 0, 0]} s={[0.12, 2.3, 0.9]} m={mat.dark} />
+      <Box p={[1.05, 0, 0]} s={[0.12, 2.3, 0.9]} m={mat.charcoal} />
       {[-0.3, 0.3].map((dz) => (
-        <Box key={dz} p={[1.6, 0.1, dz]} s={[1.1, 0.06, 0.14]} m={mat.steel} shadow={false} />
+        <Box key={dz} p={[1.6, 0.1, dz]} s={[1.1, 0.06, 0.14]} m={mat.steel} />
       ))}
-      {[-0.6, 0.6].map((dx) =>
-        [-0.62, 0.62].map((dz) => <Box key={`${dx}${dz}`} p={[dx, 0, dz]} s={[0.5, 0.5, 0.16]} m={mat.tyre} shadow={false} />),
-      )}
+      {[-0.6, 0.6].map((dx) => [-0.62, 0.62].map((dz) => <Box key={`${dx}${dz}`} p={[dx, 0, dz]} s={[0.5, 0.5, 0.16]} m={mat.tyre} />))}
     </group>
   );
 }
@@ -70,7 +72,7 @@ function Bearers({ x, z, alongZ = false }: { x: number; z: number; alongZ?: bool
   return (
     <group>
       {[-1.6, 1.6].map((o) => (
-        <Box key={o} p={alongZ ? [x, 0, z + o] : [x + o, 0, z]} s={alongZ ? [3, 0.12, 0.2] : [0.2, 0.12, 3]} m={mat.timber} shadow={false} />
+        <Box key={o} p={alongZ ? [x, 0, z + o] : [x + o, 0, z]} s={alongZ ? [3, 0.12, 0.2] : [0.2, 0.12, 3]} m={mat.timber} />
       ))}
     </group>
   );
@@ -80,7 +82,11 @@ function Bearers({ x, z, alongZ = false }: { x: number; z: number; alongZ?: bool
 function Receiving({ s }: P) {
   const e = edges(s);
   const rods = useMemo(
-    () => [...rebarBundles(e.x0 + 0.7, e.z, 3, 9, 0.95), ...rebarBundles(e.x0 + 0.7, e.z, 3, 9, 1.55), ...rebarBundles(e.x0 + 0.7, e.z, 2, 9, 2.15)],
+    () => [
+      ...rebarBundles(e.x0 + 0.7, e.z, 3, 9, 0.95),
+      ...rebarBundles(e.x0 + 0.7, e.z, 3, 9, 1.55),
+      ...rebarBundles(e.x0 + 0.7, e.z, 2, 9, 2.15),
+    ],
     [e.x0, e.z],
   );
   const slots = [0, 1].map((i) => e.z0 + 1 + ((i + 0.5) * (e.z1 - e.z0 - 2)) / 2);
@@ -89,9 +95,9 @@ function Receiving({ s }: P) {
       {/* Cantilever stock racks: three levels of bar bundles, sorted by diameter */}
       {[-3.6, 0, 3.6].map((dz) => (
         <group key={dz}>
-          <Box p={[e.x0 + 1.9, 0, e.z + dz]} s={[0.2, 2.7, 0.2]} m={mat.accent} />
+          <Box p={[e.x0 + 1.9, 0, e.z + dz]} s={[0.2, 2.7, 0.2]} m={mat.orange} />
           {[0.85, 1.45, 2.05].map((y) => (
-            <Box key={y} p={[e.x0 + 1.9, y, e.z + dz]} s={[2.6, 0.12, 0.24]} m={mat.accent} shadow={false} />
+            <Box key={y} p={[e.x0 + 1.9, y, e.z + dz]} s={[2.6, 0.12, 0.24]} m={mat.orange} />
           ))}
         </group>
       ))}
@@ -102,8 +108,8 @@ function Receiving({ s }: P) {
       ))}
       <Bearers x={s.queueAt.x} z={s.queueAt.z} />
       {/* Tag printer desk and the bar forklift */}
-      <Box p={[e.x1 - 1.3, 0, e.z0 + 1.1]} s={[1.6, 0.9, 0.9]} m={mat.white} />
-      <Box p={[e.x1 - 1.3, 0.9, e.z0 + 1.1]} s={[0.6, 0.25, 0.45]} m={mat.dark} shadow={false} />
+      <Box p={[e.x1 - 1.3, 0, e.z0 + 1.1]} s={[1.6, 0.9, 0.9]} m={mat.paper} />
+      <Box p={[e.x1 - 1.3, 0.9, e.z0 + 1.1]} s={[0.6, 0.25, 0.45]} m={mat.charcoal} />
       <Forklift x={e.x1 - 2.2} z={e.z1 - 1.4} r={Math.PI} />
     </group>
   );
@@ -120,27 +126,27 @@ function Cutting({ s }: P) {
         <group key={z}>
           {/* Roller table */}
           <Box p={[s.footprint.x - 2, 0, z]} s={[6.6, 0.75, 0.9]} m={mat.steelLight} />
-          <Box p={[s.footprint.x - 2, 0.75, z]} s={[6.8, 0.08, 1]} m={mat.dark} shadow={false} />
+          <Box p={[s.footprint.x - 2, 0.75, z]} s={[6.8, 0.08, 1]} m={mat.charcoal} />
           {i === 0 && (
             // Bar shear: a heavy yellow block with a blue guard
             <>
-              <Box p={[e.x0 + 1.5, 0, z]} s={[2, 1.3, 1.8]} m={mat.yellow} />
-              <Box p={[e.x0 + 1.5, 1.3, z]} s={[1.4, 0.45, 1.2]} m={mat.accent} />
+              <Box p={[e.x0 + 1.5, 0, z]} s={[2, 1.3, 1.8]} m={mat.orange} />
+              <Box p={[e.x0 + 1.5, 1.3, z]} s={[1.4, 0.45, 1.2]} m={mat.slate} />
             </>
           )}
           {i === 1 && (
             // Bending machine with its round bending table
             <>
-              <Box p={[e.x0 + 1.5, 0, z]} s={[2.2, 1, 1.8]} m={mat.yellow} />
-              <Box p={[e.x0 + 1.5, 1, z]} s={[2, 0.12, 1.6]} m={mat.dark} />
+              <Box p={[e.x0 + 1.5, 0, z]} s={[2.2, 1, 1.8]} m={mat.orange} />
+              <Box p={[e.x0 + 1.5, 1, z]} s={[2, 0.12, 1.6]} m={mat.charcoal} />
               <Cyl p={[e.x0 + 1.7, 1.12, z]} s={[0.6, 0.22]} m={mat.steel} />
             </>
           )}
           {i === 2 && (
             // Stirrup bender (coil-fed)
             <>
-              <Box p={[e.x0 + 1.5, 0, z]} s={[1.8, 1.5, 1.4]} m={mat.white} />
-              <Box p={[e.x0 + 1.5, 1.5, z]} s={[1.9, 0.25, 1.5]} m={mat.accent} />
+              <Box p={[e.x0 + 1.5, 0, z]} s={[1.8, 1.5, 1.4]} m={mat.paper} />
+              <Box p={[e.x0 + 1.5, 1.5, z]} s={[1.9, 0.25, 1.5]} m={mat.slate} />
               <Cyl p={[e.x0 + 0.6, 0, z + 1.1]} s={[1.1, 0.5]} m={mat.rebar} />
             </>
           )}
@@ -148,7 +154,7 @@ function Cutting({ s }: P) {
       ))}
       <Bearers x={s.queueAt.x} z={s.queueAt.z} />
       {/* Offcut skip */}
-      <Box p={[e.x1 - 1.1, 0, e.z0 + 0.9]} s={[1.5, 0.7, 1.1]} m={mat.yellowDark} />
+      <Box p={[e.x1 - 1.1, 0, e.z0 + 0.9]} s={[1.5, 0.7, 1.1]} m={mat.orangeDark} />
     </group>
   );
 }
@@ -166,7 +172,7 @@ function CageAssembly({ s }: P) {
           {/* Two long rails on legs, along z */}
           {[-0.9, 0.9].map((dx) => (
             <group key={dx}>
-              <Box p={[bx(i) + dx, 0.7, bz]} s={[0.16, 0.1, 9.6]} m={mat.dark} shadow={false} />
+              <Box p={[bx(i) + dx, 0.7, bz]} s={[0.16, 0.1, 9.6]} m={mat.charcoal} />
               {[-4, 0, 4].map((dz) => (
                 <Box key={dz} p={[bx(i) + dx, 0, bz + dz]} s={[0.12, 0.7, 0.12]} m={mat.steelLight} />
               ))}
@@ -176,11 +182,11 @@ function CageAssembly({ s }: P) {
       ))}
       <Bearers x={s.queueAt.x} z={s.queueAt.z} alongZ />
       {/* Mesh welding machine along the north edge */}
-      <Box p={[s.footprint.x - 2, 0, e.z0 + 0.9]} s={[5, 1.4, 1.2]} m={mat.white} />
-      <Box p={[s.footprint.x - 2, 1.4, e.z0 + 0.9]} s={[5.2, 0.3, 1.4]} m={mat.accent} />
+      <Box p={[s.footprint.x - 2, 0, e.z0 + 0.9]} s={[5, 1.4, 1.2]} m={mat.paper} />
+      <Box p={[s.footprint.x - 2, 1.4, e.z0 + 0.9]} s={[5.2, 0.3, 1.4]} m={mat.slate} />
       {/* Spacer and tie-wire boxes */}
       {[0, 0.9].map((dz) => (
-        <Box key={dz} p={[e.x1 - 1.2, 0, e.z0 + 1 + dz]} s={[0.8, 0.5, 0.7]} m={dz ? mat.yellow : mat.accent} />
+        <Box key={dz} p={[e.x1 - 1.2, 0, e.z0 + 1 + dz]} s={[0.8, 0.5, 0.7]} m={dz ? mat.orange : mat.slate} />
       ))}
     </group>
   );
@@ -192,20 +198,20 @@ function IntoMold({ s }: P) {
   return (
     <group>
       {/* Cleaning unit (west) */}
-      <Box p={[e.x0 + 1.4, 0, e.z0 + 1.6]} s={[1.8, 1.4, 2.6]} m={mat.yellow} />
-      <Cyl p={[e.x0 + 1.4, 1.4, e.z0 + 1.6]} s={[0.8, 0.8]} m={mat.dark} />
+      <Box p={[e.x0 + 1.4, 0, e.z0 + 1.6]} s={[1.8, 1.4, 2.6]} m={mat.orange} />
+      <Cyl p={[e.x0 + 1.4, 1.4, e.z0 + 1.6]} s={[0.8, 0.8]} m={mat.charcoal} />
       {/* Release-oil drums and sprayer cart (east) */}
       {[0, 0.75, 1.5].map((dz) => (
-        <Cyl key={dz} p={[e.x1 - 1, 0, e.z0 + 1 + dz]} s={[0.6, 0.9]} m={dz === 0.75 ? mat.yellow : mat.accent} />
+        <Cyl key={dz} p={[e.x1 - 1, 0, e.z0 + 1 + dz]} s={[0.6, 0.9]} m={dz === 0.75 ? mat.orange : mat.slate} />
       ))}
-      <Box p={[e.x1 - 1, 0, e.z0 + 3.4]} s={[1, 1, 1.2]} m={mat.accent} />
-      <Cyl p={[e.x1 - 1, 1, e.z0 + 3.4]} s={[0.7, 0.9]} m={mat.white} />
+      <Box p={[e.x1 - 1, 0, e.z0 + 3.4]} s={[1, 1, 1.2]} m={mat.slate} />
+      <Cyl p={[e.x1 - 1, 1, e.z0 + 3.4]} s={[0.7, 0.9]} m={mat.paper} />
       {/* Embed / anchor shelves (east) */}
       {[0, 1].map((i) => (
         <group key={i} position={[e.x1 - 1, 0, e.z1 - 2.2 - i * 3]}>
           <Box p={[0, 0, 0]} s={[0.8, 1.8, 2.4]} m={mat.steelLight} />
           {[0.5, 1.1, 1.7].map((y) => (
-            <Box key={y} p={[0.05, y, 0]} s={[0.8, 0.12, 2.2]} m={mat.accent} shadow={false} />
+            <Box key={y} p={[0.05, y, 0]} s={[0.8, 0.12, 2.2]} m={mat.slate} />
           ))}
         </group>
       ))}
@@ -218,12 +224,12 @@ function Pouring({ s }: P) {
   return (
     <group>
       {/* Vibrating table frames along the back */}
-      <Box p={[e.x, 0, e.z0 + 0.9]} s={[e.x1 - e.x0 - 2, 0.5, 0.8]} m={mat.yellowDark} />
+      <Box p={[e.x, 0, e.z0 + 0.9]} s={[e.x1 - e.x0 - 2, 0.5, 0.8]} m={mat.orangeDark} />
       {/* Distributor bridge over the station */}
       {[e.x0 + 0.6, e.x1 - 0.6].map((x) => (
-        <Box key={x} p={[x, 0, e.z]} s={[0.4, 5.6, 0.4]} m={mat.yellow} />
+        <Box key={x} p={[x, 0, e.z]} s={[0.4, 5.6, 0.4]} m={mat.orange} />
       ))}
-      <Box p={[e.x, 5.6, e.z]} s={[e.x1 - e.x0 - 0.8, 0.5, 0.6]} m={mat.yellow} />
+      <Box p={[e.x, 5.6, e.z]} s={[e.x1 - e.x0 - 0.8, 0.5, 0.6]} m={mat.orange} />
     </group>
   );
 }
@@ -234,22 +240,19 @@ function CuringChamber({ s }: P) {
   const W = e.x1 - e.x0;
   const D = e.z1 - e.z0;
   const H = 3.2;
-  const glass = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#c7d7f5', transparent: true, opacity: 0.28, roughness: 0.2, depthWrite: false }),
-    [],
-  );
+  const glass = useMemo(() => new THREE.MeshLambertMaterial({ color: '#c9d3dc', transparent: true, opacity: 0.3, depthWrite: false }), []);
   return (
     <group>
       {/* Insulated back + side walls, glass front, blue cap */}
-      <Box p={[e.x, 0, e.z0 + 0.2]} s={[W, H, 0.4]} m={mat.white} />
-      <Box p={[e.x0 + 0.2, 0, e.z]} s={[0.4, H, D]} m={mat.white} />
-      <Box p={[e.x1 - 0.2, 0, e.z]} s={[0.4, H, D]} m={mat.white} />
-      <Box p={[e.x, 0, e.z1 - 0.15]} s={[W, H * 0.6, 0.12]} m={glass} shadow={false} />
-      <Box p={[e.x, H, e.z0 + 0.2]} s={[W + 0.4, 0.3, 0.7]} m={mat.trim} />
-      <Box p={[e.x0 + 0.2, H, e.z]} s={[0.7, 0.3, D]} m={mat.trim} />
-      <Box p={[e.x1 - 0.2, H, e.z]} s={[0.7, 0.3, D]} m={mat.trim} />
+      <Box p={[e.x, 0, e.z0 + 0.2]} s={[W, H, 0.4]} m={mat.paper} />
+      <Box p={[e.x0 + 0.2, 0, e.z]} s={[0.4, H, D]} m={mat.paper} />
+      <Box p={[e.x1 - 0.2, 0, e.z]} s={[0.4, H, D]} m={mat.paper} />
+      <Box p={[e.x, 0, e.z1 - 0.15]} s={[W, H * 0.6, 0.12]} m={glass} />
+      <Box p={[e.x, H, e.z0 + 0.2]} s={[W + 0.4, 0.3, 0.7]} m={mat.charcoal} />
+      <Box p={[e.x0 + 0.2, H, e.z]} s={[0.7, 0.3, D]} m={mat.charcoal} />
+      <Box p={[e.x1 - 0.2, H, e.z]} s={[0.7, 0.3, D]} m={mat.charcoal} />
       {/* Steam pipes */}
-      {steam && <Box p={[e.x, H - 0.8, e.z0 + 0.6]} s={[W - 1, 0.3, 0.3]} m={mat.red} shadow={false} />}
+      {steam && <Box p={[e.x, H - 0.8, e.z0 + 0.6]} s={[W - 1, 0.3, 0.3]} m={mat.red} />}
       {steam && <Steam x0={e.x0 + 2} x1={e.x1 - 2} z={e.z0 + 1.2} y={H} />}
     </group>
   );
@@ -261,10 +264,7 @@ function Steam({ x0, x1, z, y }: { x0: number; x1: number; z: number; y: number 
   const ref = useRef<THREE.InstancedMesh>(null);
   const seeds = useMemo(() => Array.from({ length: N }, (_, i) => ({ x: x0 + ((x1 - x0) * (i + 0.5)) / N, ph: i / N })), [x0, x1]);
   const tmp = useMemo(() => new THREE.Object3D(), []);
-  const matl = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }),
-    [],
-  );
+  const matl = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }), []);
   useFrame(({ clock }) => {
     const m = ref.current;
     if (!m) return;
@@ -298,24 +298,24 @@ function OutAndStacking({ s }: P) {
       {/* Tilting table hydraulics */}
       {[-3, 3].map((dx) => (
         <group key={dx}>
-          <Box p={[e.x + dx, 0, bayZ0 + 0.4]} s={[0.9, 0.6, 0.9]} m={mat.dark} />
-          <mesh position={[e.x + dx, 1.2, bayZ0 + 0.6]} rotation-x={0.4} material={mat.yellow} castShadow>
+          <Box p={[e.x + dx, 0, bayZ0 + 0.4]} s={[0.9, 0.6, 0.9]} m={mat.charcoal} />
+          <mesh position={[e.x + dx, 1.2, bayZ0 + 0.6]} rotation-x={0.4} material={mat.orange}>
             <cylinderGeometry args={[0.18, 0.18, 1.8, 10]} />
           </mesh>
         </group>
       ))}
       {/* Lifting beam rack */}
       <Box p={[e.x1 - 1, 0, bayZ0 + 3]} s={[1, 1.4, 1.6]} m={mat.steelLight} />
-      <Box p={[e.x1 - 1, 1.4, bayZ0 + 3]} s={[0.3, 0.25, 3.4]} m={mat.yellow} />
+      <Box p={[e.x1 - 1, 1.4, bayZ0 + 3]} s={[0.3, 0.25, 3.4]} m={mat.orange} />
       {/* Outbound cart rails to the east door, and the cart where the crane sets pieces down */}
       {[-0.8, 0.8].map((dz) => (
-        <Box key={dz} p={[(drop.x - 4 + hallEast) / 2, 0, drop.z + dz]} s={[hallEast - drop.x + 4, 0.08, 0.14]} m={mat.steel} shadow={false} />
+        <Box key={dz} p={[(drop.x - 4 + hallEast) / 2, 0, drop.z + dz]} s={[hallEast - drop.x + 4, 0.08, 0.14]} m={mat.steel} />
       ))}
-      <Box p={[drop.x, 0.08, drop.z]} s={[4.2, 0.35, 2.4]} m={mat.yellow} />
+      <Box p={[drop.x, 0.08, drop.z]} s={[4.2, 0.35, 2.4]} m={mat.orange} />
       {/* Check and patch corner: light tower, patch mortar tubs */}
       <Cyl p={[e.x0 + 1, 0, drop.z - 3]} s={[0.18, 3.6]} m={mat.steel} />
-      <Box p={[e.x0 + 1, 3.6, drop.z - 3]} s={[0.9, 0.35, 0.5]} m={mat.yellow} />
-      <Cyl p={[e.x0 + 1.2, 0, e.z1 - 1.4]} s={[0.9, 0.7]} m={mat.accent} />
+      <Box p={[e.x0 + 1, 3.6, drop.z - 3]} s={[0.9, 0.35, 0.5]} m={mat.orange} />
+      <Cyl p={[e.x0 + 1.2, 0, e.z1 - 1.4]} s={[0.9, 0.7]} m={mat.slate} />
       <Cyl p={[e.x0 + 2.4, 0, e.z1 - 1.4]} s={[0.9, 0.7]} m={mat.concreteDark} />
       <Forklift x={e.x0 + 3.5} z={drop.z + 3.6} />
     </group>
@@ -326,18 +326,21 @@ function OutAndStacking({ s }: P) {
 function YardProps() {
   const { yardSlots, truckBay } = useTwinStore((st) => st.factory.layout);
   const bearers = useMemo(
-    () => yardSlots.flatMap((p) => [-1.6, 1.6].map((dx) => ({ p: [p.x + dx, 0, p.z] as [number, number, number], s: [0.25, 0.14, 2.6] as [number, number, number] }))),
+    () =>
+      yardSlots.flatMap((p) =>
+        [-1.6, 1.6].map((dx) => ({ p: [p.x + dx, 0, p.z] as [number, number, number], s: [0.25, 0.14, 2.6] as [number, number, number] })),
+      ),
     [yardSlots],
   );
   const ox = truckBay.x + 18;
   const oz = truckBay.z - 1;
   return (
     <group>
-      <StaticInstances items={bearers} material={mat.timber} shadow={false} />
+      <StaticInstances items={bearers} material={mat.timber} />
       {/* Small dispatch office by the loading bay */}
-      <Box p={[ox, 0, oz]} s={[4.5, 2.8, 3]} m={mat.white} />
-      <Box p={[ox, 2.8, oz]} s={[4.9, 0.3, 3.4]} m={mat.accent} />
-      <Box p={[ox - 2.27, 1, oz]} s={[0.04, 1, 2]} m={mat.windshield} shadow={false} />
+      <Box p={[ox, 0, oz]} s={[4.5, 2.8, 3]} m={mat.paper} />
+      <Box p={[ox, 2.8, oz]} s={[4.9, 0.3, 3.4]} m={mat.slate} />
+      <Box p={[ox - 2.27, 1, oz]} s={[0.04, 1, 2]} m={mat.windshield} />
       {/* Load frames */}
       <Box p={[truckBay.x - 13, 0, truckBay.z - 2.6]} s={[1.6, 1.8, 0.2]} m={mat.steelLight} />
       <Box p={[truckBay.x - 11, 0, truckBay.z - 2.6]} s={[1.6, 1.8, 0.2]} m={mat.steelLight} />
@@ -369,9 +372,9 @@ function SetDressing() {
         <group key={i}>
           <Box p={[p.x, 0, p.z]} s={[1.2, 0.15, 1]} m={mat.timber} />
           {p.load === 'sacks' ? (
-            <Box p={[p.x, 0.15, p.z]} s={[1.05, 0.7, 0.9]} m={mat.white} />
+            <Box p={[p.x, 0.15, p.z]} s={[1.05, 0.7, 0.9]} m={mat.paper} />
           ) : (
-            <Box p={[p.x, 0.15, p.z]} s={[1.1, 0.45, 0.95]} m={mat.yellowDark} />
+            <Box p={[p.x, 0.15, p.z]} s={[1.1, 0.45, 0.95]} m={mat.orangeDark} />
           )}
         </group>
       ))}
@@ -395,18 +398,24 @@ const PROPS: Record<StationDef['kind'], (p: P) => JSX.Element> = {
 
 export default function StationProps() {
   const stations = useTwinStore((s) => s.factory.stations);
+  // The curing chamber shows steam pipes only with steam curing: re-merge when that changes.
+  const steam = useTwinStore((s) => s.scenario.steamCuring);
   return (
     <group>
       {stations.map((s) => {
         const C = PROPS[s.kind];
         return C ? (
           <group key={s.id} {...selectHandlers({ kind: 'station', id: s.id })}>
-            <C s={s} />
+            <MergeStatic version={s.kind === 'curing' ? String(steam) : ''}>
+              <C s={s} />
+            </MergeStatic>
           </group>
         ) : null;
       })}
-      <SetDressing />
-      <YardProps />
+      <MergeStatic>
+        <SetDressing />
+        <YardProps />
+      </MergeStatic>
     </group>
   );
 }
