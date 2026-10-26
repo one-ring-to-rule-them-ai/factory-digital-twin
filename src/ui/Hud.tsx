@@ -23,7 +23,9 @@ import './styles/rail.css';
 import './styles/panel.css';
 import './styles/whatif.css';
 import './styles/site.css';
+import './styles/ptable.css';
 import { SiteRail } from './site/SiteRail';
+import { PieceTable } from './site/PieceTable';
 import MobileHud from './mobile/MobileHud';
 import { useIsMobile, useMediaQuery } from '@/lib/device';
 
@@ -43,6 +45,7 @@ function DesktopHud() {
   const place = useTwinStore((s) => s.place);
   const mapOpen = useTwinStore((s) => s.mapOpen);
   const demo = useTwinStore((s) => s.demo);
+  const pieceTable = useTwinStore((s) => s.pieceTable);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -66,6 +69,7 @@ function DesktopHud() {
       <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
       {!mapOpen && (place === 'factory' ? <ProcessRail /> : <SiteRail key={place} siteId={place} />)}
       {!mapOpen && <StatusBar />}
+      {!mapOpen && pieceTable && <PieceTable key={`table-${pieceTable}`} siteId={pieceTable} />}
       {!mapOpen && <SceneControls />}
       {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : !mapOpen && <DetailsPanel />}
     </div>

@@ -13,6 +13,7 @@ import { labelInsets } from '@/scene/labelPos';
 import { MobileTopBar } from './MobileTopBar';
 import { BottomSheet, type SheetTab, type Snap, type SnapHeights } from './BottomSheet';
 import { SheetPane } from './SheetPanes';
+import { PieceTable } from '../site/PieceTable';
 import '../styles/mobile.css';
 
 function useViewport() {
@@ -55,6 +56,7 @@ const LANDSCAPE_SHEET_W = 440;
 export default function MobileHud() {
   const { w, h } = useViewport();
   const mapOpen = useTwinStore((s) => s.mapOpen);
+  const pieceTable = useTwinStore((s) => s.pieceTable);
   const landscape = w > h;
   const [tab, setTab] = useState<SheetTab>('process');
   const [snap, setSnap] = useState<Snap>('peek');
@@ -158,6 +160,7 @@ export default function MobileHud() {
           <BottomSheet tab={tab} onTab={setTab} snap={snap} onSnap={setSnap} heights={heights} onHeadHeight={setHeadH}>
             <SheetPane tab={tab} onTab={setTab} />
           </BottomSheet>
+          {pieceTable && <PieceTable key={`table-${pieceTable}`} siteId={pieceTable} />}
         </>
       )}
     </div>

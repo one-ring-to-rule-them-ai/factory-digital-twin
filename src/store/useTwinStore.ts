@@ -58,6 +58,8 @@ export function placeOf(sel: Selection): Place {
 export interface TwinState {
   factory: FactoryDef;
   place: Place;
+  /** The building site whose full piece table is open (over the 3D view), or null. */
+  pieceTable: string | null;
   /** Demo: both buildings start from an empty site and the sim runs fast, to watch them go up. */
   demo: boolean;
   /** The map of the plant and its sites is on screen (over the 3D view). The app opens on it. */
@@ -91,6 +93,8 @@ export interface TwinState {
   setPlace(place: Place): void;
   /** Start the "build from zero" demo (true), or go back to today's state (false). Restarts the sim. */
   setDemo(on: boolean): void;
+  /** Open the full piece table of a building site, or close it (null). */
+  setPieceTable(siteId: string | null): void;
   /** Show the map (true) or go back to the 3D view of the current place (false). */
   setMapOpen(open: boolean): void;
   setHover(sel: Selection | null): void;
@@ -113,6 +117,7 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   factory: plantWithSites,
   place: 'factory',
   demo: false,
+  pieceTable: null,
   mapOpen: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') !== '3d',
   scenario: baselineScenario,
   seed: DEFAULT_SEED,
@@ -138,18 +143,19 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   select: (selection) => {
     if (!selection) return set({ selection });
     const place = placeOf(selection);
-    set(place === get().place ? { selection, mapOpen: false } : { selection, place, mapOpen: false, hover: null });
+    set(place === get().place ? { selection, mapOpen: false } : { selection, place, mapOpen: false, pieceTable: null, hover: null });
   },
   setPlace: (place) => {
     if (place === get().place) return set({ mapOpen: false });
-    set({ place, mapOpen: false, selection: null, hover: null });
+    set({ place, mapOpen: false, pieceTable: null, selection: null, hover: null });
   },
+  setPieceTable: (pieceTable) => set({ pieceTable }),
   setDemo: (demo) => {
     set({ demo, factory: demo ? plantFromZero : plantWithSites, comparison: [] });
     get().reset();
     set({ playing: true, speed: demo ? DEMO_SPEED : 10 });
   },
-  setMapOpen: (mapOpen) => set(mapOpen ? { mapOpen, selection: null, hover: null } : { mapOpen }),
+  setMapOpen: (mapOpen) => set(mapOpen ? { mapOpen, pieceTable: null, selection: null, hover: null } : { mapOpen }),
   setHover: (hover) => {
     const cur = get().hover;
     if (cur?.kind === hover?.kind && cur?.id === hover?.id) return;

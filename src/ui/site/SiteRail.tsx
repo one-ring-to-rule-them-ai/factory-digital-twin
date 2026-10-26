@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowDownToLine, Building2, Factory, Layers, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, Building2, Factory, Layers, Table2, Truck } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { SiteState } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
@@ -37,10 +37,28 @@ export function SiteRail({ siteId }: { siteId: string }) {
           {site.counts.installed}/{def.pieces.length} installed
         </span>
       </div>
+      <AllPiecesButton siteId={siteId} total={def.pieces.length} />
       <SiteLine siteId={siteId} />
       <Waiting site={site} />
       <SiteLower siteId={siteId} />
     </aside>
+  );
+}
+
+/** Opens the full table of the site's pieces (what, when made, delivered and installed). */
+function AllPiecesButton({ siteId, total }: { siteId: string; total: number }) {
+  const open = useTwinStore((s) => s.pieceTable === siteId);
+  const setPieceTable = useTwinStore((s) => s.setPieceTable);
+  return (
+    <button
+      type="button"
+      className={clsx('ui-btn ui-rail-table-btn', open && 'is-active')}
+      onClick={() => setPieceTable(open ? null : siteId)}
+      aria-pressed={open}
+    >
+      <Table2 size={14} />
+      All {total} pieces: what, when made, delivered, installed
+    </button>
   );
 }
 

@@ -17,6 +17,11 @@ down onto it and opens its 3D view; the map tab in the top bar comes back. The l
 spots in Georgia: change them in [src/data/geo.ts](src/data/geo.ts), or click "Move pins" and drag
 them (moved pins are kept in your browser). `?view=3d` in the URL skips the map.
 
+**All pieces.** On a site, "All … pieces" in the left panel opens a table of every piece of the
+building: erection order, mark, type, bay, where it comes from, size, weight, concrete, the mold it
+was cast in, and when it was cast, delivered and installed, plus where it is now. Search, filter and
+sort it; click a row to see the piece's card and find it in the 3D view.
+
 **Build from zero.** The button on the map's card restarts the twin with both building sites empty and
 runs it at 720×, so you can watch the plant make every piece and both buildings go up (about two
 minutes; Movie Studio finishes around day 31, Maxima around day 50). "Back to today" returns to

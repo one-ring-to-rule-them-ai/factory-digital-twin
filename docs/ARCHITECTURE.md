@@ -68,6 +68,9 @@ a second while the map shows. While the map covers the scene the canvas stops re
 
 ## Building sites
 
+`src/ui/site/PieceTable.tsx`: the full piece table of one site (store `pieceTable`, opened from the
+site rail). Rows are rebuilt only when `SiteState.version` changes; sizes come from the design's shapes.
+
 ```
 src/data/projects/*.json   real buildings (read-only export from Buildable; README there)
 src/data/projectData.ts    typed access to them
