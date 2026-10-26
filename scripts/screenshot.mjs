@@ -4,7 +4,9 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const url = process.argv[2] ?? 'http://localhost:5186';
+// Graphics pinned to High: under software GL, Auto would drop to Low (no sun shadows).
+const base = process.argv[2] ?? 'http://localhost:5186';
+const url = `${base}${base.includes('?') ? '&' : '?'}graphics=high`;
 const dir = new URL('../docs/screenshots/', import.meta.url).pathname;
 mkdirSync(dir, { recursive: true });
 

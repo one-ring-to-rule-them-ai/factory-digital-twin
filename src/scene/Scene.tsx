@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, PerformanceMonitor } from '@react-three/drei';
+import { ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import { palette } from '@/lib/theme';
@@ -25,10 +25,15 @@ import Workers from './Workers';
 import SelectionMarkers from './SelectionMarkers';
 import DevHooks from './DevHooks';
 import { sceneHooks } from './registry';
+import { QUALITY_LEVELS, dprFor, effectiveLevel, patchShadowFilter, shadowsFor, useQuality } from './quality';
+
+patchShadowFilter();
 
 function Lights() {
   const bounds = useTwinStore((s) => s.factory.layout.bounds);
   const r = Math.max(bounds.w, bounds.d) * 0.62;
+  // Toggling castShadow changes the lights hash, so three recompiles the materials with or without shadows.
+  const shadows = useQuality((s) => shadowsFor(effectiveLevel(s)));
   return (
     <>
       {/* Softer fill and a stronger key light, so shadows and faces read. */}
@@ -36,11 +41,10 @@ function Lights() {
       <directionalLight
         position={[bounds.x - 50, 120, bounds.z + 70]}
         intensity={2.3}
-        castShadow
+        castShadow={shadows}
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
-        shadow-radius={3}
         shadow-camera-left={-r}
         shadow-camera-right={r}
         shadow-camera-top={r}
@@ -82,9 +86,15 @@ function FrameLoop() {
       gl.shadowMap.needsUpdate = true;
       invalidate();
     });
+    // A graphics change (pixel ratio, shadows on/off) must show even while paused.
+    const unsubQuality = useQuality.subscribe(() => {
+      gl.shadowMap.needsUpdate = true;
+      invalidate();
+    });
     return () => {
       window.clearTimeout(settle);
       unsub();
+      unsubQuality();
       sceneHooks.invalidate = () => {};
     };
   }, [setFrameloop, invalidate, gl]);
@@ -103,15 +113,75 @@ function FrameLoop() {
 const CLICK_PX = 5;
 const press = { x: 0, y: 0 };
 
-/** Pixel density: at most 1.5x (2x costs integrated GPUs half their frame rate), 1x if frames drop. */
-const MAX_DPR = 1.5;
+/** Window size in CSS pixels (the canvas fills the window). */
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return size;
+}
+
+/** Auto quality: judged over windows of this many seconds of continuous rendering. */
+const AUTO_WINDOW_S = 2;
+/** Below this frame rate Auto steps down a level. */
+const AUTO_SLOW_FPS = 48;
+/** At or above this rate for AUTO_UP_S seconds Auto tries one level up (at most AUTO_MAX_UPS times). */
+const AUTO_FAST_FPS = 57;
+const AUTO_UP_S = 12;
+const AUTO_MAX_UPS = 2;
+
+/**
+ * Auto graphics: while the scene renders every frame (sim playing), step the quality down when the
+ * frame rate stays low, and back up (a couple of times at most, so it does not flap) when it is smooth.
+ */
+function AutoQuality() {
+  const st = useRef({ frames: 0, time: 0, fastTime: 0, skip: 1, ups: 0 });
+  useFrame((state, dt) => {
+    const q = useQuality.getState();
+    const s = st.current;
+    if (q.mode !== 'auto' || state.frameloop !== 'always' || document.hidden || dt > 0.25) {
+      s.frames = 0;
+      s.time = 0;
+      return;
+    }
+    s.frames++;
+    s.time += dt;
+    if (s.time < AUTO_WINDOW_S) return;
+    const fps = s.frames / s.time;
+    s.frames = 0;
+    s.time = 0;
+    // The first window after a change includes shader compiles and resizes; ignore it.
+    if (s.skip > 0) {
+      s.skip--;
+      return;
+    }
+    const i = QUALITY_LEVELS.indexOf(q.autoLevel);
+    if (fps < AUTO_SLOW_FPS && i < QUALITY_LEVELS.length - 1) {
+      q.setAutoLevel(QUALITY_LEVELS[i + 1]!);
+      s.skip = 1;
+      s.fastTime = 0;
+      return;
+    }
+    s.fastTime = fps >= AUTO_FAST_FPS ? s.fastTime + AUTO_WINDOW_S : 0;
+    if (s.fastTime >= AUTO_UP_S && i > 0 && s.ups < AUTO_MAX_UPS) {
+      s.ups++;
+      q.setAutoLevel(QUALITY_LEVELS[i - 1]!);
+      s.skip = 1;
+      s.fastTime = 0;
+    }
+  });
+  return null;
+}
 
 export default function Scene() {
   const select = useTwinStore((s) => s.select);
   const bounds = useTwinStore((s) => s.factory.layout.bounds);
-  const [dpr, setDpr] = useState(() => Math.min(MAX_DPR, window.devicePixelRatio || 1));
-  // Only judged while playing: paused, the scene renders on demand and frame rates mean nothing.
-  const playing = useTwinStore((s) => s.playing);
+  const level = useQuality(effectiveLevel);
+  const { w, h } = useWindowSize();
+  const dpr = dprFor(level, w, h);
   return (
     <Canvas
       flat
@@ -133,14 +203,7 @@ export default function Scene() {
       // zIndex 0 makes a stacking context so station labels stay under the HUD cards.
       style={{ background: palette.ground, zIndex: 0 }}
     >
-      {playing && (
-        <PerformanceMonitor
-          onDecline={() => setDpr(1)}
-          onIncline={() => setDpr(Math.min(MAX_DPR, window.devicePixelRatio || 1))}
-          flipflops={3}
-          onFallback={() => setDpr(1)}
-        />
-      )}
+      <AutoQuality />
       <CameraRig />
       <Lights />
       <Ground />

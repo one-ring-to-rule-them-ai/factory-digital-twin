@@ -1,6 +1,6 @@
 /**
  * Small vertical control stack beside the details card (like the reference): zoom in / out, reset
- * the view, and a legend that explains the colours in the 3D view.
+ * the view, and a legend that explains the colours in the 3D view (with the graphics setting).
  */
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
@@ -9,6 +9,25 @@ import { PIECE_TYPES } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
 import { moldPhaseColor, moldPhaseLabel, pieceColor, statusColor } from '@/lib/theme';
 import { cameraRequest, sceneHooks } from '@/scene/registry';
+import { effectiveLevel, useQuality, type GraphicsMode } from '@/scene/quality';
+import { Segmented } from './primitives';
+
+const GRAPHICS_MODES: readonly GraphicsMode[] = ['auto', 'high', 'low'];
+const GRAPHICS_LABEL: Record<GraphicsMode, string> = { auto: 'Auto', high: 'High', low: 'Low' };
+
+/** Auto / High / Low. Auto lowers sharpness, then shadows, when frames get slow. */
+function GraphicsSetting() {
+  const mode = useQuality((s) => s.mode);
+  const level = useQuality(effectiveLevel);
+  const setMode = useQuality((s) => s.setMode);
+  return (
+    <div className="ui-graphics-row">
+      <span className="ui-section-title">Graphics</span>
+      <Segmented small options={GRAPHICS_MODES} value={mode} onChange={setMode} render={(m) => GRAPHICS_LABEL[m]} />
+      {mode === 'auto' && <small className="ui-muted">now {level}</small>}
+    </div>
+  );
+}
 
 const STATUS_WORDS: { label: string; color: string; text: string }[] = [
   { label: 'Working', color: statusColor.busy, text: 'crews busy' },
@@ -46,7 +65,7 @@ export function SceneControls() {
         </button>
         <button
           type="button"
-          title="What the colours mean"
+          title="Legend and graphics"
           aria-label="Legend"
           aria-expanded={legend}
           className={clsx(legend && 'is-on')}
@@ -90,6 +109,7 @@ export function SceneControls() {
             ))}
           </ul>
           <p className="ui-muted">Zoom in to see progress rings on curing pieces. Sample data.</p>
+          <GraphicsSetting />
         </div>
       )}
     </div>

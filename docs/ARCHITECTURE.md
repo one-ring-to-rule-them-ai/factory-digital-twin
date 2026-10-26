@@ -35,6 +35,14 @@ the store's `snapshot`, which the HUD renders, is published about 7 times a seco
 **sim-minutes per real second**, one of `SPEEDS = [1, 10, 60, 300]`. While paused the canvas renders
 on demand only.
 
+Performance (see `src/scene/quality.ts`): the GPU cost is mostly per pixel, so the scene caps the
+pixel ratio (High: up to 1.5x and about 3.7 M device pixels; Medium: 1x; Low: 1x and no sun
+shadows) and replaces three's 17-tap PCF shadow filter with a 4-tap bilinear one. The Graphics
+setting (Auto / High / Low, in the legend popover, or `?graphics=high|low` in the URL) is kept in
+localStorage; Auto steps down while frames stay under ~48 fps. What-if runs (`runComparison`) go
+through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
+In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
+
 ## Contracts (`src/types/factory.ts`)
 
 Units: time in **sim minutes** (`t = 0` is Day 1 00:00), distance in **metres**. three.js world:

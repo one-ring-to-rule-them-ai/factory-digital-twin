@@ -13,7 +13,8 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FactoryDef, Scenario, ScenarioResult, Selection, Sim, SimSnapshot } from '@/types/factory';
 import { baselineScenario, samplePlant } from '@/data/samplePlant';
-import { createSim, runScenarioAvg } from '@/sim';
+import { createSim } from '@/sim';
+import { runScenarioAvgAsync } from '@/sim/runAsync';
 
 /** Sim-minutes per real second. */
 export const SPEEDS = [1, 10, 60, 300] as const;
@@ -145,13 +146,10 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   runComparison: async (scenarios, days = 7) => {
     const list = scenarios ?? [get().scenario, get().scenarioDraft];
     set({ comparing: true });
-    const results: ScenarioResult[] = [];
-    for (const sc of list) {
-      // Yield to the browser between runs so the UI can show progress.
-      await new Promise((r) => setTimeout(r, 0));
-      const seeds = Array.from({ length: COMPARE_SEEDS }, (_, i) => get().seed + i);
-      results.push(runScenarioAvg(get().factory, sc, days, seeds));
-    }
+    // Runs in Web Workers (in parallel), so the scene and the panels keep moving meanwhile.
+    const seeds = Array.from({ length: COMPARE_SEEDS }, (_, i) => get().seed + i);
+    const factory = get().factory;
+    const results = await Promise.all(list.map((sc) => runScenarioAvgAsync(factory, sc, days, seeds)));
     set((s) => ({ comparison: [...s.comparison, ...results], comparing: false }));
   },
   clearComparison: () => set({ comparison: [] }),

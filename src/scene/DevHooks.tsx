@@ -1,6 +1,6 @@
 /**
  * Dev-only handles for scripted screenshots / debugging: `window.__twin` (the store) and
- * `window.__twinCamera` ({ zoom, focus(x, z) }). No-op in production builds.
+ * `window.__twinCamera` ({ zoom, focus(x, z) }). In production builds only with `?debug` in the URL.
  */
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
@@ -20,7 +20,7 @@ export default function DevHooks() {
   const camera = useThree((s) => s.camera);
   const three = useThree();
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
+    if (!import.meta.env.DEV && !new URLSearchParams(window.location.search).has('debug')) return;
     window.__twin = useTwinStore;
     window.__twinThree = three;
     window.__twinCamera = {
