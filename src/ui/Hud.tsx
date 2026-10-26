@@ -26,6 +26,7 @@ import './styles/site.css';
 import './styles/ptable.css';
 import { SiteRail } from './site/SiteRail';
 import { PieceTable } from './site/PieceTable';
+import AgentPanel from '@/agent/AgentPanel';
 import MobileHud from './mobile/MobileHud';
 import { useIsMobile, useMediaQuery } from '@/lib/device';
 
@@ -73,6 +74,7 @@ function DesktopHud() {
       {!mapOpen && pieceTable && <PieceTable key={`table-${pieceTable}`} siteId={pieceTable} />}
       {!mapOpen && <SceneControls />}
       {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : !mapOpen && <DetailsPanel />}
+      <AgentPanel />
     </div>
   );
 }

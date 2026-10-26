@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import {
   CHANGES,
   baseSetup,
+  setupAfter,
   candidatePolicies,
   changeById,
   daysSaved,
@@ -44,11 +45,11 @@ export interface PlanState {
   apply(id: string): void;
   /** Take an applied change back off and plan again. */
   remove(id: string): void;
+  /** Replace all applied changes (the agent's "apply"), and plan again. */
+  setApplied(ids: string[]): void;
 }
 
 let gen = 0;
-
-const setupFor = (applied: string[]) => applied.reduce((s, id) => changeById(id)?.apply(s) ?? s, baseSetup());
 
 export const usePlan = create<PlanState>()((set, get) => ({
   applied: [],
@@ -97,12 +98,17 @@ export const usePlan = create<PlanState>()((set, get) => ({
   apply: (id) => {
     if (get().applied.includes(id) || !changeById(id)) return;
     const applied = [...get().applied, id];
-    set({ applied, setup: setupFor(applied) });
+    set({ applied, setup: setupAfter(applied) });
+    void get().make();
+  },
+  setApplied: (ids) => {
+    const applied = ids.filter((id, i) => changeById(id) && ids.indexOf(id) === i);
+    set({ applied, setup: setupAfter(applied) });
     void get().make();
   },
   remove: (id) => {
     const applied = get().applied.filter((x) => x !== id);
-    set({ applied, setup: setupFor(applied) });
+    set({ applied, setup: setupAfter(applied) });
     void get().make();
   },
 }));

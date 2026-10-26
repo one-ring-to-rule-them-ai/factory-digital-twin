@@ -25,6 +25,13 @@ which molds limit it, factory changes that would make it faster (each tried in t
 plans again with it), and a day-by-day calendar of every mold. "Watch the plan" plays it live on the
 map and in 3D, and finishes on the days the plan says.
 
+**Ask.** "Ask" in the top bar opens a chat with Pourline's agent (Claude, through the Claude Agent
+SDK on the test server's Claude login). It answers from the planner's numbers ("why is the plan
+faster?", "what if a footing mold breaks?", "when is C1 installed?"), and when asked it changes the
+plan, opens a screen or a piece, or plays the plan; the app follows. It has no file, shell or web
+tools, only Pourline's own. Run it locally with `npm run agent` (port 8787; `npm run dev` proxies
+`/api` to it); it needs a Claude Code login on the machine.
+
 **All pieces.** On a site, "All … pieces" in the left panel opens a table of every piece of the
 building: erection order, mark, type, bay, where it comes from, size, weight, concrete, the mold it
 was cast in, and when it was cast, delivered and installed, plus where it is now. Search, filter and

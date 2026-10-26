@@ -536,3 +536,82 @@
     display: none !important;
   }
 }
+.ui-hud .ui-btn.is-active.ui-ask-btn,
+.ui-hud .ui-btn.is-active.ui-plan-btn {
+  background: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: var(--paper) !important;
+}
+/* Narrow bars: the Ask button keeps its icon only. */
+@media (max-width: 1280px) {
+  .ui-ask-btn span {
+    display: none;
+  }
+  .ui-ask-btn {
+    padding: 0 9px !important;
+  }
+}
+
+/*
+ * The bar gets fuller with Plan and Ask. The numbers never run under the controls (they shrink
+ * first), and the controls drop words for icons as the window narrows: the sample flag keeps
+ * "Sample", then Ask, then Plan and What if? show icons only.
+ */
+.ui-topbar .ui-numbers {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+@media (max-width: 1600px) {
+  .ui-sample-word {
+    display: none;
+  }
+}
+@media (max-width: 1440px) {
+  .ui-ask-btn span {
+    display: none;
+  }
+  .ui-ask-btn {
+    padding: 0 9px !important;
+  }
+}
+@media (max-width: 1366px) {
+  .ui-topbar .ui-btn-label {
+    display: none;
+  }
+  .ui-plan-btn,
+  .ui-topbar .ui-btn-primary {
+    padding: 0 9px !important;
+  }
+}
+/* The last number (bottleneck, or what the site waits for) gives way first, ending in "…". */
+.ui-topbar .ui-numbers > * {
+  flex: none;
+}
+.ui-topbar .ui-numbers > .ui-num-bn {
+  flex: 0 1 auto;
+  min-width: 90px;
+  overflow: hidden;
+}
+.ui-topbar .ui-num-bn .ui-num-k,
+.ui-topbar .ui-num-bn .ui-num-v,
+.ui-topbar .ui-num-bn .ui-num-v > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1280px) {
+  .ui-numbers.is-site > div:first-child {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .ui-numbers:not(.is-site) > div:nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .ui-topbar .ui-numbers > :not(.ui-num-bn) .ui-num-v small {
+    display: none;
+  }
+}

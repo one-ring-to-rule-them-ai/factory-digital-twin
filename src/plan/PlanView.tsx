@@ -24,7 +24,19 @@ import './plan.css';
 const START_DAY = 1;
 const days = (n: number) => `${Math.round(n)} ${Math.round(n) === 1 ? 'day' : 'days'}`;
 
+/** Start planning quietly a few seconds after the app opens, so the plan is ready when asked for. */
+let warmed = false;
+function usePlanAhead() {
+  useEffect(() => {
+    if (warmed) return;
+    warmed = true;
+    const id = window.setTimeout(() => usePlan.getState().status === 'idle' && void usePlan.getState().make(), 4000);
+    return () => window.clearTimeout(id);
+  }, []);
+}
+
 export default function PlanView() {
+  usePlanAhead();
   const open = useTwinStore((s) => s.planOpen);
   const status = usePlan((s) => s.status);
   const make = usePlan((s) => s.make);

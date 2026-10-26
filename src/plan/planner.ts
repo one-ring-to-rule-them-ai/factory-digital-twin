@@ -174,7 +174,8 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
 /** The plans the planner tries. */
 export function candidatePolicies(): Policy[] {
   const out: Policy[] = [];
-  for (const leadDays of [4, 8, 30]) for (const biasDays of [-4, -2, 0, 2, 4]) out.push({ leadDays, biasDays });
+  // Calling off only 4 days ahead never won in tests: the molds ran out of work.
+  for (const leadDays of [8, 30]) for (const biasDays of [-4, -2, 0, 2, 4]) out.push({ leadDays, biasDays });
   return out;
 }
 
@@ -190,31 +191,54 @@ export function better(a: PlanOutcome, b: PlanOutcome): boolean {
 
 export const pickBest = (runs: PlanOutcome[]): PlanOutcome => runs.reduce((best, r) => (better(r, best) ? r : best));
 
-/** A change to the factory the planner can suggest. */
+/** A change to the factory: suggested by the planner, added on the plan screen, or asked for in the agent chat. */
 export interface Change {
+  /** Also its description: `molds:<kind>:<+n|-n>`, `shifts:<1|2|3>`, `steam:on`, `trucks:<n>`. */
   id: string;
-  /** "1 more column mold". */
+  /** "2 more column molds". */
   label: string;
   apply(s: PlanSetup): PlanSetup;
 }
 
-const addMolds = (k: MoldKind, n: number, label: string): Change => ({
-  id: `molds-${k}-${n}`,
-  label,
-  apply: (s) => ({ ...s, molds: { ...s.molds, [k]: s.molds[k] + n } }),
-});
+/** What each kind of mold makes for these buildings (also in planLook; here so the planner runs without the UI). */
+const MOLD_WORD: Partial<Record<MoldKind, [string, string]>> = {
+  stairMold: ['footing mold', 'footing molds'],
+  columnMold: ['column mold', 'column molds'],
+  beamMold: ['beam mold', 'beam molds'],
+  slabBed: ['purlin bed', 'purlin beds'],
+};
+
+/** Turn a change id into the change it describes, or undefined if it is not one. */
+export function changeById(id: string): Change | undefined {
+  const [what, a, b] = id.split(':');
+  if (what === 'molds' && a && MOLD_WORD[a as MoldKind] && b && /^[+-]\d+$/.test(b)) {
+    const k = a as MoldKind;
+    const n = Number(b);
+    const [one, many] = MOLD_WORD[k]!;
+    const label =
+      n >= 0 ? `${n} more ${n === 1 ? one : many}` : `${-n} ${-n === 1 ? one : many} out of service`;
+    return { id, label, apply: (s) => ({ ...s, molds: { ...s.molds, [k]: Math.max(1, s.molds[k] + n) } }) };
+  }
+  if (what === 'shifts' && (a === '1' || a === '2' || a === '3')) {
+    const n = Number(a) as 1 | 2 | 3;
+    return { id, label: n === 3 ? 'A third shift' : n === 1 ? 'One shift only' : 'Two shifts', apply: (s) => ({ ...s, shiftsPerDay: n }) };
+  }
+  if (what === 'steam' && a === 'on') return { id, label: 'Steam curing', apply: (s) => ({ ...s, steamCuring: true }) };
+  if (what === 'trucks' && a && /^\d+$/.test(a)) {
+    const n = Math.max(1, Math.min(6, Number(a)));
+    return { id, label: `${n} ${n === 1 ? 'truck' : 'trucks'}`, apply: (s) => ({ ...s, trucks: n }) };
+  }
+  return undefined;
+}
 
 /** Changes worth trying: more of each mold the sites use, a third shift, steam curing. */
-export const CHANGES: Change[] = [
-  addMolds('stairMold', 2, '2 more footing molds'),
-  addMolds('columnMold', 2, '2 more column molds'),
-  addMolds('beamMold', 2, '2 more beam molds'),
-  addMolds('slabBed', 2, '2 more purlin beds'),
-  { id: 'shift-3', label: 'A third shift', apply: (s) => ({ ...s, shiftsPerDay: 3 }) },
-  { id: 'steam', label: 'Steam curing', apply: (s) => ({ ...s, steamCuring: true }) },
-];
+export const CHANGES: Change[] = ['molds:stairMold:+2', 'molds:columnMold:+2', 'molds:beamMold:+2', 'molds:slabBed:+2', 'shifts:3', 'steam:on'].map(
+  (id) => changeById(id)!,
+);
 
-export const changeById = (id: string) => CHANGES.find((c) => c.id === id);
+/** The factory setup after a list of changes (later ones win where they overlap). */
+export const setupAfter = (ids: readonly string[], from: PlanSetup = baseSetup()): PlanSetup =>
+  ids.reduce((s, id) => changeById(id)?.apply(s) ?? s, from);
 
 /** Days between two outcomes (positive = `b` finishes sooner). */
 export const daysSaved = (a: PlanOutcome, b: PlanOutcome) =>

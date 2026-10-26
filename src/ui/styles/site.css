@@ -326,3 +326,11 @@
 .ui-places button[aria-label='Map'] {
   padding: 0 6px !important;
 }
+/* Compact frame (short or narrow windows): the Factory tab drops its icon so every place fits. */
+.ui-hud.is-compact .ui-places button:not([aria-label='Map']) svg {
+  display: none;
+}
+.ui-hud.is-compact .ui-places button {
+  padding: 0 5px !important;
+  font-size: 10.5px;
+}

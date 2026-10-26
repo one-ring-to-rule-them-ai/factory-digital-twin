@@ -5,12 +5,13 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Building2, CalendarRange, Check, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
+import { Building2, CalendarRange, Check, MessageCircle, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
 import { Mark } from '../primitives';
 import { KeyChips } from './KeyChips';
+import { useAgent } from '@/agent/useAgent';
 
 export function MobileTopBar({
   inlineChips,
@@ -111,6 +112,20 @@ function PlaceMenu() {
               <small>What to cast each day, so both buildings finish soonest</small>
             </span>
             {planOpen && <Check size={16} />}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              useAgent.getState().setOpen(true);
+            }}
+          >
+            <MessageCircle size={16} />
+            <span>
+              <b>Ask Pourline</b>
+              <small>Why the plan, what if, change it</small>
+            </span>
           </button>
           <button type="button" role="menuitemradio" aria-checked={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => go('factory')}>
             <Factory size={16} />

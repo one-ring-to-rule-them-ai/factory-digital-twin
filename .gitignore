@@ -8,3 +8,4 @@ screenshots
 .DS_Store
 .shots
 !docs/screenshots/
+dist-agent

@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import { CalendarRange, Check, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
+import { CalendarRange, Check, MessageCircle, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
@@ -13,6 +13,7 @@ import { baselineScenario } from '@/data/samplePlant';
 import { bottleneckTitle } from '@/sim/bottleneck';
 import { finishedWithin } from './lookup';
 import { Mark, Segmented } from './primitives';
+import { useAgent } from '@/agent/useAgent';
 
 export const PRODUCT_NAME = 'Pourline';
 
@@ -28,6 +29,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
       <Playback />
       <Clock />
       <PlanButton />
+      <AskButton />
       <button
         type="button"
         className={clsx('ui-btn ui-btn-primary', whatIfOpen && 'is-active')}
@@ -35,7 +37,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
         aria-pressed={whatIfOpen}
       >
         <FlaskConical size={15} />
-        What if?
+        <span className="ui-btn-label">What if?</span>
       </button>
     </header>
   );
@@ -54,7 +56,24 @@ function PlanButton() {
       title="What the plant should cast each day so both buildings finish soonest"
     >
       <CalendarRange size={15} />
-      Plan
+      <span className="ui-btn-label">Plan</span>
+    </button>
+  );
+}
+
+/** Opens the agent chat. */
+function AskButton() {
+  const open = useAgent((s) => s.open);
+  return (
+    <button
+      type="button"
+      className={clsx('ui-btn ui-ask-btn', open && 'is-active')}
+      onClick={() => useAgent.getState().setOpen(!open)}
+      aria-pressed={open}
+      title="Ask about the plan: why, what if, change it"
+    >
+      <MessageCircle size={15} />
+      <span>Ask</span>
     </button>
   );
 }

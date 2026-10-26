@@ -14,6 +14,7 @@ import { MobileTopBar } from './MobileTopBar';
 import { BottomSheet, type SheetTab, type Snap, type SnapHeights } from './BottomSheet';
 import { SheetPane } from './SheetPanes';
 import { PieceTable } from '../site/PieceTable';
+import AgentPanel from '@/agent/AgentPanel';
 import '../styles/mobile.css';
 
 function useViewport() {
@@ -164,6 +165,7 @@ export default function MobileHud() {
           {pieceTable && <PieceTable key={`table-${pieceTable}`} siteId={pieceTable} />}
         </>
       )}
+      <AgentPanel />
     </div>
   );
 }
