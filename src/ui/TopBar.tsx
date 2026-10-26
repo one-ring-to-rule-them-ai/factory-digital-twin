@@ -11,7 +11,7 @@ import { Segmented } from './primitives';
 
 export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf(): void }) {
   return (
-    <header className="ui-topbar card">
+    <header className="ui-topbar card" data-occlude="top">
       <div className="ui-brand">
         <span className="ui-logo" aria-hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
@@ -25,12 +25,12 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
       <SearchBox />
       <SiteSelector />
       <span className="ui-sample-badge" title="All numbers are made up for this prototype">
-        Sample data
+        Sample<span className="ui-sample-word"> data</span>
       </span>
       <span className="ui-spacer" />
       <button type="button" className={clsx('ui-btn ui-btn-primary', whatIfOpen && 'is-active')} onClick={onWhatIf}>
         <FlaskConical size={15} />
-        What if?
+        <span className="ui-btn-text">What if?</span>
       </button>
       <Playback />
       <Clock />
@@ -88,7 +88,7 @@ function SearchBox() {
       <input
         ref={input}
         value={q}
-        placeholder="Search pieces, steps, cranes, trucks…"
+        placeholder="Search pieces, trucks…"
         onChange={(e) => run(e.target.value)}
         onFocus={() => q && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import type { CraneDef } from '@/types/factory';
 import { craneStatusColor, palette } from '@/lib/theme';
 import { geo, mat } from './materials';
@@ -41,7 +41,7 @@ function Crane({ def }: { def: CraneDef }) {
 
   useFrame((_, dt) => {
     const st = useTwinStore.getState();
-    const c = st.snapshot.cranes[def.id];
+    const c = liveSnapshot().cranes[def.id];
     const s = state.current;
     const f = damp(4, dt);
     if (c) {
@@ -86,7 +86,7 @@ function Crane({ def }: { def: CraneDef }) {
         // Ground rails for the gantry legs.
         <group>
           {[z0, z1].map((z) => (
-            <Box key={z} p={[(runway.xMin + runway.xMax) / 2, 0, z]} s={[runway.xMax - runway.xMin + 8, 0.15, 0.5]} m={mat.dark} shadow={false} />
+            <Box key={z} p={[(runway.xMin + runway.xMax) / 2, 0, z]} s={[runway.xMax - runway.xMin + 4, 0.08, 0.3]} m={mat.steelLight} shadow={false} />
           ))}
         </group>
       )}

@@ -75,10 +75,11 @@ export function assignCrane(cranes: CraneRt[], req: CraneReq): CraneRt | undefin
   return best;
 }
 
-function takeNext(c: CraneRt): CraneReq | undefined {
+function takeNext(c: CraneRt, allow?: (r: CraneReq) => boolean): CraneReq | undefined {
   let bi = -1;
   for (let i = 0; i < c.queue.length; i++) {
     const r = c.queue[i]!;
+    if (allow && !allow(r)) continue;
     const b = bi >= 0 ? c.queue[bi]! : undefined;
     if (!b || r.priority > b.priority || (r.priority === b.priority && r.createdAt < b.createdAt)) bi = i;
   }
@@ -98,11 +99,20 @@ function moveTo(c: CraneRt, target: Vec2, dt: number): boolean {
 /** Hook height during a hook phase: down to the load and back up (V shape over 0..1). */
 const hookV = (top: number, f: number): number => top - (top - HOOK_LOW) * (1 - Math.abs(2 * f - 1));
 
-/** Advance one crane by `dt` minutes. Call only while it can work (enabled, on shift, not down). */
-export function stepCrane(c: CraneRt, dt: number, t: number, stationWaits: (stationId: string, w: number) => void): void {
+/**
+ * Advance one crane by `dt` minutes. Call only while it can work (enabled, not down). Off shift
+ * pass `allow` to only start lifts that cannot wait (concrete for a pour in progress).
+ */
+export function stepCrane(
+  c: CraneRt,
+  dt: number,
+  t: number,
+  stationWaits: (stationId: string, w: number) => void,
+  allow?: (r: CraneReq) => boolean,
+): void {
   const top = travelHeight(c);
   if (!c.cur) {
-    const next = takeNext(c);
+    const next = takeNext(c, allow);
     if (!next) {
       c.status = 'idle';
       c.hookY = top;

@@ -5,7 +5,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { peekDisplayed } from './registry';
 import { damp, dampAngle, selectHandlers } from './util';
 
@@ -54,7 +54,7 @@ export default function Workers() {
   const stationIndex = useMemo(() => new Map(factory.stations.map((s, i) => [s.id, i])), [factory]);
 
   useFrame(({ clock }, dt) => {
-    const snap = useTwinStore.getState().snapshot;
+    const snap = liveSnapshot();
     const f = damp(3.5, dt);
     let n = 0;
     const seen = new Set<string>();

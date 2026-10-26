@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { PIECE_TYPES, type Piece, type PieceType, type SimSnapshot } from '@/types/factory';
 import { palette, pieceColor, statusColor, moldStatusColor } from '@/lib/theme';
 import { buildPieceGeometries, visualHeight } from './pieceGeometry';
@@ -56,13 +56,14 @@ const colors = {
   curing: new THREE.Color(moldStatusColor.curing),
   ready: new THREE.Color(statusColor.ok),
 };
-// Theme piece colours, pulled a bit toward darker concrete so pieces read on the light floor.
-const typeColor = Object.fromEntries(
-  PIECE_TYPES.map((t) => [t, new THREE.Color(pieceColor[t]).lerp(new THREE.Color('#8e96a3'), 0.3)]),
-) as Record<
+// Pieces carry the colour: one strong tint per type (see the legend).
+const typeColor = Object.fromEntries(PIECE_TYPES.map((t) => [t, new THREE.Color(pieceColor[t])])) as Record<
   PieceType,
   THREE.Color
 >;
+
+/** Progress rings show from this camera zoom on (and always for the selected / hovered piece or mold). */
+export const RING_ZOOM = 15;
 
 const tmpObj = new THREE.Object3D();
 const tmpCol = new THREE.Color();
@@ -104,9 +105,10 @@ export default function Pieces() {
   const cageIds = useRef<Record<PieceType, string[]>>(Object.fromEntries(PIECE_TYPES.map((t) => [t, []])) as never);
   const disp = useRef(new Map<string, Disp>());
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const st = useTwinStore.getState();
-    const snap = st.snapshot;
+    const snap = liveSnapshot();
+    const near = ((state.camera as THREE.OrthographicCamera).zoom || 1) >= RING_ZOOM;
     const sel = st.selection;
     const hov = st.hover;
     const f = damp(5, dt);
@@ -217,15 +219,18 @@ export default function Pieces() {
         }
       }
 
-      // Progress rings: casting (blue), curing (purple), ready to demold (green).
+      // Progress rings: casting (blue), curing (purple), ready to demold (green). Close up they lie
+      // flat on the piece; zoomed out only the selected / hovered one shows, floating above it.
       const ready = (p.stage === 'curing' && p.progress >= 1) || (p.stage === 'demolding' && p.status === 'waiting');
-      if (look === 'cast' || (p.stage === 'curing' && p.status !== 'moving') || ready) {
+      const focus = isSel || isHov || (!!p.moldId && (sel?.kind === 'mold' && sel.id === p.moldId));
+      if ((near || focus) && (look === 'cast' || (p.stage === 'curing' && p.status !== 'moving') || ready)) {
         ringQueue.push({
           x: d.pos.x,
-          y: d.pos.y + lift + h + 1.6,
+          y: d.pos.y + lift + h + (near ? 0.06 : 1.6),
           z: d.pos.z,
           progress: ready ? 1 : Math.max(0.02, Math.min(1, p.progress)),
           color: ready ? colors.ready : look === 'cast' ? colors.casting : colors.curing,
+          flat: near,
         });
       }
     }

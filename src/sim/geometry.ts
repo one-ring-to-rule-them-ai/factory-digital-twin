@@ -62,9 +62,17 @@ export function stackPos(origin: Vec2, i: number, o: StackOpts): Vec3 {
     : { x: origin.x, y: layer * o.dy, z: origin.z + off };
 }
 
-/** A line of waiting molds running south (+z) from the queue point. */
+/** Waiting molds per row before the next ones go up onto a buffer rack level. */
+const QUEUE_ROW = 3;
+
+/**
+ * Waiting molds: a short line running south (+z) from the queue point; longer queues stack on
+ * buffer rack levels above it, so extra molds stay inside the hall instead of spilling onto the road.
+ */
 export function moldQueuePos(origin: Vec2, i: number): Vec3 {
-  return { x: origin.x, y: 0, z: origin.z + i * 4.2 };
+  const k = i % QUEUE_ROW;
+  const level = Math.floor(i / QUEUE_ROW);
+  return { x: origin.x, y: level * 1.3, z: origin.z + k * 4.2 };
 }
 
 /** Widths used to band the mold store by kind (one row per kind, molds stacked in a row). */

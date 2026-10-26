@@ -1,5 +1,5 @@
 /** Bottom-right: tabbed list of stations, cranes, molds and trucks. Click a row to select it. */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import type { FactoryDef, Selection, SimSnapshot } from '@/types/factory';
@@ -18,6 +18,7 @@ import {
   type PillSpec,
 } from './lookup';
 import { Bar, Pill } from './primitives';
+import { bottleneckTitle } from '@/sim/bottleneck';
 
 type Tab = 'stations' | 'cranes' | 'molds' | 'trucks';
 
@@ -52,6 +53,17 @@ export function ResourceList({ collapsed, onToggle }: { collapsed: boolean; onTo
   };
 
   const rows = buildRows(tab, snap, factory, pieceMark);
+  const body = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  // Fade the bottom edge while there are rows below the fold.
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    return () => el.removeEventListener('scroll', check);
+  }, [tab, collapsed, rows.length]);
 
   return (
     <section className={clsx('ui-list card', collapsed && 'is-collapsed')} aria-label="Resources">
@@ -78,7 +90,7 @@ export function ResourceList({ collapsed, onToggle }: { collapsed: boolean; onTo
         </button>
       </header>
       {!collapsed && (
-        <div className="ui-list-body">
+        <div className={clsx('ui-list-body', more && 'has-more')} ref={body}>
           {rows.map((r) => {
             const on = selection?.kind === r.sel.kind && selection.id === r.sel.id;
             return (
@@ -126,11 +138,14 @@ function buildRows(
       return factory.stations.map((def) => {
         const st = snap.stations[def.id];
         const q = st?.queue.length ?? 0;
-        const isBn = snap.bottleneck?.stationId === def.id;
+        const bn = snap.bottleneck;
+        const isBn = bn?.stationId === def.id;
+        // When the limit is a resource at this step (molds, a crane), name it rather than the step.
+        const bnName = isBn && bn.cause !== 'station' ? bottleneckTitle(factory, bn) : 'Bottleneck';
         return {
           sel: { kind: 'station', id: def.id },
           name: `${def.step}. ${stageShortLabel[def.kind]}`,
-          flag: isBn ? 'Bottleneck' : undefined,
+          flag: isBn ? bnName : undefined,
           info: (
             <>
               <span style={{ color: q > 0 && st?.queueAlert !== 'ok' ? statusColor[st?.queueAlert === 'critical' ? 'bad' : 'warn'] : undefined }}>
@@ -166,9 +181,11 @@ function buildRows(
       return Object.values(snap.molds).map((m) => {
         const piece = m.pieceId ? snap.pieces.find((p) => p.id === m.pieceId) : undefined;
         const curing = piece?.stage === 'curing';
+        const bn = snap.bottleneck;
         return {
           sel: { kind: 'mold', id: m.id },
           name: `${moldCode(m.id)} · ${moldKindName(m.kind)}`,
+          flag: bn?.cause === 'molds' && bn.resourceId === m.kind ? 'Bottleneck' : undefined,
           info: piece ? `${piece.mark} · ${stageShortLabel[piece.stage]}` : 'Empty, ready for prep',
           pill: moldPill(m),
           bar: curing ? piece.progress : m.utilization,
@@ -189,7 +206,7 @@ function buildRows(
               t.status === 'parked'
                 ? 'At the plant'
                 : t.status === 'loading'
-                  ? `${t.pieceIds.length} pieces · ${t.loadT.toFixed(0)} t`
+                  ? `${t.pieceIds.length} piece${t.pieceIds.length === 1 ? '' : 's'} · ${t.loadT.toFixed(0)} t`
                   : `${projectName(factory, t.projectId)}${t.eta !== undefined && t.eta > snap.t ? ` · ${formatDuration(t.eta - snap.t)}` : ''}`,
             pill: truckPill(t),
             bar: moving ? t.progress : t.loadT / def.capacityT,

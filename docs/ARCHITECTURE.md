@@ -30,8 +30,10 @@ src/scene (3D, reads snapshot)   src/ui (HUD cards, reads snapshot + factory)
 ```
 
 `useSimTicker()` (mounted once in `App`) runs a `requestAnimationFrame` loop: each frame it calls
-`sim.step(realSeconds * speed)` and stores a fresh `snapshot`. `speed` is **sim-minutes per real
-second**, one of `SPEEDS = [1, 10, 60, 300]`.
+`sim.step(realSeconds * speed)`. The 3D scene animates from the newest frame (`liveSnapshot()`);
+the store's `snapshot`, which the HUD renders, is published about 7 times a second. `speed` is
+**sim-minutes per real second**, one of `SPEEDS = [1, 10, 60, 300]`. While paused the canvas renders
+on demand only.
 
 ## Contracts (`src/types/factory.ts`)
 
@@ -107,15 +109,22 @@ Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
    (`npx vite --port 5182 --strictPort`). Put screenshots in `screenshots/` (git-ignored).
 6. All on-screen data is sample data: keep a visible "Sample data" label; site name
    "Sample precast plant"; no real company names, logos or branding.
-7. Performance: read the snapshot in `useFrame` via `useTwinStore.getState()` when animating;
-   subscribe with narrow selectors in React components.
+7. Performance: read the newest frame in `useFrame` via `liveSnapshot()` when animating;
+   subscribe with narrow selectors in React components. HUD panels that cover the scene carry
+   `data-occlude="top|right|bottom"` so the camera frames the plant in the free space.
 8. Code style: small typed modules, comments only where they help.
 
 ## Simulation behaviour
 
 Fixed sub-steps of at most 1 sim minute; seeded random streams per concern, so what-if runs compare
-fairly. The live sim warms up to Day 3 09:00. Each day `demandPerDay` pieces are planned in orders;
-they flow rebar -> mold prep -> placement -> casting -> curing (~10 h, ~5 h with steam) -> demolding
--> finishing/QC -> yard -> dispatch. Cranes, molds, crews, the batching plant and trucks are shared
-and can break down. The bottleneck scores each limiting resource by on-shift busyness and the wait
-it causes; with the baseline scenario it is the molds tied up in curing. See `src/sim/engine.ts`.
+fairly. The sim starts with finished stock in the yard and warms up to Day 3 09:00. Each day the
+market orders `demandPerDay` pieces; the planner books each mold kind only up to ~1.3 days of what
+the floor has been taking of it and turns the rest away, so the order book stays steady. Pieces flow
+rebar -> mold prep -> placement -> casting -> curing (~10 h, ~7 h with steam; 30 rack places) ->
+demolding -> finishing/QC -> yard -> dispatch. A started pour is finished in overtime; cranes finish
+the lift in hand. Trucks ship full loads within 24 h of the due date, or when waiting for the next
+delivery window would make a piece late. On-time delivery is measured over every piece that came
+due in the window (made or not), lead time from the order. Cranes, molds, crews, the batching plant
+and trucks are shared and can break down. The bottleneck scores each limiting resource (each mold
+kind separately) by on-shift busyness and pressure (orders turned away, waits); in the baseline it is
+the tilting tables (wall panels). What-if runs average 3 seeds. See `src/sim/engine.ts`.

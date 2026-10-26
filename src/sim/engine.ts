@@ -33,7 +33,7 @@ import { MOLD_KINDS, STAGE_ORDER } from '@/types/factory';
 import { makeMolds } from '@/data/samplePlant';
 import { createRng, type Rng } from '@/lib/rng';
 import { MIN_PER_DAY, dayOf, formatDuration, isShiftActive, minuteOfDay } from '@/lib/time';
-import { type Candidate, pickBottleneck } from './bottleneck';
+import { type Candidate, bottleneckTitle, moldKindPlural, pickBottleneck, piecesOfKind } from './bottleneck';
 import { assignCrane, makeCranes, stepCrane } from './cranes';
 import {
   benchSlot,
@@ -82,10 +82,16 @@ export interface RunStats {
   stationBusy: Record<string, number>;
   moldBusy: number;
   craneBusy: number;
+  /** Bottleneck samples by station id, and by `stationId|cause|resourceId` key. */
   bnCount: Record<string, number>;
+  bnKeyCount: Record<string, number>;
+  /** Latest reason per key. */
   bnReason: Record<string, string>;
   bnSamples: number;
   truckTrips: number;
+  truckLoadSum: number;
+  factorySumH: number;
+  turnedAway: number;
 }
 
 const emptyStats = (): RunStats => ({
@@ -100,10 +106,18 @@ const emptyStats = (): RunStats => ({
   moldBusy: 0,
   craneBusy: 0,
   bnCount: {},
+  bnKeyCount: {},
   bnReason: {},
   bnSamples: 0,
   truckTrips: 0,
+  truckLoadSum: 0,
+  factorySumH: 0,
+  turnedAway: 0,
 });
+
+/** Key of a bottleneck: where, what kind of limit, and which resource. */
+export const bottleneckKey = (b: { stationId: string; cause?: string; resourceId?: string }) =>
+  `${b.stationId}|${b.cause ?? ''}|${b.resourceId ?? ''}`;
 
 const isDown = (f?: Failure): boolean => !!f && f.downUntil > 0;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -134,7 +148,10 @@ export class PrecastSim implements Sim {
   readonly cageBuffer: PieceRt[] = [];
   /** Yard stacks, one per layout yard slot. */
   readonly yard: PieceRt[][];
+  /** Per mold kind: on-shift wait for a free mold at mold prep, wait in the plan backlog, and how long cured molds wait for demolding. */
   readonly moldWaits: Record<MoldKind, RollingMean>;
+  readonly backlogWaits: Record<MoldKind, RollingMean>;
+  readonly readyWaits: Record<MoldKind, RollingMean>;
   readonly moldWaitAll = new RollingMean(C.waitWindow);
   /** Per station: crane request waits, and queue waits behind slots blocked by a crane. */
   readonly craneWaitsAt: Record<string, RollingMean> = {};
@@ -143,6 +160,14 @@ export class PrecastSim implements Sim {
   readonly concreteQueueWaits = new RollingMean(C.waitWindow);
   private readonly releaseCap: Record<MoldKind, number>;
   private readonly rackUsed = new Set<number>();
+  /** Pieces per day the floor takes, per mold kind (admission control for the plan). */
+  private readonly bookRate: Record<MoldKind, number>;
+  private releasedSincePlan: Record<MoldKind, number>;
+  /** Per mold kind: share of ordered pieces turned away lately (smoothed over plans). */
+  readonly lostShare: Record<MoldKind, number>;
+  private plans = 0;
+  /** Pieces that came due: due minute, and whether they were delivered by then. */
+  readonly dueLog: { at: number; ok: boolean }[] = [];
   /** Set during a tick when a load was ready but no truck was parked. */
   private noTruck = false;
 
@@ -166,8 +191,12 @@ export class PrecastSim implements Sim {
   finishedToday = 0;
   finishedYesterday = 0;
   deliveredToday = 0;
-  readonly onTimeRecent = new RollingMean(200);
+  bookedToday = 0;
+  turnedAwayToday = 0;
+  turnedAwayTotal = 0;
   readonly leadRecent = new RollingMean(200);
+  readonly factoryRecent = new RollingMean(200);
+  readonly truckLoads = new RollingMean(30);
   private wasOn = false;
   private lastBnAt = -Infinity;
 
@@ -202,8 +231,8 @@ export class PrecastSim implements Sim {
     for (const def of factory.stations) {
       const manual = def.crews > 0;
       const crews = manual ? Math.max(1, Math.round(scenario.crews[def.id] ?? def.crews)) : 0;
-      let slots = manual ? Math.min(def.capacity, crews) : def.capacity;
-      if (def.kind === 'curing') slots = Math.max(def.capacity, this.molds.length);
+      // Curing: the rack has its physical number of places; more molds than places wait outside.
+      const slots = manual ? Math.min(def.capacity, crews) : def.capacity;
       stations[def.kind] = {
         def,
         kind: def.kind,
@@ -225,10 +254,17 @@ export class PrecastSim implements Sim {
     this.stationList = STAGE_ORDER.map((k) => stations[k]);
     this.downstream = [...this.stationList].reverse();
 
-    this.moldWaits = Object.fromEntries(MOLD_KINDS.map((k) => [k, new RollingMean(C.waitWindow)])) as Record<
+    const perKind = () =>
+      Object.fromEntries(MOLD_KINDS.map((k) => [k, new RollingMean(C.waitWindow)])) as Record<MoldKind, RollingMean>;
+    this.moldWaits = perKind();
+    this.backlogWaits = perKind();
+    this.readyWaits = perKind();
+    this.bookRate = Object.fromEntries(MOLD_KINDS.map((k) => [k, Math.max(0, scenario.demandPerDay) * this.kindShare(k)])) as Record<
       MoldKind,
-      RollingMean
+      number
     >;
+    this.releasedSincePlan = this.zeroKinds();
+    this.lostShare = this.zeroKinds();
     this.releaseCap = Object.fromEntries(
       MOLD_KINDS.map((k) => {
         const n = this.molds.filter((m) => m.def.kind === k).length;
@@ -271,6 +307,7 @@ export class PrecastSim implements Sim {
     };
 
     this.yard = L.yardSlots.map(() => []);
+    this.seedStock();
 
     const warm = opts.warmupMinutes ?? 2 * MIN_PER_DAY + 9 * 60;
     this.advance(warm);
@@ -317,12 +354,30 @@ export class PrecastSim implements Sim {
     return 0;
   }
 
-  /** Inside the day's last delivery window? */
-  private isLastWindow(t = this.t): boolean {
-    const m = minuteOfDay(t);
+  /** Start (absolute minute) of the next delivery window after the current one ends. */
+  nextWindowStart(t = this.t): number {
     const ws = this.windows();
-    const last = ws.reduce((a, w) => (w.endHour > a.endHour ? w : a), ws[0]!);
-    return m >= last.startHour * 60 && m < last.endHour * 60;
+    const day0 = Math.floor(t / MIN_PER_DAY) * MIN_PER_DAY;
+    const m = minuteOfDay(t);
+    let after = t;
+    for (const w of ws) if (m >= w.startHour * 60 && m < w.endHour * 60) after = day0 + w.endHour * 60;
+    let best = Infinity;
+    for (let d = 0; d <= 2; d++) {
+      for (const w of ws) {
+        const start = day0 + d * MIN_PER_DAY + w.startHour * 60;
+        if (start >= after && start < best) best = start;
+      }
+    }
+    return best;
+  }
+
+  /** Minutes until the current shift ends (0 off shift, Infinity when the plant runs round the clock). */
+  shiftLeft(t = this.t): number {
+    const s = this.factory.shifts;
+    const len = s.shiftHours * this.scenario.shiftsPerDay * 60;
+    if (len >= MIN_PER_DAY) return Infinity;
+    const since = (minuteOfDay(t) - s.dayStartHour * 60 + MIN_PER_DAY) % MIN_PER_DAY;
+    return since < len ? len - since : 0;
   }
 
   private tick(dt: number) {
@@ -344,6 +399,7 @@ export class PrecastSim implements Sim {
     this.failures(dt, on);
     if (on) this.release();
     this.progressStations(dt, on);
+    this.startCuring();
     this.progressCranes(dt, on);
     this.progressBatching(dt, on);
     for (const st of this.downstream) this.startJobs(st, on);
@@ -381,23 +437,36 @@ export class PrecastSim implements Sim {
   // Plan and release
   // ---------------------------------------------------------------------------
 
-  /** The day's production plan: `demandPerDay` pieces in orders of 3–7 pieces for one project. */
-  private planDay() {
+  /** Share of the demand mix that needs molds of kind `k`. */
+  private kindShare(k: MoldKind): number {
     const f = this.factory;
-    this.planAcc += Math.max(0, this.scenario.demandPerDay);
-    let n = Math.floor(this.planAcc);
-    this.planAcc -= n;
-    const total = n;
+    let share = 0;
+    for (const [type, w] of Object.entries(f.demand.mix)) if (f.pieceTypes[type as Piece['type']].moldKind === k) share += w;
+    return share;
+  }
+
+  private zeroKinds(): Record<MoldKind, number> {
+    return Object.fromEntries(MOLD_KINDS.map((k) => [k, 0])) as Record<MoldKind, number>;
+  }
+
+  /**
+   * Orders of 3–7 pieces for one project each, `n` pieces in all. `accept` decides per piece
+   * whether the plant takes it; `add` receives the accepted ones. Returns the number of orders.
+   */
+  private makeOrders(n: number, orderedAt: number, dueAt: number, accept: (k: MoldKind) => boolean, add: (pr: PieceRt) => void): number {
+    const f = this.factory;
     let orders = 0;
     while (n > 0) {
       const size = Math.min(n, this.rngDemand.int(3, 7));
       n -= size;
-      orders += 1;
-      const orderId = `ORD-${String(1000 + ++this.orderSeq)}`;
+      const orderId = `ORD-${String(1000 + this.orderSeq + 1)}`;
       const project = this.rngDemand.pick(f.projects);
+      let taken = 0;
       for (let i = 0; i < size; i++) {
         const type = this.rngDemand.weighted(f.demand.mix);
         const spec = f.pieceTypes[type];
+        if (!accept(spec.moldKind)) continue;
+        taken += 1;
         const num = ++this.pieceSeq;
         const p: Piece = {
           id: `pc-${num}`,
@@ -405,20 +474,94 @@ export class PrecastSim implements Sim {
           type,
           orderId,
           projectId: project.id,
-          releasedAt: this.t,
-          dueAt: this.t + f.demand.leadTimeDays * MIN_PER_DAY,
+          releasedAt: orderedAt,
+          dueAt,
           stage: 'planned',
           status: 'waiting',
           progress: 0,
           pos: v3(this.st.rebar.def.queueAt),
           late: false,
-          history: [{ stage: 'planned', enteredAt: this.t }],
+          history: [{ stage: 'planned', enteredAt: orderedAt }],
         };
-        this.backlog.push({ p, moldKind: spec.moldKind, orderedAt: this.t, readyAt: this.t, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 });
+        add({ p, moldKind: spec.moldKind, orderedAt, readyAt: orderedAt, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 });
         this.createdTotal += 1;
       }
+      if (taken > 0) {
+        this.orderSeq += 1;
+        orders += 1;
+      }
     }
-    if (total > 0) this.pushEvent('info', `Day ${dayOf(this.t)} plan: ${total} pieces in ${orders} orders`);
+    return orders;
+  }
+
+  /**
+   * The day's production plan. The market asks for `demandPerDay` pieces; the planner books a mold
+   * kind only up to ~1.3 days of what the floor has been taking of it, and turns the rest away.
+   * That keeps the order book (and so lead times and on-time delivery) steady instead of growing
+   * without limit when demand is above capacity.
+   */
+  private planDay() {
+    if (this.plans > 0) {
+      for (const k of MOLD_KINDS) this.bookRate[k] = 0.5 * this.bookRate[k] + 0.5 * this.releasedSincePlan[k];
+    }
+    this.plans += 1;
+    this.releasedSincePlan = this.zeroKinds();
+
+    this.planAcc += Math.max(0, this.scenario.demandPerDay);
+    const n = Math.floor(this.planAcc);
+    this.planAcc -= n;
+    const room = this.zeroKinds();
+    for (const k of MOLD_KINDS) room[k] = Math.ceil(this.bookRate[k] * C.bookAheadDays) + 1;
+    for (const pr of this.backlog) room[pr.moldKind] -= 1;
+    let booked = 0;
+    let turned = 0;
+    const bookedK = this.zeroKinds();
+    const turnedK = this.zeroKinds();
+    const accept = (k: MoldKind) => {
+      if (room[k] <= 0) {
+        turned += 1;
+        turnedK[k] += 1;
+        return false;
+      }
+      room[k] -= 1;
+      booked += 1;
+      bookedK[k] += 1;
+      return true;
+    };
+    const orders = this.makeOrders(n, this.t, this.t + this.factory.demand.leadTimeDays * MIN_PER_DAY, accept, (pr) =>
+      this.backlog.push(pr),
+    );
+    for (const k of MOLD_KINDS) {
+      const asked = bookedK[k] + turnedK[k];
+      if (asked > 0) this.lostShare[k] = 0.5 * this.lostShare[k] + 0.5 * (turnedK[k] / asked);
+    }
+    this.bookedToday = booked;
+    this.turnedAwayToday = turned;
+    this.turnedAwayTotal += turned;
+    if (this.recording) this.stats.turnedAway += turned;
+    if (n > 0) {
+      const away = turned > 0 ? ` · ${plural(turned, 'piece')} turned away, plant booked full` : '';
+      this.pushEvent(turned > 0 ? 'warn' : 'info', `Day ${dayOf(this.t)} plan: ${plural(booked, 'piece')} in ${plural(orders, 'order')}${away}`);
+    }
+  }
+
+  /**
+   * Finished stock already in the yard when the sim starts: orders placed before Day 1 and due over
+   * the first days, so trucks have loads while the empty floor fills up.
+   */
+  private seedStock() {
+    const f = this.factory;
+    const perDay = Math.round(Math.max(0, this.scenario.demandPerDay) * C.startStockShare);
+    if (perDay <= 0 || this.yard.length === 0) return;
+    for (let day = 1; day <= Math.max(1, Math.round(f.demand.leadTimeDays) - 1); day++) {
+      const due = day * MIN_PER_DAY + f.shifts.dayStartHour * 60;
+      this.makeOrders(perDay, due - f.demand.leadTimeDays * MIN_PER_DAY, due, () => true, (pr) => {
+        this.pieces.set(pr.p.id, pr);
+        this.releasedTotal += 1;
+        this.toStation(pr, 'storage', 0);
+        this.placeInYard(pr);
+      });
+    }
   }
 
   /**
@@ -440,6 +583,8 @@ export class PrecastSim implements Sim {
       }
       this.backlog.splice(i, 1);
       ahead[pr.moldKind] += 1;
+      this.releasedSincePlan[pr.moldKind] += 1;
+      this.backlogWaits[pr.moldKind].push(this.t - pr.orderedAt);
       pr.p.releasedAt = this.t;
       this.pieces.set(pr.p.id, pr);
       this.releasedTotal += 1;
@@ -488,6 +633,18 @@ export class PrecastSim implements Sim {
 
   private freeRack(): number {
     for (let i = 0; ; i++) if (!this.rackUsed.has(i)) return i;
+  }
+
+  /** Move cast molds into free curing-rack places, first come first served. */
+  private startCuring() {
+    const st = this.st.curing;
+    while (st.queue.length > 0 && this.rackUsed.size < st.def.capacity) {
+      const pr = st.queue[0]!;
+      pr.rackSlot = this.freeRack();
+      this.rackUsed.add(pr.rackSlot);
+      if (pr.mold) this.markMold(pr.mold, C.rackTransfer);
+      this.startJob(st, pr, this.cycleMinutes(st.def, pr.p.type), this.t + C.rackTransfer, 'work');
+    }
   }
 
   private startJob(st: StationRt, pr: PieceRt, work: number, arriveAt: number, phase: Job['phase'] = 'arrive'): Job {
@@ -565,6 +722,7 @@ export class PrecastSim implements Sim {
         return true;
       }
       case 'demolding': {
+        if (pr.curedAt !== undefined) this.readyWaits[pr.moldKind].push(this.t - pr.curedAt);
         if (pr.mold) this.markMold(pr.mold, C.rackTransfer);
         this.startJob(st, pr, work, this.t + C.rackTransfer);
         if (pr.rackSlot !== undefined) this.rackUsed.delete(pr.rackSlot);
@@ -573,6 +731,8 @@ export class PrecastSim implements Sim {
         return true;
       }
       default: {
+        // Never start a pour that would be cut off by the end of the shift.
+        if (st.kind === 'casting' && this.shiftLeft() < C.castCutoffMin) return false;
         if (pr.mold) this.markMold(pr.mold, 1);
         this.startJob(st, pr, work, this.t + (pr.mold ? 1 : 0));
         if (pr.mold) pr.mold.stationId = st.def.id;
@@ -584,9 +744,11 @@ export class PrecastSim implements Sim {
   private progressStations(dt: number, on: boolean) {
     for (const st of this.downstream) {
       if (st.kind === 'storage' || st.active.length === 0) continue;
-      const canWork = st.manual ? on && !isDown(st.failure) : true;
       for (const job of [...st.active]) {
         job.progressed = false;
+        // A pour that has started is finished in overtime: concrete cannot wait for the morning.
+        const overtime = !on && st.kind === 'casting' && job.batches > 0;
+        const canWork = st.manual ? (on || overtime) && !isDown(st.failure) : true;
         if (!canWork) continue;
         if (job.phase === 'arrive') {
           if (this.t < job.arriveAt) continue;
@@ -651,19 +813,17 @@ export class PrecastSim implements Sim {
       case 'casting': {
         if (m) this.markMold(m, C.rackTransfer);
         this.finishJob(st, job);
-        const curing = this.st.curing;
         this.toStation(pr, 'curing', this.t + C.rackTransfer);
-        pr.rackSlot = this.freeRack();
-        this.rackUsed.add(pr.rackSlot);
         if (m) {
           m.phase = 'curing';
-          m.stationId = curing.def.id;
+          m.stationId = this.st.curing.def.id;
         }
-        this.startJob(curing, pr, this.cycleMinutes(curing.def, pr.p.type), this.t + C.rackTransfer, 'work');
-        pr.p.status = 'inProcess';
+        // Curing starts as soon as the pour ends, if the rack has a free place.
+        this.startCuring();
         return;
       }
       case 'curing':
+        pr.curedAt = this.t;
         this.finishJob(st, job);
         if (m) m.phase = 'ready';
         this.toStation(pr, 'demolding', this.t);
@@ -894,13 +1054,10 @@ export class PrecastSim implements Sim {
         c.status = 'down';
         continue;
       }
-      if (!on) {
-        c.status = 'idle';
-        continue;
-      }
-      stepCrane(c, dt, this.t, (sid, w) => {
-        (this.craneWaitsAt[sid] ??= new RollingMean(C.waitWindow)).push(w);
-      });
+      const waits = (sid: string, w: number) => (this.craneWaitsAt[sid] ??= new RollingMean(C.waitWindow)).push(w);
+      // Off shift a crane finishes the lift in hand and serves pours in progress, nothing else.
+      if (on) stepCrane(c, dt, this.t, waits);
+      else stepCrane(c, dt, this.t, waits, (r) => r.kind === 'bucket');
     }
   }
 
@@ -911,7 +1068,8 @@ export class PrecastSim implements Sim {
       return;
     }
     if (b.status === 'down') b.status = b.cur ? 'mixing' : 'idle';
-    if (!on) return;
+    // Every queued batch belongs to a pour in progress, so off shift the plant still mixes those.
+    if (!on && !b.cur && b.queue.length === 0) return;
     if (b.status === 'idle') {
       const r = b.queue[0];
       if (!r) return;
@@ -969,22 +1127,31 @@ export class PrecastSim implements Sim {
     return this.trucks.find((t) => t.phase === 'toBay' || t.phase === 'atBay');
   }
 
-  /** Project to load next: enough tonnage for a good load, something urgent, or the window ends. */
+  /** In the yard, free, and due soon enough that the building site wants it (or overdue). */
+  private shippable(pr: PieceRt): boolean {
+    return !pr.reserved && pr.readyAt <= this.t && pr.p.dueAt - this.t <= C.shipAheadMin;
+  }
+
+  /**
+   * Project to load next. Precast loads are planned full: a truck goes once a project has a good
+   * load waiting, or when waiting for the next delivery window would make its earliest piece late.
+   */
   private pickProject(capT: number): string | undefined {
     const groups = new Map<string, { t: number; due: number }>();
     for (const pr of this.st.storage.queue) {
-      if (pr.reserved || pr.readyAt > this.t) continue;
+      if (!this.shippable(pr)) continue;
       const g = groups.get(pr.p.projectId) ?? { t: 0, due: Infinity };
       g.t += this.factory.pieceTypes[pr.p.type].weightT;
       g.due = Math.min(g.due, pr.p.dueAt);
       groups.set(pr.p.projectId, g);
     }
-    const closing = this.windowLeft() <= C.windowEndMin && this.isLastWindow();
+    const next = this.nextWindowStart();
     let best: string | undefined;
     let bestDue = Infinity;
     for (const [pid, g] of groups) {
-      const ok =
-        g.t >= C.minLoadShare * capT || g.due - this.t <= C.urgentMin || (closing && g.due - this.t <= 2 * C.urgentMin);
+      const travel = this.factory.projects.find((p) => p.id === pid)?.travelMinutes ?? 30;
+      const lastChance = g.due <= next + travel + C.lastChanceMarginMin;
+      const ok = g.t >= C.minLoadShare * capT || lastChance;
       if (ok && g.due < bestDue) {
         best = pid;
         bestDue = g.due;
@@ -1026,7 +1193,7 @@ export class PrecastSim implements Sim {
     const cap = truck.def.capacityT;
     let next: PieceRt | undefined;
     for (const pr of this.st.storage.queue) {
-      if (pr.reserved || pr.readyAt > this.t || pr.p.projectId !== truck.projectId) continue;
+      if (!this.shippable(pr) || pr.p.projectId !== truck.projectId) continue;
       if (truck.loadT + this.factory.pieceTypes[pr.p.type].weightT > cap + 1e-9) continue;
       if (!next || pr.p.dueAt < next.p.dueAt) next = pr;
     }
@@ -1052,7 +1219,12 @@ export class PrecastSim implements Sim {
     tr.phase = 'toExit';
     tr.path = [{ x: L.truckBay.x, z: roadZ }, { ...L.siteExit }];
     tr.tripsToday += 1;
-    if (this.recording) this.stats.truckTrips += 1;
+    const load = tr.loadT / tr.def.capacityT;
+    this.truckLoads.push(load);
+    if (this.recording) {
+      this.stats.truckTrips += 1;
+      this.stats.truckLoadSum += load;
+    }
     for (const pr of tr.pieces) pr.p.status = 'moving';
     const project = this.factory.projects.find((p) => p.id === tr.projectId);
     this.pushEvent(
@@ -1141,15 +1313,22 @@ export class PrecastSim implements Sim {
       p.late = this.t > p.dueAt;
       p.history.push({ stage: 'delivered', enteredAt: this.t, startedAt: this.t, finishedAt: this.t });
       pr.deliveredAt = this.t;
-      const leadH = (this.t - p.releasedAt) / 60;
-      this.onTimeRecent.push(p.late ? 0 : 1);
+      // Lead time runs from the order; factory time from release to the floor.
+      const leadH = (this.t - pr.orderedAt) / 60;
+      const floorH = (this.t - p.releasedAt) / 60;
+      if (!pr.dueLogged) {
+        pr.dueLogged = true;
+        this.dueLog.push({ at: p.dueAt, ok: !p.late });
+      }
       this.leadRecent.push(leadH);
+      this.factoryRecent.push(floorH);
       this.deliveredTotal += 1;
       this.deliveredToday += 1;
       if (p.late) late += 1;
       if (this.recording) {
         this.stats.delivered += 1;
         this.stats.leadSumH += leadH;
+        this.stats.factorySumH += floorH;
         if (!p.late) this.stats.onTime += 1;
       }
     }
@@ -1317,38 +1496,64 @@ export class PrecastSim implements Sim {
         cause: 'station',
         util: st.util,
         waitMin: st.ownWaits.mean,
-        waitScale: 120,
+        waitScale: 240,
         describe: (pct, wait) =>
           `${name} busy ${pct}% — pieces wait ${wait} for a free crew${down ? ' (station is down now)' : ''}`,
       });
     }
-    const cureMin = (this.scenario.steamCuring && this.st.curing.def.steamCycle
-      ? this.st.curing.def.steamCycle
-      : this.st.curing.def.cycle
-    ).minutes.default;
-    const cureText = `${this.scenario.steamCuring ? 'steam curing' : 'curing'} takes ~${Math.round(cureMin / 60)} h`;
-    // Molds as one resource; the reason names the tightest kind.
-    let tight: MoldKind | undefined;
-    let tightScore = -1;
+    // Each mold kind is its own resource: wall panels can only be cast on tilting tables.
+    const curingId = this.st.curing.def.id;
     for (const k of MOLD_KINDS) {
       const ms = this.molds.filter((m) => m.def.kind === k);
-      if (ms.length === 0) continue;
-      const sc = mean(ms.map((m) => m.effUtil)) + Math.min(1, this.moldWaits[k].mean / 600);
-      if (sc > tightScore) {
-        tightScore = sc;
-        tight = k;
+      const kindName = moldKindPlural(k);
+      const what = piecesOfKind(this.factory, k);
+      if (ms.length === 0) {
+        if (this.kindShare(k) > 0 && this.scenario.demandPerDay > 0) {
+          out.push({
+            stationId: curingId,
+            cause: 'molds',
+            resourceId: k,
+            util: 1,
+            waitMin: 1,
+            waitScale: 1,
+            describe: () => `No ${kindName.toLowerCase()} — ${what} cannot be made`,
+          });
+        }
+        continue;
       }
-    }
-    if (tight) {
+      const type = this.factory.molds.find((d) => d.kind === k)?.fits[0] ?? 'wallPanel';
+      const cureDef = this.scenario.steamCuring && this.st.curing.def.steamCycle ? this.st.curing.def.steamCycle : this.st.curing.def.cycle;
+      const cureH = Math.round((cureDef.minutes[type] ?? cureDef.minutes.default) / 60);
+      const readyMin = this.readyWaits[k].mean;
       out.push({
-        stationId: this.st.curing.def.id,
+        stationId: curingId,
         cause: 'molds',
-        resourceId: tight,
-        util: mean(this.molds.map((m) => m.effUtil)),
-        shownUtil: mean(this.molds.map((m) => m.util)),
-        waitMin: this.moldWaitAll.mean,
+        resourceId: k,
+        util: mean(ms.map((m) => m.effUtil)),
+        shownUtil: mean(ms.map((m) => m.util)),
+        // Orders wait in the plan for this kind, then for a free mold at mold prep.
+        waitMin: this.backlogWaits[k].mean + this.moldWaits[k].mean,
+        waitScale: 720,
+        // Pressure: orders of this kind turned away because it is booked full, or pieces queuing for a mold.
+        pressure: Math.max(Math.min(1, this.lostShare[k] * 1.5), Math.min(1, this.moldWaits[k].mean / 600)),
+        describe: (pct, wait) =>
+          readyMin >= 90
+            ? `${kindName} (${what}) busy ${pct}% — curing takes ~${cureH} h, then they stand cured ~${Math.round(readyMin / 60)} h until the demold crew is on shift`
+            : `${kindName} (${what}) busy ${pct}% — orders wait ${wait} for a free one; curing takes ~${cureH} h`,
+      });
+    }
+    // The curing rack has a fixed number of places.
+    {
+      const st = this.st.curing;
+      out.push({
+        stationId: curingId,
+        cause: 'station',
+        resourceId: 'rack',
+        util: this.rackUsed.size / Math.max(1, st.def.capacity),
+        shownUtil: st.util,
+        waitMin: Math.max(0, st.waits.mean - C.rackTransfer),
         waitScale: 120,
-        describe: (pct, wait) => `Molds busy ${pct}% — pieces wait ${wait} for a free mold; ${cureText}`,
+        describe: (pct, wait) => `Curing rack ${pct}% full — cast molds wait ${wait} for a free place`,
       });
     }
     for (const c of this.cranes) {
@@ -1389,14 +1594,19 @@ export class PrecastSim implements Sim {
       describe: (pct, wait) => `Batching plant busy ${pct}% — casting waits ${wait} for concrete`,
     });
     {
+      // Pressure on the fleet: loads that had to go found no truck, and finished pieces going late in the yard.
+      let lateInYard = 0;
+      for (const pr of this.st.storage.queue) if (pr.p.dueAt < this.t) lateInYard += 1;
       out.push({
         stationId: this.st.dispatch.def.id,
         cause: 'trucks',
         resourceId: 'trucks',
         util: this.trucks.length ? this.truckUtil : 1,
+        // Share of time a load that had to go found no truck, as minutes per hour.
         waitMin: this.truckShort * 60,
-        waitScale: 60,
-        describe: (pct) => `Trucks out ${pct}% of the time — loads wait for a free truck`,
+        waitScale: 30,
+        pressure: Math.max(Math.min(1, this.truckShort * 2), Math.min(1, lateInYard / 4)),
+        describe: (pct) => `Trucks out ${pct}% of the time — ready loads wait for a free truck`,
       });
     }
     return out;
@@ -1406,18 +1616,51 @@ export class PrecastSim implements Sim {
     const prev = this.bottleneck;
     const next = pickBottleneck(this.candidates(), prev);
     this.bottleneck = next;
-    if (next && on && (!prev || prev.stationId !== next.stationId || prev.cause !== next.cause || prev.resourceId !== next.resourceId)) {
-      const st = this.factory.stations.find((s) => s.id === next.stationId);
-      if (prev) this.pushEvent('warn', `Bottleneck moved to ${st?.name ?? next.stationId}: ${next.reason}`, 'station', next.stationId);
+    if (next && on && prev && bottleneckKey(prev) !== bottleneckKey(next)) {
+      this.pushEvent('warn', `Bottleneck moved to ${bottleneckTitle(this.factory, next)}: ${next.reason}`, 'station', next.stationId);
     }
-    if (this.recording && on && next) {
+    if (this.recording && on) {
       this.stats.bnSamples += 1;
-      this.stats.bnCount[next.stationId] = (this.stats.bnCount[next.stationId] ?? 0) + 1;
-      this.stats.bnReason[next.stationId] = next.reason;
+      if (next) {
+        const key = bottleneckKey(next);
+        this.stats.bnCount[next.stationId] = (this.stats.bnCount[next.stationId] ?? 0) + 1;
+        this.stats.bnKeyCount[key] = (this.stats.bnKeyCount[key] ?? 0) + 1;
+        this.stats.bnReason[key] = next.reason;
+      }
     }
   }
 
+  /** Log pieces that passed their due date undelivered (each piece is logged once). */
+  logOverdue() {
+    const miss = (pr: PieceRt) => {
+      if (pr.dueLogged || pr.deliveredAt !== undefined || this.t <= pr.p.dueAt) return;
+      pr.dueLogged = true;
+      this.dueLog.push({ at: pr.p.dueAt, ok: false });
+    };
+    for (const pr of this.pieces.values()) miss(pr);
+    for (const pr of this.backlog) miss(pr);
+  }
+
+  /** On-time delivery over pieces that came due in (from, to]: how many, and how many were delivered by then. */
+  onTimeIn(from: number, to: number): { due: number; ok: number } {
+    let due = 0;
+    let ok = 0;
+    for (const e of this.dueLog) {
+      if (e.at <= from || e.at > to) continue;
+      due += 1;
+      if (e.ok) ok += 1;
+    }
+    return { due, ok };
+  }
+
   private cleanup() {
+    this.logOverdue();
+    const keepFrom = this.t - 12 * MIN_PER_DAY;
+    if (this.dueLog.some((e) => e.at < keepFrom)) {
+      const kept = this.dueLog.filter((e) => e.at >= keepFrom);
+      this.dueLog.length = 0;
+      this.dueLog.push(...kept);
+    }
     for (const [id, pr] of this.pieces) {
       if (pr.deliveredAt !== undefined && this.t - pr.deliveredAt > C.keepDeliveredMin && !pr.truck) {
         this.pieces.delete(id);

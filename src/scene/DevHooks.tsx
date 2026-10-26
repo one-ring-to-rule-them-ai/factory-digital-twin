@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
-import { cameraFocus } from './registry';
+import { cameraFocus, cameraState } from './registry';
 
 declare global {
   interface Window {
@@ -25,6 +25,7 @@ export default function DevHooks() {
     window.__twinThree = three;
     window.__twinCamera = {
       setZoom: (z) => {
+        cameraState.userMoved = true;
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
           (camera as THREE.OrthographicCamera).zoom = z;
           camera.updateProjectionMatrix();

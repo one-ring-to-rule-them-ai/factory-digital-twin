@@ -5,7 +5,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { palette, truckStatusColor } from '@/lib/theme';
 import { geo, mat } from './materials';
 import { Box } from './primitives';
@@ -42,7 +42,7 @@ function Truck({ id }: { id: string }) {
 
   useFrame((_, dt) => {
     const st = useTwinStore.getState();
-    const t = st.snapshot.trucks[id];
+    const t = liveSnapshot().trucks[id];
     const g = group.current;
     if (!g) return;
     const reg = displayed('truck', id);

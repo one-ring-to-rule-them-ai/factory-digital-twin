@@ -2,20 +2,41 @@
  * App state (zustand). Shared by the scene (B) and the UI (C).
  * Changes must be ADDITIVE: add fields/actions, never rename or remove.
  *
+ * The sim advances every animation frame, but the store's `snapshot` (what the HUD renders) is only
+ * published a few times a second: panels cannot be read faster and re-rendering them every frame
+ * costs a lot on slow laptops. The 3D scene animates from `liveSnapshot()`, the newest frame.
+ *
  * Read with selectors to avoid re-renders: `useTwinStore((s) => s.snapshot.kpis)`.
- * In useFrame / animation loops read without subscribing: `useTwinStore.getState().snapshot`.
+ * In useFrame / animation loops read without subscribing: `liveSnapshot()`.
  */
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FactoryDef, Scenario, ScenarioResult, Selection, Sim, SimSnapshot } from '@/types/factory';
 import { baselineScenario, samplePlant } from '@/data/samplePlant';
-import { createSim, runScenario } from '@/sim';
+import { createSim, runScenarioAvg } from '@/sim';
 
 /** Sim-minutes per real second. */
 export const SPEEDS = [1, 10, 60, 300] as const;
 export type Speed = (typeof SPEEDS)[number];
 
 export const DEFAULT_SEED = 42;
+
+/** What-if runs are averaged over this many seeds (DEFAULT_SEED, +1, ...) so noise does not read as a result. */
+export const COMPARE_SEEDS = 3;
+
+/** How often the HUD copy of the snapshot is refreshed while playing, ms. */
+const UI_PUBLISH_MS = 150;
+
+/** Newest per-frame snapshot (not reactive). */
+const live = { snapshot: null as SimSnapshot | null, publishedAt: 0 };
+
+/** The newest sim frame, for animation loops. Falls back to the store copy (e.g. after a scripted step). */
+export function liveSnapshot(): SimSnapshot {
+  const stored = useTwinStore.getState().snapshot;
+  const l = live.snapshot;
+  return l && l.t >= stored.t && useTwinStore.getState().sim === liveSim ? l : stored;
+}
+let liveSim: Sim | null = null;
 
 export interface TwinState {
   factory: FactoryDef;
@@ -77,8 +98,10 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   comparing: false,
 
   play: () => set({ playing: true }),
-  pause: () => set({ playing: false }),
-  togglePlay: () => set((s) => ({ playing: !s.playing })),
+  // Pausing publishes the newest frame so the panels match the scene exactly.
+  pause: () => set((s) => ({ playing: false, snapshot: liveSim === s.sim && live.snapshot ? live.snapshot : s.snapshot })),
+  togglePlay: () =>
+    set((s) => ({ playing: !s.playing, snapshot: liveSim === s.sim && live.snapshot ? live.snapshot : s.snapshot })),
   setSpeed: (speed) => set({ speed }),
   select: (selection) => set({ selection }),
   setHover: (hover) => {
@@ -92,14 +115,24 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
     if (!playing || realSeconds <= 0) return;
     // Clamp long frames (tab in background) so we never jump hours at once.
     sim.step(Math.min(realSeconds, 0.25) * speed);
-    set({ snapshot: sim.snapshot() });
+    const snap = sim.snapshot();
+    live.snapshot = snap;
+    liveSim = sim;
+    const now = performance.now();
+    if (now - live.publishedAt >= UI_PUBLISH_MS) {
+      live.publishedAt = now;
+      set({ snapshot: snap });
+    }
   },
 
   reset: (scenario, seed) => {
     const sc = scenario ?? get().scenario;
     const sd = seed ?? get().seed;
     const sim = createSim(get().factory, sc, sd);
-    set({ scenario: sc, seed: sd, sim, snapshot: sim.snapshot(), selection: null, hover: null });
+    const snapshot = sim.snapshot();
+    live.snapshot = snapshot;
+    liveSim = sim;
+    set({ scenario: sc, seed: sd, sim, snapshot, selection: null, hover: null });
   },
 
   updateDraft: (patch) => set((s) => ({ scenarioDraft: { ...s.scenarioDraft, ...patch } })),
@@ -116,7 +149,8 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
     for (const sc of list) {
       // Yield to the browser between runs so the UI can show progress.
       await new Promise((r) => setTimeout(r, 0));
-      results.push(runScenario(get().factory, sc, days, get().seed));
+      const seeds = Array.from({ length: COMPARE_SEEDS }, (_, i) => get().seed + i);
+      results.push(runScenarioAvg(get().factory, sc, days, seeds));
     }
     set((s) => ({ comparison: [...s.comparison, ...results], comparing: false }));
   },

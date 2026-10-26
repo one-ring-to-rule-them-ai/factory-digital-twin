@@ -5,7 +5,7 @@
 import type { AlertLevel, StationStatus, PieceType, MoldStatus, TruckStatus, CraneStatus } from '@/types/factory';
 
 export const palette = {
-  ground: '#eef1f6',
+  ground: '#dde3ec',
   groundLine: '#dfe4ec',
   road: '#d9dee7',
   roadMarking: '#f7c948',
@@ -72,13 +72,33 @@ export const truckStatusColor: Record<TruckStatus, string> = {
   returning: statusColor.busy,
 };
 
-/** Piece colours: concrete greys with a light tint per type so types are distinguishable. */
+/**
+ * Piece colours: one clear, muted tint per type so a wall panel never reads as a beam. Chosen away
+ * from the status colours (blue working, green free, amber, red, purple curing).
+ */
 export const pieceColor: Record<PieceType, string> = {
-  hollowCoreSlab: '#cfd4dc',
-  wallPanel: '#d8d2c8',
-  beam: '#c5cbd6',
-  column: '#bfc6d2',
-  stair: '#d3cdc3',
+  hollowCoreSlab: '#5fa9c2',
+  wallPanel: '#e6b05c',
+  beam: '#8db56d',
+  column: '#d9805f',
+  stair: '#df8fb0',
+};
+
+/** Mold base plate colour by what the mold is doing (rails stay dark steel). */
+export const moldPhaseColor = {
+  free: '#c3cad5',
+  working: '#93b3ef',
+  curing: '#b7a3ef',
+  ready: '#84cf9f',
+  down: '#f3a3a3',
+} as const;
+
+export const moldPhaseLabel: Record<keyof typeof moldPhaseColor, string> = {
+  free: 'Empty',
+  working: 'Being prepared / cast',
+  curing: 'Curing',
+  ready: 'Cured, ready to demold',
+  down: 'Down',
 };
 
 /** Human labels. */

@@ -1,9 +1,10 @@
 /** Top-right card: details of the selection, or the live event feed when nothing is selected. */
-import type { ReactNode } from 'react';
-import { MousePointerClick } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import clsx from 'clsx';
+import { ChevronDown, ChevronUp, MousePointerClick } from 'lucide-react';
 import type { Selection } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
-import { formatClock } from '@/lib/time';
+import { dayOf, formatClock } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
 import { CloseButton, IconTile } from './primitives';
 import { StationDetails } from './details/StationDetails';
@@ -97,30 +98,50 @@ const levelColor = { info: statusColor.busy, warn: statusColor.warn, alert: stat
 
 function EventsCard() {
   const events = useTwinStore((s) => s.snapshot.events);
+  const today = useTwinStore((s) => s.snapshot.day);
   const select = useTwinStore((s) => s.select);
-  const shown = events.slice(0, 6);
+  const [open, setOpen] = useState(true);
+  const shown = events.slice(0, 5);
   return (
-    <section className="ui-details ui-events card" aria-label="Plant events">
+    <section className={clsx('ui-details ui-events card', !open && 'is-collapsed')} aria-label="Plant events">
       <header className="ui-card-head">
-        <span className="ui-card-title">Plant events</span>
-        <span className="ui-muted">latest first</span>
+        <button type="button" className="ui-card-title ui-card-toggle" onClick={() => setOpen((o) => !o)}>
+          Plant events
+        </button>
+        <span className="ui-journey-meta">
+          {open && <span className="ui-muted">latest first</span>}
+          <button
+            type="button"
+            className="ui-card-toggle ui-icon-btn"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={open ? 'Hide events' : 'Show events'}
+          >
+            {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </span>
       </header>
-      <ul className="ui-event-list">
-        {shown.map((e) => (
-          <li key={e.id}>
-            <button type="button" disabled={!e.ref} onClick={() => e.ref && select(e.ref)}>
-              <i style={{ background: levelColor[e.level] }} />
-              <span className="ui-event-time">{formatClock(e.t)}</span>
-              <span className="ui-event-text">{e.text}</span>
-            </button>
-          </li>
-        ))}
-        {shown.length === 0 && <li className="ui-muted">No events yet.</li>}
-      </ul>
-      <footer className="ui-hint">
-        <MousePointerClick size={14} />
-        Click a step, crane, mold or truck to see its card.
-      </footer>
+      {open && (
+        <>
+          <ul className="ui-event-list">
+            {shown.map((e) => (
+              <li key={e.id}>
+                <button type="button" disabled={!e.ref} onClick={() => e.ref && select(e.ref)}>
+                  <i style={{ background: levelColor[e.level] }} />
+                  <span className="ui-event-time">
+                    {dayOf(e.t) === today ? formatClock(e.t) : `D${dayOf(e.t)} ${formatClock(e.t)}`}
+                  </span>
+                  <span className="ui-event-text">{e.text}</span>
+                </button>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="ui-muted">No events yet.</li>}
+          </ul>
+          <footer className="ui-hint">
+            <MousePointerClick size={14} />
+            Click a step, crane, mold or truck to see its card.
+          </footer>
+        </>
+      )}
     </section>
   );
 }

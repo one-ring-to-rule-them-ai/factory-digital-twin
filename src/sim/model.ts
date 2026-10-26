@@ -42,12 +42,20 @@ export const C = {
   /** Unloading at the building site: fixed + per piece, minutes. */
   siteUnloadFixed: 15,
   siteUnloadPerPiece: 5,
+  /** Pieces ship at most this long before their due date (sites take them just in time). */
+  shipAheadMin: 24 * 60,
   /** A truck is sent once this share of its capacity is waiting for one project... */
   minLoadShare: 0.7,
-  /** ...or when the earliest piece for that project is due within this many minutes. */
-  urgentMin: 18 * 60,
-  /** ...or when the delivery window closes within this many minutes. */
-  windowEndMin: 120,
+  /** ...or when the next delivery window would be too late for the earliest piece (plus this margin). */
+  lastChanceMarginMin: 45,
+  /** On-time delivery is measured over pieces that came due in this window. */
+  onTimeWindowMin: 5 * 1440,
+  /** No casting starts this close to the end of a shift (a pour is never left half done). */
+  castCutoffMin: 40,
+  /** The planner books at most this many days of a mold kind's recent output ahead (the rest is turned away). */
+  bookAheadDays: 1.3,
+  /** Finished stock in the yard when the sim starts, as a share of a day's demand per due day. */
+  startStockShare: 0.6,
   /** Delivered pieces stay in the snapshot this long (for the journey card). */
   keepDeliveredMin: 60,
   /** Bottleneck: recomputed every N sim minutes. */
@@ -108,6 +116,10 @@ export interface PieceRt {
   /** Reserved for a truck that is loading. */
   reserved?: boolean;
   deliveredAt?: number;
+  /** Curing finished (cured, waiting for demolding). */
+  curedAt?: number;
+  /** Counted in the on-time log (delivered by due, or passed due undelivered). */
+  dueLogged?: boolean;
 }
 
 export interface Failure {

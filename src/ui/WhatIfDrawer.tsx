@@ -8,10 +8,14 @@ import { presetScenarios } from '@/data/samplePlant';
 import { useTwinStore } from '@/store/useTwinStore';
 import { statusColor } from '@/lib/theme';
 import { moldKindName, stageShortLabel } from './lookup';
-import { compareResults, describeChanges } from './verdict';
+import { compareResults, describeChanges, resultBottleneck } from './verdict';
+import { piecesOfKind } from '@/sim/bottleneck';
+import { COMPARE_SEEDS } from '@/store/useTwinStore';
 import { CloseButton, IconTile, Segmented, Stepper, Toggle } from './primitives';
 
 export const TEST_DAYS = 5;
+/** Extra molds per kind the casting area has room for. */
+const MAX_EXTRA_MOLDS = 6;
 
 /** Scenarios compare equal when every knob matches (ids and names ignored). */
 const knobs = (s: Scenario) => JSON.stringify({ ...s, id: '', name: '' });
@@ -49,7 +53,7 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
   const setCrews = (id: string, n: number) => updateDraft({ crews: { ...draft.crews, [id]: n } });
 
   return (
-    <aside className="ui-drawer card" aria-label="What if">
+    <aside className="ui-drawer card" aria-label="What if" data-occlude="right">
       <header className="ui-drawer-head">
         <IconTile size="lg">
           <FlaskConical size={20} />
@@ -81,7 +85,7 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
             {comparing ? (
               <div className="ui-result-loading">
                 <Loader2 size={16} className="ui-spin" />
-                Running {TEST_DAYS} simulated days for both plants…
+                Running {TEST_DAYS} simulated days for both plants ({COMPARE_SEEDS} runs each)…
               </div>
             ) : (
               pair && <ResultView before={pair[0]} after={pair[1]} stale={stale} />
@@ -91,12 +95,13 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
 
         <Group title="Molds" hint="More molds = more pieces curing at once">
           {MOLD_KINDS.map((k) => (
-            <Knob key={k} label={moldKindName(k)}>
+            <Knob key={k} label={moldKindName(k)} sub={`for ${piecesOfKind(factory, k)}`}>
               <Stepper
                 value={draft.molds[k]}
                 base={live.molds[k]}
-                min={0}
-                max={live.molds[k] + 12}
+                // Every kind has orders, so at least one mold must stay; extras must fit the casting area.
+                min={1}
+                max={live.molds[k] + MAX_EXTRA_MOLDS}
                 onChange={(n) => updateDraft({ molds: { ...draft.molds, [k]: n } })}
               />
             </Knob>
@@ -105,21 +110,21 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
 
         <Group title="Cranes" hint="Limited to the cranes this plant has">
           <Knob label="Hall cranes">
-            <Stepper value={draft.hallCranes} base={live.hallCranes} min={0} max={hallMax} onChange={(n) => updateDraft({ hallCranes: n })} />
+            <Stepper value={draft.hallCranes} base={live.hallCranes} min={1} max={hallMax} onChange={(n) => updateDraft({ hallCranes: n })} />
           </Knob>
           <Knob label="Yard gantry">
-            <Stepper value={draft.yardCranes} base={live.yardCranes} min={0} max={yardMax} onChange={(n) => updateDraft({ yardCranes: n })} />
+            <Stepper value={draft.yardCranes} base={live.yardCranes} min={1} max={yardMax} onChange={(n) => updateDraft({ yardCranes: n })} />
           </Knob>
         </Group>
 
-        <Group title="Crews per step" hint="Each crew works on one piece at a time">
+        <Group title="Crews per step" hint="One crew per work place, so the most is the number of places">
           {crewSteps.map((s) => (
-            <Knob key={s.id} label={stageShortLabel[s.kind]} sub={`${s.workersPerCrew} workers each`}>
+            <Knob key={s.id} label={stageShortLabel[s.kind]} sub={`${s.workersPerCrew} workers each · ${s.capacity} place${s.capacity === 1 ? '' : 's'}`}>
               <Stepper
                 value={draft.crews[s.id] ?? s.crews}
                 base={live.crews[s.id] ?? s.crews}
-                min={0}
-                max={Math.max(6, s.capacity)}
+                min={1}
+                max={s.capacity}
                 onChange={(n) => setCrews(s.id, n)}
               />
             </Knob>
@@ -141,7 +146,7 @@ export function WhatIfDrawer({ onClose }: { onClose(): void }) {
           <Knob label="Trucks">
             <Stepper value={draft.trucks} base={live.trucks} min={1} max={factory.trucks.length} onChange={(n) => updateDraft({ trucks: n })} />
           </Knob>
-          <Knob label="Orders per day" sub="Demand released">
+          <Knob label="Pieces ordered per day" sub="Market demand; the plan books what fits">
             <Stepper value={draft.demandPerDay} base={live.demandPerDay} min={6} max={80} step={2} onChange={(n) => updateDraft({ demandPerDay: n })} />
           </Knob>
           <Knob label="Breakdowns">
@@ -217,8 +222,8 @@ function Knob({ label, sub, children }: { label: string; sub?: string; children:
 function ResultView({ before, after, stale }: { before: ScenarioResult; after: ScenarioResult; stale: boolean }) {
   const factory = useTwinStore((s) => s.factory);
   const c = useMemo(() => compareResults(factory, before, after), [factory, before, after]);
-  const up = c.outputChangePct >= 2;
-  const down = c.outputChangePct <= -2;
+  const up = c.tone === 'up';
+  const down = c.tone === 'down';
   const verdictColor = up ? statusColor.ok : down ? statusColor.bad : statusColor.off;
   const maxDay = Math.max(1, ...before.finishedPerDay, ...after.finishedPerDay);
   const stations = factory.stations.filter((s) => s.kind !== 'storage');
@@ -234,7 +239,7 @@ function ResultView({ before, after, stale }: { before: ScenarioResult; after: S
       {stale && <div className="ui-stale-note">Settings changed since this test. Run it again to update.</div>}
 
       <div className="ui-compare-head">
-        <span />
+        <span>{before.days}-day sim</span>
         <span>Today</span>
         <span>What-if</span>
         <span />
@@ -257,6 +262,30 @@ function ResultView({ before, after, stale }: { before: ScenarioResult; after: S
       </div>
 
       <div className="ui-mini-head">
+        <span className="ui-section-title">How busy each step is</span>
+      </div>
+      <div className="ui-util-list">
+        {stations.map((s) => {
+          const b = before.stationUtilization[s.id] ?? 0;
+          const a = after.stationUtilization[s.id] ?? 0;
+          const bn = after.bottleneckStationId === s.id && resultBottleneck(factory, after) !== 'none';
+          return (
+            <div key={s.id} className={clsx('ui-util-row', bn && 'is-bn')}>
+              <span>{stageShortLabel[s.kind]}</span>
+              <span className="ui-util-bars">
+                <span className="ui-bar is-before">
+                  <span style={{ width: `${Math.min(1, b) * 100}%` }} />
+                </span>
+                <span className="ui-bar">
+                  <span style={{ width: `${Math.min(1, a) * 100}%`, background: bn ? statusColor.bad : undefined }} />
+                </span>
+              </span>
+              <small>{Math.round(a * 100)}%</small>
+            </div>
+          );
+        })}
+      </div>
+      <div className="ui-mini-head">
         <span className="ui-section-title">Pieces finished per day</span>
         <span className="ui-legend">
           <i className="is-before" /> Today <i className="is-after" /> What-if
@@ -277,32 +306,10 @@ function ResultView({ before, after, stale }: { before: ScenarioResult; after: S
         })}
       </div>
 
-      <div className="ui-mini-head">
-        <span className="ui-section-title">How busy each step is</span>
-      </div>
-      <div className="ui-util-list">
-        {stations.map((s) => {
-          const b = before.stationUtilization[s.id] ?? 0;
-          const a = after.stationUtilization[s.id] ?? 0;
-          const bn = after.bottleneckStationId === s.id;
-          return (
-            <div key={s.id} className={clsx('ui-util-row', bn && 'is-bn')}>
-              <span>{stageShortLabel[s.kind]}</span>
-              <span className="ui-util-bars">
-                <span className="ui-bar is-before">
-                  <span style={{ width: `${Math.min(1, b) * 100}%` }} />
-                </span>
-                <span className="ui-bar">
-                  <span style={{ width: `${Math.min(1, a) * 100}%`, background: bn ? statusColor.bad : undefined }} />
-                </span>
-              </span>
-              <small>{Math.round(a * 100)}%</small>
-            </div>
-          );
-        })}
-      </div>
       <p className="ui-footnote">
-        {before.days} days each, same random seed, sample data. {c.changes.length > 0 ? `Changes: ${c.changes.join(', ')}.` : 'No changes from today.'}
+        {before.days} simulated days each, averaged over {before.seeds ?? 1} runs with the same random seeds, sample data.
+        Deliveries follow the due dates of orders, so extra output reaches building sites a few days later.{' '}
+        {c.changes.length > 0 ? `Changes: ${c.changes.join(', ')}.` : 'No changes from today.'}
       </p>
     </>
   );

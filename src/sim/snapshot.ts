@@ -247,6 +247,7 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
   };
 
   const enabledCranes = sim.cranes.filter((c) => c.enabled);
+  const onTime = sim.onTimeIn(t - C.onTimeWindowMin, t);
   const snap: SimSnapshot = {
     t,
     day: dayOf(t),
@@ -263,7 +264,13 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
       finishedToday: sim.finishedToday,
       deliveredToday: sim.deliveredToday,
       targetPerDay: sim.scenario.demandPerDay,
-      onTimePct: sim.onTimeRecent.count ? sim.onTimeRecent.mean * 100 : 100,
+      onTimePct: onTime.due ? (100 * onTime.ok) / onTime.due : 0,
+      onTimeDue: onTime.due,
+      onTimeWindowDays: C.onTimeWindowMin / 1440,
+      factoryTimeHours: sim.factoryRecent.mean,
+      bookedToday: sim.bookedToday,
+      turnedAwayToday: sim.turnedAwayToday,
+      truckLoadShare: sim.truckLoads.mean,
       wip: sim.wip(),
       inYard: sim.st.storage.queue.length,
       avgLeadTimeHours: sim.leadRecent.mean,

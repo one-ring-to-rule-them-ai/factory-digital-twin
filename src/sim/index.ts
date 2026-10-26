@@ -9,7 +9,7 @@ import { PrecastSim, type SimOptions } from './engine';
 
 export type { SimOptions } from './engine';
 export { PrecastSim } from './engine';
-export { runScenario } from './run';
+export { mergeResults, runScenario, runScenarioAvg } from './run';
 
 export const createSim: CreateSim & ((f: FactoryDef, s: Scenario, seed?: number, opts?: SimOptions) => Sim) = (
   factory,

@@ -155,13 +155,13 @@ const stations: StationDef[] = [
     description: 'Molds rest in the rack until concrete reaches demolding strength. Steam curing shortens it.',
     footprint: { x: 17, z: NORTH_Z, w: 22, d: 16 },
     queueAt: { x: 7, z: NORTH_Z + 10 },
-    capacity: 24,
-    // Heated hall with accelerator: ~10 h to demolding strength. Steam: ~5 h.
+    capacity: 30,
+    // Heated hall with accelerator: ~10 h to demolding strength. Steam (pre-set, ramp, hold, cool): ~7 h.
     cycle: { minutes: { default: 600, hollowCoreSlab: 560, beam: 660 }, cv: 0.06 },
-    steamCycle: { minutes: { default: 300, beam: 330 }, cv: 0.06 },
+    steamCycle: { minutes: { default: 420, beam: 450 }, cv: 0.06 },
     crews: 0,
     workersPerCrew: 0,
-    equipment: ['Curing rack, 24 places', 'Steam generator (optional)'],
+    equipment: ['Curing rack, 30 places', 'Steam generator (optional)'],
     needsMold: true,
     costPerPiece: { labour: 0, energy: 14 },
   },
@@ -273,10 +273,10 @@ const cranes: CraneDef[] = [
 
 const MOLD_SPECS: Record<MoldKind, { label: string; prefix: string; fits: PieceType[]; length: number; width: number; count: number }> = {
   tiltingTable: { label: 'Tilting table', prefix: 'TT', fits: ['wallPanel'], length: 7.5, width: 3.8, count: 6 },
-  slabBed: { label: 'Slab bed', prefix: 'SB', fits: ['hollowCoreSlab'], length: 10.5, width: 1.8, count: 6 },
-  beamMold: { label: 'Beam mold', prefix: 'BM', fits: ['beam'], length: 9, width: 1.0, count: 3 },
-  columnMold: { label: 'Column mold', prefix: 'CM', fits: ['column'], length: 5, width: 1.0, count: 3 },
-  stairMold: { label: 'Stair mold', prefix: 'SM', fits: ['stair'], length: 4.4, width: 1.8, count: 2 },
+  slabBed: { label: 'Slab bed', prefix: 'SB', fits: ['hollowCoreSlab'], length: 10.5, width: 1.8, count: 8 },
+  beamMold: { label: 'Beam mold', prefix: 'BM', fits: ['beam'], length: 9, width: 1.0, count: 5 },
+  columnMold: { label: 'Column mold', prefix: 'CM', fits: ['column'], length: 5, width: 1.0, count: 4 },
+  stairMold: { label: 'Stair mold', prefix: 'SM', fits: ['stair'], length: 4.4, width: 1.8, count: 4 },
 };
 
 export const moldKindLabel: Record<MoldKind, string> = Object.fromEntries(
@@ -355,9 +355,9 @@ export const samplePlant: FactoryDef = {
   ],
   shifts: { dayStartHour: 6, shiftHours: 8, shiftsPerDay: 2 },
   demand: {
-    piecesPerDay: 34,
+    piecesPerDay: 30,
     mix: { hollowCoreSlab: 0.28, wallPanel: 0.38, beam: 0.12, column: 0.12, stair: 0.1 },
-    leadTimeDays: 3,
+    leadTimeDays: 4,
   },
   // Building sites take deliveries 06:00-12:00 and 13:00-19:00.
   dispatchWindows: [
@@ -430,7 +430,7 @@ export const baselineScenario: Scenario = {
   shiftsPerDay: 2,
   steamCuring: false,
   trucks: trucks.length,
-  demandPerDay: 34,
+  demandPerDay: 30,
   breakdowns: true,
 };
 

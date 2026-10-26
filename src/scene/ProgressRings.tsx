@@ -14,13 +14,18 @@ export interface RingItem {
   /** 0..1 */
   progress: number;
   color: THREE.Color;
+  /** Lie flat on the piece (world-sized) instead of facing the camera at a fixed screen size. */
+  flat?: boolean;
 }
 
 /** Filled by producers each frame, drained by <ProgressRings/>. */
 export const ringQueue: RingItem[] = [];
 
 const MAX = 256;
-const SIZE_PX = 28;
+const SIZE_PX = 26;
+/** Diameter of a flat ring, metres. */
+const FLAT_M = 1.5;
+const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 
 const vertex = /* glsl */ `
   attribute float aProgress;
@@ -90,8 +95,9 @@ export default function ProgressRings() {
     for (let i = 0; i < n; i++) {
       const it = ringQueue[i]!;
       tmp.position.set(it.x, it.y, it.z);
-      tmp.quaternion.copy(camera.quaternion);
-      tmp.scale.set(s, s, s);
+      tmp.quaternion.copy(it.flat ? FLAT : camera.quaternion);
+      const k = it.flat ? FLAT_M : s;
+      tmp.scale.set(k, k, k);
       tmp.updateMatrix();
       mesh.setMatrixAt(i, tmp.matrix);
       progress.setX(i, it.progress);

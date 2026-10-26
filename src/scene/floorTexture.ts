@@ -15,11 +15,12 @@ const PPM = 10; // pixels per metre
 const MARGIN = 34; // metres of painted ground around the site bounds
 
 export const floorColors = {
-  outside: '#e9edf3',
-  hallFloor: '#f7f8fb',
-  hallGrid: '#e7ebf2',
-  yard: '#e3e7ee',
-  road: '#d6dbe4',
+  // The outside ground is a step darker than the hall floor, so the hall reads as one bright slab.
+  outside: '#dde3ec',
+  hallFloor: '#f6f7fa',
+  hallGrid: '#e6eaf1',
+  yard: '#e8ebf0',
+  road: '#ccd3de',
   roadEdge: '#ffffff',
   zoneFill: 'rgba(47, 107, 255, 0.05)',
   zoneLine: '#f2c14e',
@@ -160,11 +161,39 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
     ctx.stroke();
   }
 
-  // Station zones: soft blue fill, dashed yellow outline (like painted floor bays).
-  const zones = [...factory.stations.filter((s) => s.kind !== 'storage').map((s) => s.footprint), moldStore];
-  for (const fp of zones) {
+  // Pedestrian walkway along the open south side: green painted strip with white edges.
+  {
+    const zw = hall.z + hall.d / 2 - 2.2;
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
+    ctx.fillRect(px(hall.x - hall.w / 2 + 1.5), pz(zw - 0.8), m(hall.w - 3), m(1.6));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = m(0.12);
+    for (const dz of [-0.8, 0.8]) {
+      ctx.beginPath();
+      ctx.moveTo(px(hall.x - hall.w / 2 + 1.5), pz(zw + dz));
+      ctx.lineTo(px(hall.x + hall.w / 2 - 1.5), pz(zw + dz));
+      ctx.stroke();
+    }
+  }
+
+  // Station zones: a light tint per kind of work, dashed yellow outline (like painted floor bays).
+  const tint: Partial<Record<string, string>> = {
+    rebar: 'rgba(217, 128, 95, 0.12)',
+    moldPrep: 'rgba(47, 107, 255, 0.08)',
+    placement: 'rgba(47, 107, 255, 0.08)',
+    casting: 'rgba(71, 85, 105, 0.10)',
+    curing: 'rgba(139, 92, 246, 0.10)',
+    demolding: 'rgba(22, 163, 74, 0.08)',
+    finishing: 'rgba(245, 158, 11, 0.10)',
+    dispatch: 'rgba(245, 158, 11, 0.08)',
+  };
+  const zones = [
+    ...factory.stations.filter((s) => s.kind !== 'storage').map((s) => ({ fp: s.footprint, fill: tint[s.kind] ?? floorColors.zoneFill })),
+    { fp: moldStore, fill: 'rgba(100, 116, 139, 0.10)' },
+  ];
+  for (const { fp, fill } of zones) {
     roundRect({ ...fp, w: fp.w - 0.8, d: fp.d - 0.8 }, 0.8);
-    ctx.fillStyle = floorColors.zoneFill;
+    ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = floorColors.zoneLine;
     ctx.lineWidth = m(0.2);
@@ -206,8 +235,9 @@ export function createFloorTexture(factory: FactoryDef): FloorArea {
   // Floor text.
   text('MOLD STORE', { x: moldStore.x, z: moldStore.z + moldStore.d / 2 + 1.6 }, 1.3);
   text('MOLD RETURN', { x: hall.x + 6, z: aisleZ }, 1.1);
-  text('YARD', { x: yard.x, z: yard.z + yard.d / 2 - 2.5 }, 2.2);
-  text('LOADING BAY', { x: truckBay.x, z: truckBay.z + 4.2 }, 1.2);
+  // Kept clear of the floating station labels (which sit at the south edge of each zone).
+  text('YARD', { x: yard.x, z: yard.z - yard.d / 2 + 2.4 }, 2.2);
+  text('LOADING BAY', { x: truckBay.x, z: truckBay.z - bay.d / 2 - 1.3 }, 1.2);
   if (truckParking.length) {
     const xs = truckParking.map((p) => p.x);
     text('TRUCK PARKING', { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: truckParking[0]!.z + 4 }, 1.2);

@@ -16,6 +16,7 @@ import { DetailsCard } from './DetailsCard';
 import { JourneyTracker } from './JourneyTracker';
 import { ResourceList } from './ResourceList';
 import { WhatIfDrawer } from './WhatIfDrawer';
+import { SceneControls } from './SceneControls';
 import './hud.css';
 
 function useMediaQuery(query: string): boolean {
@@ -64,7 +65,8 @@ export default function Hud() {
       <div className="ui-left-top">
         <KpiCards />
       </div>
-      <div className="ui-right">
+      <SceneControls />
+      <div className="ui-right" data-occlude="right">
         <DetailsCard />
         <ResourceList collapsed={!listOpen} onToggle={() => setListOpen((o) => !o)} />
       </div>

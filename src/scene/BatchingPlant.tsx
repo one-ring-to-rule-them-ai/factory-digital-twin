@@ -5,7 +5,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { palette, statusColor } from '@/lib/theme';
 import { geo, mat } from './materials';
 import { Box, Cyl } from './primitives';
@@ -77,7 +77,7 @@ export default function BatchingPlant() {
 
   useFrame((_, dt) => {
     const st = useTwinStore.getState();
-    const b = st.snapshot.batching;
+    const b = liveSnapshot().batching;
     if (drum.current && b.status === 'mixing') drum.current.rotation.x += dt * 3;
     if (light.current) light.current.color.set(statusLight[b.status]);
     // Bucket: rides out while delivering, otherwise returns to the tower.

@@ -1575,3 +1575,254 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- scene controls + legend */
+
+.ui-left-top {
+  right: calc(var(--right-w) + var(--gap) * 2 + 48px);
+}
+.ui-scene-controls {
+  position: absolute;
+  top: calc(var(--top) + var(--gap));
+  right: calc(var(--right-w) + var(--gap) * 2);
+  pointer-events: none;
+  z-index: 3;
+}
+.ui-ctrl-stack {
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+}
+.ui-ctrl-stack button {
+  width: 30px;
+  height: 30px;
+  display: grid !important;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-muted) !important;
+}
+.ui-ctrl-stack button:hover,
+.ui-ctrl-stack button.is-on {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+.ui-legend-card {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 8px);
+  width: 300px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: ui-slide 0.18s ease-out;
+}
+.ui-legend-card ul {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ui-legend-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.ui-legend-card li b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ui-legend-card li small {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-legend-card p {
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+.ui-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+.ui-swatch.is-round {
+  width: 10px;
+  border-radius: 50%;
+}
+.ui-swatch.is-cage {
+  background: repeating-linear-gradient(90deg, #b0603a 0 2px, transparent 2px 4px), #f1e4dc;
+}
+
+/* ---------------------------------------------------------------- list, events, journey polish */
+
+.ui-list-body.has-more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.ui-events .ui-card-head {
+  gap: 8px;
+}
+.ui-events .ui-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-color: transparent !important;
+}
+.ui-events.is-collapsed .ui-card-head {
+  padding-bottom: 12px;
+}
+.ui-event-time {
+  white-space: nowrap;
+}
+.ui-timeline-time {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-journey-pills .ui-pill,
+.ui-journey-pills small {
+  white-space: nowrap;
+}
+.ui-hud.is-whatif .ui-left-bottom {
+  right: calc(min(440px, 100vw - 2 * var(--gap)) + var(--gap) * 2);
+}
+.ui-hud.is-whatif .ui-scene-controls {
+  display: none;
+}
+.ui-hud.is-whatif .ui-left-top {
+  right: calc(min(440px, 100vw - 2 * var(--gap)) + var(--gap) * 2);
+}
+.ui-hud.is-whatif .ui-kpi-bottleneck {
+  max-width: 210px;
+}
+.ui-hud.is-whatif .ui-kpi-bottleneck .ui-kpi-sub {
+  -webkit-line-clamp: 1;
+}
+/* KPI tiles stay on one row and shrink instead of wrapping over the hall. */
+.ui-kpis {
+  flex-wrap: nowrap;
+}
+.ui-kpi {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.ui-kpi-label,
+.ui-kpi-sub,
+.ui-kpi-value-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-kpi-bottleneck .ui-kpi-sub {
+  white-space: normal;
+}
+.ui-hud.is-whatif .ui-journey-summary {
+  display: none !important;
+}
+.ui-bn-flag {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- narrow windows */
+
+@media (max-width: 1360px) {
+  .ui-kpi-bottleneck {
+    max-width: 260px;
+  }
+}
+@media (max-width: 1280px) {
+  .ui-kpi-bottleneck .ui-kpi-sub {
+    -webkit-line-clamp: 1;
+  }
+  .ui-journey-summary {
+    width: 210px;
+  }
+}
+@media (max-width: 1100px) {
+  .ui-topbar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .ui-search {
+    flex: 0 1 170px;
+    min-width: 120px;
+  }
+  .ui-search kbd,
+  .ui-sample-word,
+  .ui-site-text,
+  .ui-user {
+    display: none;
+  }
+  .ui-timeline-time {
+    font-size: 9.5px;
+  }
+}
+@media (max-width: 960px) {
+  .ui-search {
+    flex: 0 0 36px;
+    min-width: 36px;
+    padding: 0;
+    cursor: text;
+  }
+  .ui-search input {
+    position: absolute;
+    inset: 0;
+    padding-left: 34px;
+  }
+  .ui-search input::placeholder {
+    color: transparent;
+  }
+  .ui-search:focus-within {
+    flex-basis: 200px;
+  }
+  .ui-btn-text {
+    display: none;
+  }
+  .ui-site-btn svg {
+    display: none;
+  }
+  .ui-clock small {
+    display: none;
+  }
+  .ui-timeline-time {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .ui-kpi .ui-icon-tile {
+    display: none;
+  }
+  .ui-kpi,
+  .ui-hud button.ui-kpi-bottleneck {
+    padding: 9px 11px;
+  }
+}
+@media (max-width: 960px) {
+  .ui-kpi-bottleneck,
+  .ui-hud.is-whatif .ui-kpi-bottleneck {
+    max-width: 170px;
+  }
+  .ui-kpi-bottleneck .ui-kpi-sub {
+    display: none !important;
+  }
+  .ui-kpi-label {
+    font-size: 10.5px;
+  }
+}
+@media (max-width: 1100px) {
+  /* Narrow window with the What-if drawer open: the drawer is the focus, the KPI row steps aside. */
+  .ui-hud.is-whatif .ui-left-top {
+    display: none;
+  }
+}

@@ -1,6 +1,8 @@
 /**
- * Blue map-pin over the selected object (like the reference UI) and an outline under the hovered /
- * selected object. Both follow moving objects via the display registry and keep a constant size on screen.
+ * A small blue map-pin floating above the selected object (like the reference UI) and a blue outline
+ * with a light fill on the ground under the hovered / selected object, so the selection shows on the
+ * object itself without covering it. Both follow moving objects via the display registry; the pin
+ * keeps a constant size on screen. Stations are highlighted by their own zone, so they get no pin.
  */
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -10,7 +12,9 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { palette } from '@/lib/theme';
 import { anchorOf } from './anchors';
 
-const PIN_PX = 42;
+const PIN_PX = 24;
+/** Gap between the object's top and the pin tip, in screen pixels. */
+const PIN_GAP_PX = 10;
 
 const dir = new THREE.Vector3();
 
@@ -42,7 +46,7 @@ function Outline({ which }: { which: 'hover' | 'selection' }) {
     const pulse = which === 'selection' ? 1 + 0.03 * Math.sin(clock.elapsedTime * 4) : 1;
     g.scale.set(a.w * pulse, 1, a.d * pulse);
     // Cranes are outlined in the air; a fill there would tint the girders.
-    if (fill.current) fill.current.opacity = sel?.kind === 'crane' ? 0 : which === 'selection' ? 0.16 : 0.1;
+    if (fill.current) fill.current.opacity = sel?.kind === 'crane' ? 0 : which === 'selection' ? 0.22 : 0.1;
   });
   return (
     <group ref={group} visible={false}>
@@ -81,14 +85,15 @@ function Pin() {
     const g = group.current;
     if (!g) return;
     const sel = useTwinStore.getState().selection;
-    const a = sel ? anchorOf(sel, factory) : undefined;
+    const a = sel && sel.kind !== 'station' && sel.kind !== 'crew' ? anchorOf(sel, factory) : undefined;
     if (!a || !a.visible) {
       g.visible = false;
       return;
     }
     g.visible = true;
-    const k = PIN_PX / ((camera as THREE.OrthographicCamera).zoom || 1) / 2.6;
-    g.position.set(a.pinX ?? a.x, a.top, a.pinZ ?? a.z);
+    const zoom = (camera as THREE.OrthographicCamera).zoom || 1;
+    const k = PIN_PX / zoom / 2.6;
+    g.position.set(a.pinX ?? a.x, a.top + PIN_GAP_PX / zoom, a.pinZ ?? a.z);
     g.scale.setScalar(k);
     if (inner.current) {
       inner.current.position.y = 0.35 + Math.abs(Math.sin(clock.elapsedTime * 2.4)) * 0.5;
@@ -99,9 +104,6 @@ function Pin() {
   });
   return (
     <group ref={group} visible={false}>
-      <mesh geometry={geom.shadow} rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} raycast={() => null}>
-        <meshBasicMaterial color="#1e3a8a" transparent opacity={0.25} depthWrite={false} />
-      </mesh>
       <group ref={inner}>
         <mesh geometry={geom.tip} raycast={() => null}>
           <meshStandardMaterial color={palette.accent} roughness={0.4} />

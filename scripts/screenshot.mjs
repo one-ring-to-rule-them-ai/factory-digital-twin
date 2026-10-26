@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const url = process.argv[2] ?? 'http://localhost:5183';
+const url = process.argv[2] ?? 'http://localhost:5186';
 const dir = new URL('../docs/screenshots/', import.meta.url).pathname;
 mkdirSync(dir, { recursive: true });
 

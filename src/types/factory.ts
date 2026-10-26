@@ -554,7 +554,7 @@ export interface Kpis {
   wip: number;
   /** Pieces in yard storage. */
   inYard: number;
-  /** Rolling average release-to-delivery, hours. */
+  /** Rolling average order-to-delivery, hours. */
   avgLeadTimeHours: number;
   moldUtilization: number;
   craneUtilization: number;
@@ -565,6 +565,17 @@ export interface Kpis {
   backlog?: number;
   /** Pieces that passed QC yesterday. */
   finishedYesterday?: number;
+  /** Pieces that came due in the on-time window (the on-time % is over these; 0 = no data yet). */
+  onTimeDue?: number;
+  /** Length of the on-time window, days. */
+  onTimeWindowDays?: number;
+  /** Rolling average release-to-delivery (time on the factory floor), hours. */
+  factoryTimeHours?: number;
+  /** Pieces booked into today's plan, and pieces turned away because the plant was full. */
+  bookedToday?: number;
+  turnedAwayToday?: number;
+  /** Rolling average truck load, share of capacity 0..1. */
+  truckLoadShare?: number;
 }
 
 export interface SimSnapshot {
@@ -621,6 +632,23 @@ export interface ScenarioResult {
   bottleneckReason?: string;
   /** Plan backlog left at the end of the run. */
   backlogEnd?: number;
+  /** Cause and resource of the most frequent bottleneck. */
+  bottleneckCause?: BottleneckCause;
+  bottleneckResourceId?: string;
+  /** Plain name of the most frequent bottleneck, e.g. "Tilting tables", "Crane OC-1", "Demolding crew". */
+  bottleneckName?: string;
+  /** Pieces whose due date fell inside the run (on-time % is over these). */
+  piecesDue?: number;
+  /** Average delivered per day. */
+  deliveredPerDay?: number;
+  /** Ordered pieces turned away because the plant was booked full. */
+  piecesTurnedAway?: number;
+  /** Average truck load, share of capacity 0..1. */
+  truckLoadShare?: number;
+  /** Average release-to-delivery time on the factory floor, hours. */
+  factoryTimeHours?: number;
+  /** Number of seeds averaged into this result. */
+  seeds?: number;
 }
 
 // ---------------------------------------------------------------------------

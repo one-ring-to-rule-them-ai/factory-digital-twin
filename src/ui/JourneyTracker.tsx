@@ -7,7 +7,7 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock, formatDayClock } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
 import { stageIcon } from './icons';
-import { nextDuePiece, piecePill, projectName, shortDuration, stageIndex, stageShortLabel } from './lookup';
+import { nextDuePiece, piecePill, projectName, shortDuration, stageIndex, stageShortLabel, truckPill } from './lookup';
 import { IconTile, Pill } from './primitives';
 
 const STEPS: PieceStage[] = [...STAGE_ORDER, 'delivered'];
@@ -35,9 +35,15 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
   const factory = useTwinStore((s) => s.factory);
   const select = useTwinStore((s) => s.select);
   const { piece, following } = followedPiece(snap, sel);
+  const truck = piece?.truckId ? snap.trucks[piece.truckId] : undefined;
+  const pill =
+    piece && piece.stage === 'dispatch' && truck
+      ? truckPill(truck)
+      : piecePill(piece);
+  const overdue = !!piece && piece.stage !== 'delivered' && piece.dueAt < snap.t;
 
   return (
-    <section className={clsx('ui-journey card', collapsed && 'is-collapsed')} aria-label="Piece journey">
+    <section className={clsx('ui-journey card', collapsed && 'is-collapsed')} aria-label="Piece journey" data-occlude="bottom">
       <header className="ui-card-head">
         <button type="button" className="ui-card-title ui-card-toggle" onClick={onToggle}>
           <Route size={15} className="ui-accent" />
@@ -65,9 +71,12 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
               if (state === 'done' && rec?.finishedAt !== undefined) time = stamp(rec.finishedAt, snap.day);
               else if (state === 'done' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
               else if (state === 'current' && stage === 'delivered' && rec) time = stamp(rec.enteredAt, snap.day);
-              else if (state === 'current') {
-                if (piece.status === 'waiting') time = rec ? `waiting ${shortDuration(snap.t - rec.enteredAt).replace(/ /g, '\u00a0')}` : 'waiting';
-                else if (stage === 'storage') time = rec ? `since ${stamp(rec.enteredAt, snap.day)}` : '';
+              else if (state === 'current' && stage === 'dispatch' && truck) {
+                // Dispatch follows the truck: loading at the bay, then on the road.
+                time = truck.status === 'loading' ? `loading ${Math.round(truck.progress * 100)}%` : 'on the road';
+              } else if (state === 'current') {
+                if (stage === 'storage') time = rec ? `${shortDuration(snap.t - rec.enteredAt)} in yard` : '';
+                else if (piece.status === 'waiting') time = rec ? `${shortDuration(snap.t - rec.enteredAt).replace(/ /g, '\u00a0')} wait` : 'waiting';
                 else time = `${Math.round(piece.progress * 100)}%`;
               }
               return (
@@ -87,13 +96,9 @@ export function JourneyTracker({ collapsed, onToggle }: { collapsed: boolean; on
               <b>#{piece.mark}</b>
               <small>To: {projectName(factory, piece.projectId)}</small>
               <span className="ui-journey-pills">
-                <Pill spec={piecePill(piece)} />
-                {piece.late && <Pill spec={{ label: 'Late', color: statusColor.bad }} />}
-                {piece.stage !== 'delivered' && (
-                  <small style={{ color: piece.dueAt < snap.t ? statusColor.bad : undefined }}>
-                    {piece.dueAt >= snap.t ? `${shortDuration(piece.dueAt - snap.t)} left` : 'overdue'}
-                  </small>
-                )}
+                <Pill spec={pill} />
+                {(piece.late || overdue) && <Pill spec={{ label: 'Late', color: statusColor.bad }} />}
+                {piece.stage !== 'delivered' && !overdue && <small>{shortDuration(piece.dueAt - snap.t)} left</small>}
               </span>
               <small>Due {formatDayClock(piece.dueAt)}</small>
             </span>

@@ -4,36 +4,51 @@ import clsx from 'clsx';
 import { ArrowUp, Clock3, Layers, PackageCheck, TriangleAlert } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { statusColor } from '@/lib/theme';
-import { finishedWithin, stationName } from './lookup';
+import { bottleneckTitle } from '@/sim/bottleneck';
+import { finishedWithin } from './lookup';
 import { IconTile } from './primitives';
 
 export function KpiCards() {
   const kpis = useTwinStore((s) => s.snapshot.kpis);
   const lastHour = useTwinStore((s) => finishedWithin(s.snapshot, 60));
 
-  const onTimeColor = kpis.onTimePct >= 90 ? statusColor.ok : kpis.onTimePct >= 75 ? statusColor.warn : statusColor.bad;
+  const due = kpis.onTimeDue ?? 0;
+  const days = kpis.onTimeWindowDays ?? 5;
+  const onTimeColor = !due
+    ? statusColor.off
+    : kpis.onTimePct >= 90
+      ? statusColor.ok
+      : kpis.onTimePct >= 75
+        ? statusColor.warn
+        : statusColor.bad;
+  const booked = kpis.bookedToday ?? kpis.targetPerDay;
   return (
-    <div className="ui-kpis">
+    <div className="ui-kpis" data-occlude="top">
       <Kpi
         icon={<PackageCheck size={18} />}
         label="Finished today"
         value={kpis.finishedToday}
         delta={lastHour > 0 ? `+${lastHour}` : undefined}
-        sub={`of ${kpis.targetPerDay} planned per day`}
+        sub={`so far · ${booked} in today's plan`}
+        title={`Pieces that passed QC today so far. Today's plan booked ${booked} of the ${kpis.targetPerDay} pieces ordered${
+          kpis.turnedAwayToday ? `; ${kpis.turnedAwayToday} turned away (plant booked full)` : ''
+        }.`}
         deltaTitle="Finished in the last hour"
       />
       <Kpi
         icon={<Clock3 size={18} />}
         color={onTimeColor}
         label="On-time delivery"
-        value={`${kpis.onTimePct.toFixed(1)}%`}
-        sub={`${kpis.deliveredToday} delivered today · ${kpis.latePieces} late`}
+        value={due ? `${kpis.onTimePct.toFixed(0)}%` : '—'}
+        sub={`last ${days} days · ${kpis.latePieces} overdue now`}
+        title={`Of the ${due} pieces due in the last ${days} days, the share delivered by their due date. Overdue now: pieces past their due date and not yet delivered.`}
       />
       <Kpi
         icon={<Layers size={18} />}
         label="Work in progress"
         value={kpis.wip}
-        sub={`${kpis.inYard} in yard · ${kpis.avgLeadTimeHours.toFixed(0)} h lead time`}
+        sub={`${kpis.inYard} in yard · ${kpis.avgLeadTimeHours.toFixed(0)} h order → site`}
+        title="Pieces released to the floor and not yet delivered. Lead time runs from the order to delivery on site."
       />
       <BottleneckKpi />
     </div>
@@ -48,6 +63,7 @@ function Kpi({
   delta,
   deltaTitle,
   color,
+  title,
 }: {
   icon: ReactNode;
   label: string;
@@ -56,9 +72,10 @@ function Kpi({
   delta?: string;
   deltaTitle?: string;
   color?: string;
+  title?: string;
 }) {
   return (
-    <div className="ui-kpi card">
+    <div className="ui-kpi card" title={title}>
       <IconTile color={color}>{icon}</IconTile>
       <div className="ui-kpi-body">
         <span className="ui-kpi-label">{label}</span>
@@ -75,6 +92,13 @@ function Kpi({
       </div>
     </div>
   );
+}
+
+/** The reason without its leading resource name (the tile's title already says it). */
+function reasonTail(reason: string): string {
+  const i = reason.indexOf('busy');
+  const tail = i > 0 ? reason.slice(i) : reason;
+  return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
 function BottleneckKpi() {
@@ -94,15 +118,15 @@ function BottleneckKpi() {
       onClick={() => sel && select(sel)}
       onMouseEnter={() => sel && setHover(sel)}
       onMouseLeave={() => setHover(null)}
-      title="Fix the slowest step first: speeding up any other step adds no output"
+      title={`${bn ? `${bn.reason}.\n\n` : ''}Fix the slowest step first: speeding up any other step adds no output.`}
     >
       <IconTile color={color}>
         <TriangleAlert size={18} />
       </IconTile>
       <div className="ui-kpi-body">
         <span className="ui-kpi-label">Current bottleneck</span>
-        <span className="ui-kpi-value ui-kpi-value-text">{bn ? stationName(factory, bn.stationId) : 'None right now'}</span>
-        <span className="ui-kpi-sub">{bn ? bn.reason : 'Flow is balanced'}</span>
+        <span className="ui-kpi-value ui-kpi-value-text">{bn ? bottleneckTitle(factory, bn) : 'None right now'}</span>
+        <span className="ui-kpi-sub">{bn ? reasonTail(bn.reason) : 'No step is holding the plant back'}</span>
       </div>
     </button>
   );

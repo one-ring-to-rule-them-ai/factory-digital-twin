@@ -1,6 +1,7 @@
 /**
  * Per-station overlays: a clickable floor zone that tints on hover / selection / alerts, a small
- * floating label, a pulsing ring at the queue when it backs up, and a beacon on the bottleneck.
+ * floating label (step, short name, status word, queue), a pulsing ring at the queue when it backs
+ * up, and a pulsing red ground ring under the bottleneck.
  */
 import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -10,6 +11,8 @@ import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import type { AlertLevel, StationDef } from '@/types/factory';
 import { alertColor, palette, stationStatusColor, statusColor } from '@/lib/theme';
+import { bottleneckTitle } from '@/sim/bottleneck';
+import { stageShortLabel, stationPill } from '@/ui/lookup';
 import { selectHandlers } from './util';
 import { cameraFocus } from './registry';
 import './scene.css';
@@ -28,8 +31,11 @@ function useStationView(id: string) {
   return useTwinStore(
     useShallow((s) => {
       const st = s.snapshot.stations[id];
+      const bn = s.snapshot.bottleneck;
       return {
         status: st?.status ?? 'idle',
+        pill: stationPill(st, s.factory.stations.find((d) => d.id === id)?.kind).label,
+        bnTitle: bn?.stationId === id ? bottleneckTitle(s.factory, bn) : '',
         queue: st?.queue.length ?? 0,
         active: st?.active.length ?? 0,
         slots: st?.slots ?? 0,
@@ -133,18 +139,15 @@ function QueuePulse({ s }: { s: StationDef }) {
   );
 }
 
-/** Tall soft red light column over the bottleneck station. */
+/** Pulsing red ring on the ground under the bottleneck station. */
 function BottleneckBeacon() {
   const factory = useTwinStore((s) => s.factory);
   const id = useTwinStore((s) => s.snapshot.bottleneck?.stationId);
   const group = useRef<THREE.Group>(null);
-  const beam = useRef<THREE.MeshBasicMaterial>(null);
   const ring = useRef<THREE.Mesh>(null);
   const ringMat = useRef<THREE.MeshBasicMaterial>(null);
   const st = factory.stations.find((s) => s.id === id);
   useFrame(({ clock }) => {
-    const p = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 3);
-    if (beam.current) beam.current.opacity = 0.12 + 0.14 * p;
     const t = (clock.elapsedTime * 0.6) % 1;
     if (ring.current) ring.current.scale.setScalar(0.6 + t * 1.2);
     if (ringMat.current) ringMat.current.opacity = 0.5 * (1 - t);
@@ -154,17 +157,6 @@ function BottleneckBeacon() {
   const r = Math.min(fp.w, fp.d) / 2;
   return (
     <group ref={group} position={[fp.x, 0, fp.z]}>
-      <mesh position={[0, 8, 0]} raycast={() => null}>
-        <cylinderGeometry args={[0.7, 1.5, 16, 24, 1, true]} />
-        <meshBasicMaterial
-          ref={beam}
-          color={statusColor.bad}
-          transparent
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
       <mesh ref={ring} rotation-x={-Math.PI / 2} position={[0, 0.1, 0]} raycast={() => null}>
         <ringGeometry args={[r * 0.9, r, 48]} />
         <meshBasicMaterial ref={ringMat} color={statusColor.bad} transparent depthWrite={false} toneMapped={false} />
@@ -173,8 +165,8 @@ function BottleneckBeacon() {
   );
 }
 
-/** Below this camera zoom, labels collapse to the step badge (full name on hover / selection). */
-const COMPACT_ZOOM = 9.5;
+/** Below this camera zoom, labels use the short step name (full name on hover / selection). */
+const COMPACT_ZOOM = 14;
 
 /** True while the camera is zoomed out far enough for compact labels. Re-renders only on change. */
 function useCompact() {
@@ -220,13 +212,17 @@ function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]
         onPointerEnter={() => setHover({ kind: 'station', id: s.id })}
         onPointerLeave={() => setHover(null)}
       >
-        {v.bottleneck && <div className="tw-bn-tag">Bottleneck</div>}
-        <span className="tw-step">{s.step}</span>
-        {!short && <span className="tw-name">{s.name}</span>}
-        <span className="tw-dot" style={{ background: stationStatusColor[v.status] }} title={v.status} />
+        {v.bottleneck && (
+          <div className="tw-bn-tag">Bottleneck{v.bnTitle && v.bnTitle !== s.name ? ` · ${v.bnTitle}` : ''}</div>
+        )}
+        <span className="tw-step" style={v.bottleneck ? undefined : { background: stationStatusColor[v.status] }}>
+          {s.step}
+        </span>
+        <span className="tw-name">{short ? stageShortLabel[s.kind] : s.name}</span>
+        {v.status !== 'working' && <span className="tw-status">{v.pill}</span>}
         {v.queue > 0 && (
-          <span className="tw-q" style={{ color: alertColor[v.alert] }} title="Waiting in queue">
-            {v.queue}
+          <span className="tw-q" style={{ color: alertColor[v.alert] }} title={s.kind === 'storage' ? 'Finished pieces in the yard' : 'Pieces waiting in the queue'}>
+            {v.queue} {s.kind === 'storage' ? 'in stock' : 'queued'}
           </span>
         )}
       </div>
@@ -241,7 +237,7 @@ export default function StationOverlays() {
     <group>
       {factory.stations.map((s) => (
         <group key={s.id}>
-          {s.kind !== 'storage' && <Zone s={s} />}
+          <Zone s={s} />
           <QueuePulse s={s} />
           <Label s={s} at={labelAnchor(s)} compact={compact} />
         </group>

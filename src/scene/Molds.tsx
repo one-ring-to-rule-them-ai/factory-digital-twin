@@ -1,34 +1,41 @@
 /**
- * Molds / casting beds: a steel base plate plus four side rails, instanced.
- * Base tone shows oiling (prep); rail colour shows status (free, prep, in use, curing, ready, down).
- * Molds holding a piece follow that piece; free molds stack by kind in the mold store.
+ * Molds / casting beds: a base plate plus four dark steel side rails, instanced.
+ * The base plate is filled with the mold's state colour (empty, being prepared / cast, curing,
+ * cured and ready to demold, down; see the legend). Molds holding a piece follow that piece;
+ * free molds stack by kind in the mold store.
  */
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useTwinStore } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { MOLD_KINDS, type MoldKind, type MoldState, type SimSnapshot } from '@/types/factory';
-import { moldStatusColor, palette, statusColor } from '@/lib/theme';
+import { moldPhaseColor, palette } from '@/lib/theme';
 import { geo } from './materials';
 import { displayed, peekDisplayed, pruneDisplayed } from './registry';
 import { MOLD_H } from './Pieces';
 import { damp, dampAngle, pickHandlers } from './util';
 
 const MAX = 160;
+/** Free molds per stack in the mold store. */
+const STACK_MAX = 5;
 const RAIL_H = 0.28;
 const RAIL_T = 0.14;
 
-const base = {
-  steel: new THREE.Color('#aeb6c3'),
-  oiled: new THREE.Color('#717b8c'),
-  down: new THREE.Color('#f3a3a3'),
-};
-const rail = Object.fromEntries(
-  Object.entries(moldStatusColor).map(([k, v]) => [k, new THREE.Color(v)]),
-) as Record<MoldState['status'], THREE.Color>;
-const readyColor = new THREE.Color(statusColor.ok);
-const freeRail = new THREE.Color('#8b95a7');
+const base = Object.fromEntries(Object.entries(moldPhaseColor).map(([k, v]) => [k, new THREE.Color(v)])) as Record<
+  keyof typeof moldPhaseColor,
+  THREE.Color
+>;
+const railColor = new THREE.Color('#4f5a6c');
 const accent = new THREE.Color(palette.accent);
+
+/** Which fill a mold gets. */
+function baseOf(m: MoldState, ready: boolean): keyof typeof moldPhaseColor {
+  if (m.status === 'down') return 'down';
+  if (ready) return 'ready';
+  if (m.status === 'curing') return 'curing';
+  if (m.status === 'free') return 'free';
+  return 'working';
+}
 
 interface Disp {
   pos: THREE.Vector3;
@@ -78,7 +85,7 @@ export default function Molds() {
 
   useFrame((_, dt) => {
     const st = useTwinStore.getState();
-    const snap: SimSnapshot = st.snapshot;
+    const snap: SimSnapshot = liveSnapshot();
     const baseMesh = baseRef.current;
     const railMesh = railRef.current;
     if (!baseMesh || !railMesh) return;
@@ -102,10 +109,12 @@ export default function Molds() {
       } else if (!m.pieceId && (m.status === 'free' || (m.status === 'down' && !m.stationId))) {
         const lvl = stackLevel[m.kind] ?? 0;
         stackLevel[m.kind] = lvl + 1;
+        // Stacks of at most STACK_MAX; further molds start a new stack next to it.
         const row = storeRows[m.kind];
-        goal.set(row.x, lvl * (MOLD_H + RAIL_H + 0.05), row.z);
+        const col = Math.floor(lvl / STACK_MAX);
+        goal.set(row.x + col * (L + 0.6), (lvl % STACK_MAX) * (MOLD_H + RAIL_H + 0.05), row.z);
       } else {
-        goal.set(m.pos.x, 0, m.pos.z);
+        goal.set(m.pos.x, m.y ?? 0, m.pos.z);
       }
 
       let d = disp.current.get(m.id);
@@ -146,13 +155,13 @@ export default function Molds() {
       tmp.scale.set(L, MOLD_H, W);
       tmp.updateMatrix();
       baseMesh.setMatrixAt(n, tmp.matrix);
-      tmpCol.copy(m.status === 'prep' ? base.oiled : m.status === 'down' ? base.down : base.steel);
+      tmpCol.copy(base[baseOf(m, ready)]);
       if (isSel) tmpCol.lerp(accent, 0.45);
       else if (isHov) tmpCol.lerp(accent, 0.25);
       baseMesh.setColorAt(n, tmpCol);
 
       // Rails: two long sides, two ends.
-      const railCol = ready ? readyColor : m.status === 'free' ? freeRail : rail[m.status];
+      const railCol = railColor;
       const c = Math.cos(d.rotY);
       const s = Math.sin(d.rotY);
       const put = (k: number, lx: number, lz: number, sx: number, sz: number) => {
@@ -193,7 +202,7 @@ export default function Molds() {
       <instancedMesh
         ref={(m) => {
           baseRef.current = m;
-          if (m && !m.instanceColor) m.setColorAt(0, base.steel);
+          if (m && !m.instanceColor) m.setColorAt(0, base.free);
         }}
         args={[geo.boxBase, materials.base, MAX]}
         castShadow
@@ -204,7 +213,7 @@ export default function Molds() {
       <instancedMesh
         ref={(m) => {
           railRef.current = m;
-          if (m && !m.instanceColor) m.setColorAt(0, freeRail);
+          if (m && !m.instanceColor) m.setColorAt(0, railColor);
         }}
         args={[geo.boxBase, materials.rail, MAX * 4]}
         castShadow

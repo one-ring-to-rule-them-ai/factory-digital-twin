@@ -131,20 +131,44 @@ describe('model behaviour', () => {
 describe('calibration and what-ifs', () => {
   const base = avgRun(baselineScenario);
 
-  it('baseline is a plausible mid-size plant limited by molds / curing', () => {
+  it('baseline is a plausible mid-size plant limited by its tilting tables', () => {
     expect(base.tp).toBeGreaterThan(22);
     expect(base.tp).toBeLessThan(34);
     for (const r of base.runs) {
-      expect(r.bottleneckStationId).toBe('curing');
-      expect(r.bottleneckReason).toMatch(/Molds busy \d+%/);
-      expect(r.moldUtilization).toBeGreaterThan(0.85);
+      expect(r.bottleneckCause).toBe('molds');
+      expect(r.bottleneckResourceId).toBe('tiltingTable');
+      expect(r.bottleneckName).toBe('Tilting tables');
+      expect(r.bottleneckReason).toMatch(/Tilting tables \(wall panels\) busy \d+%/);
+      expect(r.moldUtilization).toBeGreaterThan(0.7);
+      // The planner books to capacity: on-time stays high and some orders are turned away.
+      expect(r.onTimePct).toBeGreaterThan(85);
+      expect(r.piecesTurnedAway).toBeGreaterThan(0);
     }
+  });
+
+  it('measures on-time over every piece that came due, made or not', () => {
+    const none = runScenario(samplePlant, { ...baselineScenario, molds: { ...baselineScenario.molds, tiltingTable: 0 } }, DAYS, 1);
+    expect(none.bottleneckName).toBe('Tilting tables');
+    expect(none.bottleneckReason).toMatch(/No tilting tables/);
+    // Nothing on time by default: a run with nothing due reports no on-time figure, not 100 %.
+    const idle = runScenario(samplePlant, { ...baselineScenario, demandPerDay: 0 }, 2, 1);
+    expect(idle.piecesFinished).toBe(0);
+    expect(idle.onTimePct).toBe(0);
+    expect(idle.bottleneckStationId).toBeNull();
+  });
+
+  it('loads trucks with full loads rather than single pieces', () => {
+    for (const r of base.runs) expect(r.truckLoadShare).toBeGreaterThan(0.55);
+  });
+
+  it('lead time runs from the order, so it is longer than the time on the floor', () => {
+    for (const r of base.runs) expect(r.avgLeadTimeHours).toBeGreaterThan(r.factoryTimeHours!);
   });
 
   it('steam curing and more molds raise output when molds are the bottleneck', () => {
     const steam = avgRun({ ...baselineScenario, steamCuring: true });
     const molds = avgRun({ ...baselineScenario, molds: { ...baselineScenario.molds, tiltingTable: baselineScenario.molds.tiltingTable + 4 } });
-    expect(steam.tp).toBeGreaterThan(base.tp * 1.1);
+    expect(steam.tp).toBeGreaterThan(base.tp * 1.04);
     expect(molds.tp).toBeGreaterThan(base.tp * 1.04);
   });
 
@@ -158,7 +182,7 @@ describe('calibration and what-ifs', () => {
   it('cranes matter: with one hall crane the crane is the bottleneck and a second crane helps', () => {
     const oneCrane = avgRun({ ...baselineScenario, hallCranes: 1, steamCuring: true });
     const twoCranes = avgRun({ ...baselineScenario, hallCranes: 2, steamCuring: true });
-    expect(twoCranes.tp).toBeGreaterThan(oneCrane.tp * 1.1);
+    expect(twoCranes.tp).toBeGreaterThan(oneCrane.tp * 1.05);
     const sim = new PrecastSim(samplePlant, { ...baselineScenario, hallCranes: 1, steamCuring: true }, 1);
     sim.step(2 * 1440);
     expect(sim.bottleneck?.cause).toBe('crane');
@@ -169,10 +193,39 @@ describe('calibration and what-ifs', () => {
     expect(Math.abs(more.tp - base.tp)).toBeLessThan(base.tp * 0.06);
   });
 
-  it('fewer trucks never deliver more', () => {
+  it('fewer trucks never deliver more, and one truck becomes the bottleneck', () => {
     const few = avgRun({ ...baselineScenario, trucks: 1 });
     const delivered = (x: { runs: ScenarioResult[] }) => x.runs.reduce((a, r) => a + r.piecesDelivered, 0);
     expect(delivered(few)).toBeLessThan(delivered(base));
+    expect(few.runs.filter((r) => r.bottleneckCause === 'trucks').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('never leaves a pour or a load on the hook overnight', () => {
+    const sim = new PrecastSim(samplePlant, baselineScenario, 3, { warmupMinutes: 0 });
+    for (let d = 0; d < 5; d++) {
+      // Step to 22:30 (half an hour after the second shift ends).
+      sim.step((d === 0 ? 22.5 * 60 : 1440) - (d === 0 ? 0 : 0));
+      const s = sim.snapshot();
+      expect(s.shiftActive).toBe(false);
+      for (const c of Object.values(s.cranes)) expect(c.carryingPieceId).toBeUndefined();
+      expect(s.batching.status === 'mixing' || s.batching.status === 'delivering').toBe(false);
+      const casting = s.stations.casting!;
+      for (const id of casting.active) {
+        const p = s.pieces.find((x) => x.id === id)!;
+        // A pour still on the table off shift has not started yet (no concrete in it).
+        expect(p.progress).toBe(0);
+      }
+    }
+  });
+
+  it('keeps the curing rack at its physical size', () => {
+    const many = { ...baselineScenario, molds: { tiltingTable: 14, slabBed: 12, beamMold: 6, columnMold: 6, stairMold: 4 } };
+    const sim = new PrecastSim(samplePlant, many, 2);
+    const cap = samplePlant.stations.find((s) => s.id === 'curing')!.capacity;
+    for (let i = 0; i < 48; i++) {
+      sim.step(60);
+      expect(sim.snapshot().stations.curing!.active.length).toBeLessThanOrEqual(cap);
+    }
   });
 });
 

@@ -49,5 +49,17 @@ export function pruneDisplayed(kind: SelectionKind, keep: Set<string>) {
 /** Current hook position of each crane (smoothed), for pieces hanging from it. */
 export const hookPos = new Map<string, { x: number; y: number; z: number }>();
 
-/** Requested camera focus point (e.g. after a double-click); the camera rig eases toward it. */
+/** Requested camera focus (e.g. after a double-click): the rig eases until this point sits in the middle of the free screen area. */
 export const cameraFocus: { x: number; z: number; pending: boolean } = { x: 0, z: 0, pending: false };
+
+/** Camera state shared with dev hooks: once the user has moved the camera, resizes no longer refit it. */
+export const cameraState: { userMoved: boolean } = { userMoved: false };
+
+/** Requests from HUD buttons and keys, picked up by the camera rig on its next frame. */
+export const cameraRequest: { home: boolean; zoom: number } = { home: false, zoom: 1 };
+
+/**
+ * Hooks into the running canvas for code outside it (the HUD): `invalidate` asks for a frame when
+ * the scene only renders on demand (paused).
+ */
+export const sceneHooks: { invalidate: () => void } = { invalidate: () => {} };

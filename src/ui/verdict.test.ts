@@ -20,6 +20,10 @@ function result(patch: Partial<ScenarioResult>): ScenarioResult {
     stationUtilization: {},
     bottleneckShare: {},
     bottleneckStationId: 'curing',
+    bottleneckCause: 'molds',
+    bottleneckResourceId: 'tiltingTable',
+    bottleneckName: 'Tilting tables',
+    piecesDue: 90,
     moldUtilization: 0.95,
     craneUtilization: 0.3,
     truckTrips: 10,
@@ -34,21 +38,60 @@ describe('compareResults', () => {
     const c = compareResults(
       samplePlant,
       result({}),
-      result({ throughputPerDay: 21.24, bottleneckStationId: 'demolding', scenario: steam }),
+      result({
+        throughputPerDay: 21.24,
+        bottleneckStationId: 'demolding',
+        bottleneckCause: 'station',
+        bottleneckName: 'Demolding crew',
+        scenario: steam,
+      }),
     );
     expect(Math.round(c.outputChangePct)).toBe(18);
-    expect(c.verdict).toBe('+18% output (3.2 more pieces/day); the bottleneck moves from Molds (curing) to Demolding crane.');
+    expect(c.verdict).toBe('+18% output (3.2 more pieces/day); the bottleneck moves from Tilting tables to Demolding crew.');
     expect(c.changes).toEqual(['steam curing on']);
   });
 
   it('says when nothing changes', () => {
-    const c = compareResults(samplePlant, result({}), result({ throughputPerDay: 18.1 }));
+    const c = compareResults(samplePlant, result({}), result({ throughputPerDay: 18.4 }));
     expect(c.verdict).toMatch(/^No real change in output/);
-    expect(c.verdict).toMatch(/Molds \(curing\) is still the bottleneck/);
+    expect(c.verdict).toMatch(/Tilting tables is still the bottleneck/);
+  });
+
+  it('leads with deliveries when they drop while output holds', () => {
+    const one = { ...baselineScenario, trucks: 1 };
+    const c = compareResults(
+      samplePlant,
+      result({ deliveredPerDay: 24 }),
+      result({ throughputPerDay: 18.5, deliveredPerDay: 16, scenario: one, bottleneckName: 'Trucks', bottleneckCause: 'trucks', onTimePct: 40 }),
+    );
+    expect(c.verdict).toMatch(/^−33% deliveries \(24.0 → 16.0 pieces\/day\) while output is about the same/);
+    expect(c.verdict).toMatch(/moves from Tilting tables to Trucks; on-time delivery down 40 pts\.$/);
+    expect(c.changes).toEqual(['1 truck']);
+  });
+
+  it('says nothing gets made and skips on-time when output is zero', () => {
+    const c = compareResults(
+      samplePlant,
+      result({}),
+      result({ throughputPerDay: 0, onTimePct: 0, bottleneckReason: 'No tilting tables — wall panels cannot be made' }),
+    );
+    expect(c.verdict).toBe('Nothing gets made: No tilting tables — wall panels cannot be made.');
   });
 });
 
 describe('describeChanges', () => {
+  it('reports the values the sim really uses', () => {
+    const next = {
+      ...baselineScenario,
+      hallCranes: 0,
+      crews: { ...baselineScenario.crews, casting: 9 },
+      trucks: 1,
+      molds: { ...baselineScenario.molds, stairMold: 0 },
+    };
+    // 0 hall cranes still runs 1; casting has 2 places, so 9 crews are 2 (no change).
+    expect(describeChanges(samplePlant, baselineScenario, next)).toEqual(['no stair molds', '1 hall crane', '1 truck']);
+  });
+
   it('lists mold, crew and shift changes', () => {
     const next = {
       ...baselineScenario,
