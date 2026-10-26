@@ -148,6 +148,12 @@ export function selectionTitle(f: FactoryDef, snap: SimSnapshot, sel: Selection)
       return f.batchingPlant.name;
     case 'piece':
       return snap.pieces.find((p) => p.id === sel.id)?.mark ?? sel.id;
+    case 'sitePiece': {
+      const [siteId, idx] = sel.id.split(':');
+      return f.sites?.find((s) => s.id === siteId)?.pieces[Number(idx)]?.mark ?? sel.id;
+    }
+    case 'siteCrane':
+      return `${f.sites?.find((s) => s.id === sel.id)?.name ?? sel.id} crane`;
   }
 }
 

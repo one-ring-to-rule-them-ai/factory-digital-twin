@@ -285,6 +285,17 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
     yard: sim.yardStock.map((p) => p.p.id),
     rebarDelivery: deliveryState(sim),
   };
+  if (sim.sites.length) {
+    const trucks = sim.trucks.map((tr) => ({
+      id: tr.def.id,
+      name: tr.def.name,
+      atSite: tr.phase === 'atSite',
+      projectId: tr.projectId,
+      pieces: tr.pieces.length,
+      progress: tr.legEnd > tr.legStart ? Math.min(1, Math.max(0, (t - tr.legStart) / (tr.legEnd - tr.legStart))) : 0,
+    }));
+    snap.sites = Object.fromEntries(sim.sites.map((site) => [site.id, site.snapshot(t, trucks)]));
+  }
   return snap;
 }
 

@@ -62,6 +62,8 @@ import {
   type TruckRt,
 } from './model';
 import { buildSnapshot } from './snapshot';
+import { SiteRt } from './site';
+import { sitePieceLabel } from '@/data/sites';
 import { RollingMean, ewma, mean } from './stats';
 
 /** Crane requests for loading trucks use this id (the yard is not a numbered step). */
@@ -151,6 +153,9 @@ export class PrecastSim implements Sim {
   readonly cranes: CraneRt[];
   readonly trucks: TruckRt[];
   readonly batching: BatchingRt;
+  /** Building sites erecting real projects from this plant's pieces. */
+  readonly sites: SiteRt[];
+  readonly siteById = new Map<string, SiteRt>();
   /** Finished cages waiting to be lifted into a mold, in order. */
   readonly cageBuffer: PieceRt[] = [];
   /** Yard stacks, one per layout yard slot. */
@@ -197,6 +202,12 @@ export class PrecastSim implements Sim {
   /** Share of time an eligible load found no parked truck (rolling). */
   truckShort = 0;
   truckUtil = 0;
+
+  /** Projects the random market orders go to (building sites order their own pieces). */
+  private get marketProjects() {
+    const list = this.factory.projects.filter((p) => !p.siteId);
+    return list.length ? list : this.factory.projects;
+  }
 
   // counters
   private pieceSeq = 0;
@@ -329,6 +340,8 @@ export class PrecastSim implements Sim {
     };
 
     this.yard = L.yardSlots.map(() => []);
+    this.sites = (factory.sites ?? []).map((def) => new SiteRt(def, seed));
+    for (const site of this.sites) this.siteById.set(site.id, site);
     this.seedStock();
 
     const warm = opts.warmupMinutes ?? 2 * MIN_PER_DAY + 9 * 60;
@@ -429,6 +442,7 @@ export class PrecastSim implements Sim {
     this.progressLoading(dt, on);
     this.dispatch(on);
     this.moveTrucks(dt);
+    for (const site of this.sites) site.tick(this, dt, prev);
     this.accountWaits(dt, on);
     this.updateUtil(dt, on);
     if (this.t - this.lastBnAt >= C.bottleneckEvery) {
@@ -531,7 +545,7 @@ export class PrecastSim implements Sim {
       const size = Math.min(n, this.rngDemand.int(3, 7));
       n -= size;
       const orderId = `ORD-${String(1000 + this.orderSeq + 1)}`;
-      const project = this.rngDemand.pick(f.projects);
+      const project = this.rngDemand.pick(this.marketProjects);
       let taken = 0;
       for (let i = 0; i < size; i++) {
         const type = this.rngDemand.weighted(f.demand.mix);
@@ -579,8 +593,11 @@ export class PrecastSim implements Sim {
     this.releasedSincePlan = this.zeroKinds();
 
     this.planAcc += Math.max(0, this.scenario.demandPerDay);
-    const n = Math.floor(this.planAcc);
+    let n = Math.floor(this.planAcc);
     this.planAcc -= n;
+    // Building sites call off their next pieces first; the market fills the rest of the day's plan.
+    const siteBooked = this.callOffSites();
+    n = Math.max(0, n - siteBooked);
     const room = this.zeroKinds();
     for (const k of MOLD_KINDS) room[k] = Math.ceil(this.bookRate[k] * C.bookAheadDays) + 1;
     for (const pr of this.backlog) room[pr.moldKind] -= 1;
@@ -606,14 +623,66 @@ export class PrecastSim implements Sim {
       const asked = bookedK[k] + turnedK[k];
       if (asked > 0) this.lostShare[k] = 0.5 * this.lostShare[k] + 0.5 * (turnedK[k] / asked);
     }
-    this.bookedToday = booked;
+    this.bookedToday = booked + siteBooked;
     this.turnedAwayToday = turned;
     this.turnedAwayTotal += turned;
     if (this.recording) this.stats.turnedAway += turned;
+    if (siteBooked > 0) n += siteBooked;
     if (n > 0) {
       const away = turned > 0 ? ` · ${plural(turned, 'piece')} turned away, plant booked full` : '';
-      this.pushEvent(turned > 0 ? 'warn' : 'info', `Day ${dayOf(this.t)} plan: ${plural(booked, 'piece')} in ${plural(orders, 'order')}${away}`);
+      const sites = siteBooked > 0 ? ` + ${siteBooked} for building sites` : '';
+      this.pushEvent(
+        turned > 0 ? 'warn' : 'info',
+        `Day ${dayOf(this.t)} plan: ${plural(booked, 'piece')} in ${plural(orders, 'order')}${sites}${away}`,
+      );
     }
+  }
+
+  /** Each site's call-offs become plant pieces in the plan (never turned away). Returns how many. */
+  private callOffSites(): number {
+    let booked = 0;
+    const lead = this.factory.demand.leadTimeDays * MIN_PER_DAY;
+    for (const site of this.sites) {
+      const project = this.factory.projects.find((p) => p.id === site.def.projectId);
+      for (const i of site.callOff(this)) {
+        const d = site.def.pieces[i]!;
+        const type = d.type ?? 'beam';
+        const spec = this.factory.pieceTypes[type];
+        const num = ++this.pieceSeq;
+        const p: Piece = {
+          id: `pc-${num}`,
+          mark: d.mark,
+          type,
+          orderId: `${project?.name ?? site.def.name} call-off`,
+          projectId: site.def.projectId,
+          releasedAt: this.t,
+          dueAt: this.t + lead,
+          stage: 'planned',
+          status: 'waiting',
+          progress: 0,
+          pos: v3(this.st.receiving.def.queueAt),
+          late: false,
+          history: [{ stage: 'planned', enteredAt: this.t }],
+          site: { siteId: site.id, index: i },
+          weightT: d.weightT,
+          concreteM3: d.concreteM3 || spec.concreteM3,
+          kindLabel: sitePieceLabel[d.kind],
+        };
+        this.backlog.push({ p, moldKind: spec.moldKind, orderedAt: this.t, readyAt: this.t, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 });
+        this.createdTotal += 1;
+        booked += 1;
+      }
+    }
+    return booked;
+  }
+
+  private siteOf(pr: PieceRt): SiteRt | undefined {
+    return pr.p.site ? this.siteById.get(pr.p.site.siteId) : undefined;
+  }
+
+  /** Real weight of a piece (site pieces), else its type's. */
+  weightOf(p: Piece): number {
+    return p.weightT ?? this.factory.pieceTypes[p.type].weightT;
   }
 
   /**
@@ -663,6 +732,7 @@ export class PrecastSim implements Sim {
       this.pieces.set(pr.p.id, pr);
       this.releasedTotal += 1;
       this.toStation(pr, 'receiving', this.t);
+      if (pr.p.site) this.siteOf(pr)?.onReleased(pr.p.site.index, pr.p.id);
     }
   }
 
@@ -683,6 +753,7 @@ export class PrecastSim implements Sim {
     pr.p.progress = 0;
     pr.readyAt = this.t;
     this.yardStock.push(pr);
+    if (pr.p.site) this.siteOf(pr)?.onStacked(pr.p.site.index, this.t);
   }
 
   /** Put a piece in a station's queue (closing its previous stage record). */
@@ -963,6 +1034,7 @@ export class PrecastSim implements Sim {
         this.toStation(pr, 'pouring', this.t + C.moldTransfer);
         return;
       case 'pouring': {
+        if (pr.p.site) this.siteOf(pr)?.onCast(pr.p.site.index, this.t, m?.def.id);
         if (m) this.markMold(m, C.rackTransfer);
         this.finishJob(st, job);
         this.toStation(pr, 'curing', this.t + C.rackTransfer);
@@ -1135,12 +1207,12 @@ export class PrecastSim implements Sim {
   }
 
   private requestConcrete(job: Job) {
-    const spec = this.factory.pieceTypes[job.pr.p.type];
+    const m3 = job.pr.p.concreteM3 ?? this.factory.pieceTypes[job.pr.p.type].concreteM3;
     const bp = this.factory.batchingPlant;
-    const batches = Math.max(1, Math.ceil(spec.concreteM3 / bp.mixerM3 - 1e-9));
+    const batches = Math.max(1, Math.ceil(m3 / bp.mixerM3 - 1e-9));
     job.batches = batches;
     job.batchesIn = 0;
-    this.batching.queue.push({ job, batches, m3PerBatch: spec.concreteM3 / batches, queuedAt: this.t, started: false });
+    this.batching.queue.push({ job, batches, m3PerBatch: m3 / batches, queuedAt: this.t, started: false });
   }
 
   private requestBucket(r: BatchReq) {
@@ -1259,7 +1331,11 @@ export class PrecastSim implements Sim {
 
   /** In the yard, free, and due soon enough that the building site wants it (or overdue). */
   private shippable(pr: PieceRt): boolean {
-    return !pr.reserved && pr.readyAt <= this.t && pr.p.dueAt - this.t <= C.shipAheadMin;
+    if (pr.reserved || pr.readyAt > this.t) return false;
+    // A building site takes its pieces as soon as its laydown has room.
+    const site = this.siteOf(pr);
+    if (site) return site.room() > 0;
+    return pr.p.dueAt - this.t <= C.shipAheadMin;
   }
 
   /**
@@ -1271,7 +1347,7 @@ export class PrecastSim implements Sim {
     for (const pr of this.yardStock) {
       if (!this.shippable(pr)) continue;
       const g = groups.get(pr.p.projectId) ?? { t: 0, due: Infinity };
-      g.t += this.factory.pieceTypes[pr.p.type].weightT;
+      g.t += this.weightOf(pr.p);
       g.due = Math.min(g.due, pr.p.dueAt);
       groups.set(pr.p.projectId, g);
     }
@@ -1323,7 +1399,7 @@ export class PrecastSim implements Sim {
     let next: PieceRt | undefined;
     for (const pr of this.yardStock) {
       if (!this.shippable(pr) || pr.p.projectId !== truck.projectId) continue;
-      if (truck.loadT + this.factory.pieceTypes[pr.p.type].weightT > cap + 1e-9) continue;
+      if (truck.loadT + this.weightOf(pr.p) > cap + 1e-9) continue;
       if (!next || pr.p.dueAt < next.p.dueAt) next = pr;
     }
     if (!next) {
@@ -1332,7 +1408,8 @@ export class PrecastSim implements Sim {
       return;
     }
     next.reserved = true;
-    truck.loadT += this.factory.pieceTypes[next.p.type].weightT;
+    truck.loadT += this.weightOf(next.p);
+    if (next.p.site) this.siteOf(next)?.onLoaded(next.p.site.index);
     // Leaves the free stock now; it stays on its yard stack until the gantry lifts it.
     this.yardStock.splice(this.yardStock.indexOf(next), 1);
     this.pushStage(next, 'shipping');
@@ -1472,6 +1549,7 @@ export class PrecastSim implements Sim {
       p.late = this.t > p.dueAt;
       p.history.push({ stage: 'delivered', enteredAt: this.t, startedAt: this.t, finishedAt: this.t });
       pr.deliveredAt = this.t;
+      if (p.site) this.siteOf(pr)?.receive(p.site.index, this.t);
       // Lead time runs from the order; factory time from release to the floor.
       const leadH = (this.t - pr.orderedAt) / 60;
       const floorH = (this.t - p.releasedAt) / 60;

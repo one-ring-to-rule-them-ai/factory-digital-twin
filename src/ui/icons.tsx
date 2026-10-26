@@ -59,6 +59,9 @@ export function kindIcon(kind: SelectionKind, size = 16): ReactNode {
     case 'batchingPlant':
       return <Cylinder size={size} />;
     case 'piece':
+    case 'sitePiece':
       return <Box size={size} />;
+    case 'siteCrane':
+      return <CraneIcon size={size} />;
   }
 }

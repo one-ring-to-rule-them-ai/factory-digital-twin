@@ -140,6 +140,13 @@ export interface Piece {
   history: StageRecord[];
   /** True while the piece is off the map (on a truck away from the plant, or delivered). */
   hidden?: boolean;
+  /** Real project piece made for a building site (see SiteDef): which site and which piece there. */
+  site?: { siteId: string; index: number };
+  /** Real weight / concrete when it differs from the piece type's sample values. */
+  weightT?: number;
+  concreteM3?: number;
+  /** Plain name of what it is on the building, e.g. "Column", "Roof beam". */
+  kindLabel?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -273,6 +280,8 @@ export interface ProjectDef {
   site: string;
   /** One-way truck travel time. */
   travelMinutes: number;
+  /** Set when the project is a building site the twin follows (its pieces come from SiteDef). */
+  siteId?: string;
 }
 
 export interface ShiftPattern {
@@ -344,6 +353,129 @@ export interface FactoryDef {
   truckLoading?: CycleTime;
   /** Rebar deliveries: a truck unloads at step 1 at these hours (on shift), taking one receiving crew. */
   rebarDeliveries?: { hours: number[]; unloadMinutes: number };
+  /** Building sites erecting real projects from this plant's pieces (src/data/sites.ts). */
+  sites?: SiteDef[];
+}
+
+// ---------------------------------------------------------------------------
+// Building sites (real projects erected from factory pieces)
+// ---------------------------------------------------------------------------
+
+/** What a piece is on the building (a small set read from the design). */
+export type SitePieceKind =
+  | 'footing'
+  | 'column'
+  | 'groundBeam'
+  | 'beam'
+  | 'roofBeam'
+  | 'gutter'
+  | 'purlin'
+  | 'wall'
+  | 'slab'
+  | 'girt'
+  | 'steelColumn'
+  | 'steelBeam'
+  | 'plate';
+
+/**
+ * Where a site piece comes from: the precast plant (made, trucked), a steel supplier (bought in,
+ * delivered) or the site itself (cast in place: walls and slabs too big to be one precast piece).
+ */
+export type SitePieceSource = 'factory' | 'supplier' | 'site';
+
+export interface SitePieceDef {
+  /** Occurrence id in the design ("o123"). */
+  id: string;
+  mark: string;
+  kind: SitePieceKind;
+  source: SitePieceSource;
+  /** Factory piece type (and so mold) it is cast as, for factory pieces. */
+  type?: PieceType;
+  weightT: number;
+  concreteM3: number;
+  /** Indices of the pieces it stands or bears on (installed before it). */
+  restsOn: number[];
+  /** Erection zone (bay along the building's long side), index into SiteDef.zones. */
+  zone: number;
+}
+
+export interface SiteDef {
+  id: string;
+  name: string;
+  /** The ProjectDef trucks deliver to. */
+  projectId: string;
+  /** Where the design came from (read-only export). */
+  source: { system: string; id: string; revision: number };
+  pieces: SitePieceDef[];
+  /** Erection sequence: piece indices; each piece comes after everything it rests on. */
+  order: number[];
+  zones: { name: string }[];
+  /** Site crane: minutes per lift (hook on, hoist, slew, set, release) by piece kind. */
+  crane: { name: string; liftMinutes: Partial<Record<SitePieceKind, number>> & { default: number } };
+  /** Site working hours (one shift). */
+  shift: { startHour: number; endHour: number };
+  crewWorkers: number;
+  /** Pieces the site keeps called off from the plant / supplier ahead of erection. */
+  pipeline: { factory: number; supplier: number };
+  /** Delivered pieces the laydown area holds; trucks wait to ship beyond this. */
+  laydownCap: number;
+  /** Work done before the twin started: the first `installed` pieces of the order, the next `delivered` on the laydown. */
+  before?: { installed: number; delivered: number };
+}
+
+/**
+ * Where a site piece is: planned (not called off) -> ordered (from the plant or supplier; cast in
+ * place pieces stay planned until cast) -> inFactory (released to the floor or in the yard) ->
+ * onTruck -> laydown (delivered, on the site) -> lifting (on the crane hook, or being cast in
+ * place) -> installed.
+ */
+export type SitePieceStage = 'planned' | 'ordered' | 'inFactory' | 'onTruck' | 'laydown' | 'lifting' | 'installed';
+
+export type SiteLiftPhase = 'hook' | 'hoist' | 'slew' | 'lower' | 'fix';
+
+export interface SiteState {
+  id: string;
+  /** Per piece (index into SiteDef.pieces). Arrays are shared between snapshots while nothing changes. */
+  stage: readonly SitePieceStage[];
+  castAt: readonly (number | null)[];
+  stackedAt: readonly (number | null)[];
+  deliveredAt: readonly (number | null)[];
+  installedAt: readonly (number | null)[];
+  /** Mold it was cast in, and its factory piece id. */
+  mold: readonly (string | null)[];
+  factoryId: readonly (string | null)[];
+  /** True for pieces made / delivered / installed before the twin started. */
+  before: readonly boolean[];
+  /** Laydown pieces in arrival order. */
+  laydown: readonly number[];
+  /** The crane lift in progress. */
+  lift?: { index: number; phase: SiteLiftPhase; progress: number; phaseProgress: number };
+  crane: { status: 'idle' | 'lifting' | 'waiting' | 'offShift'; liftsToday: number; utilization: number };
+  /** Cast-in-place work in progress (in-situ crew). */
+  casting?: { index: number; progress: number };
+  onShift: boolean;
+  /** Trucks unloading at the site gate now. */
+  deliveries: { id: string; name: string; source: 'factory' | 'supplier'; pieces: number; progress: number }[];
+  counts: Record<SitePieceStage, number>;
+  installedToday: number;
+  installedYesterday: number;
+  /** Share of pieces installed, 0..1 (by count). */
+  complete: number;
+  /** Share of weight installed, 0..1. */
+  completeWeight: number;
+  /** Sim minute the site is forecast to finish at its recent pace (null until it has a pace). */
+  forecastAt: number | null;
+  /** Set while the crane has nothing it may lift: what it is waiting for. */
+  waiting: { text: string; factory: number; supplier: number; kinds: { kind: SitePieceKind; n: number; from: 'factory' | 'supplier' }[] } | null;
+  /** Pieces the site needs next that are still at the plant (not delivered). */
+  waitingOnFactory: number;
+  /** Minutes the crane stood idle on shift today because nothing it could lift was on site. */
+  waitedTodayMin: number;
+  zones: { name: string; installed: number; total: number }[];
+  byKind: { kind: SitePieceKind; installed: number; total: number }[];
+  events: SimEvent[];
+  /** Bumps on every change of a piece's stage. */
+  version: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -618,6 +750,8 @@ export interface SimSnapshot {
   yard?: string[];
   /** Rebar delivery truck at step 1, while one is at the plant. */
   rebarDelivery?: RebarDeliveryState;
+  /** Building sites, by SiteDef id. */
+  sites?: Record<string, SiteState>;
 }
 
 export interface RebarDeliveryState {
@@ -715,7 +849,11 @@ export type SelectionKind =
   | 'crew'
   | 'truck'
   | 'batchingPlant'
-  | 'piece';
+  | 'piece'
+  /** A piece of a building site: id is `${siteId}:${index}`. */
+  | 'sitePiece'
+  /** A building site's crane: id is the site id. */
+  | 'siteCrane';
 
 export interface Selection {
   kind: SelectionKind;

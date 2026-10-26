@@ -1,6 +1,7 @@
 /** Search over everything the details card can show. Pure; called on each keystroke. */
 import type { FactoryDef, Selection, SimSnapshot } from '@/types/factory';
 import { craneName, crewName, moldName, projectName, stationName, truckName } from './lookup';
+import { sitePieceLabel } from '@/data/sites';
 
 export interface SearchHit {
   sel: Selection;
@@ -16,6 +17,8 @@ const kindLabel: Record<Selection['kind'], string> = {
   truck: 'Truck',
   batchingPlant: 'Plant',
   piece: 'Piece',
+  sitePiece: 'Site piece',
+  siteCrane: 'Site crane',
 };
 
 export const searchKindLabel = (k: Selection['kind']) => kindLabel[k];
@@ -39,6 +42,12 @@ function allItems(f: FactoryDef, snap: SimSnapshot): (SearchHit & { text: string
       p.mark,
       `${f.pieceTypes[p.type].label} · ${p.orderId}`,
       `${projectName(f, p.projectId)} ${p.orderId}`,
+    );
+  }
+  for (const site of f.sites ?? []) {
+    add({ kind: 'siteCrane', id: site.id }, `${site.name} · ${site.crane.name}`, 'Building site crane', 'site crane');
+    site.pieces.forEach((p, i) =>
+      add({ kind: 'sitePiece', id: `${site.id}:${i}` }, p.mark, `${sitePieceLabel[p.kind]} · ${site.name}`, `${p.id} ${site.name}`),
     );
   }
   return items;
