@@ -529,3 +529,10 @@
 .ui-hud.is-demo .ui-sample-word {
   display: none;
 }
+
+/* With the Plan button the bar is fuller: "In progress" is the first number to go. */
+@media (max-width: 1520px) {
+  .ui-num-wip {
+    display: none !important;
+  }
+}

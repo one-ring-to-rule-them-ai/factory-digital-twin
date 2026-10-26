@@ -3,6 +3,8 @@
 .map-layer {
   position: absolute;
   inset: 0;
+  /* Keep the pins' stacking inside the map, under the plan screen and the HUD. */
+  isolation: isolate;
   background: var(--bg);
   transition: opacity 0.45s ease;
 }
@@ -126,7 +128,7 @@
   color: var(--orange);
 }
 .map-pin.is-site .map-pin-body {
-  border-left: 3px solid var(--orange);
+  border-left: 3px solid var(--site, var(--orange));
 }
 .map-pin.is-customer .map-pin-body {
   min-width: 0;
@@ -180,13 +182,16 @@
   align-items: center;
   gap: 6px;
 }
+.map-legend {
+  flex-wrap: wrap;
+}
 .map-legend i {
   width: 11px;
   height: 11px;
   border-radius: 50%;
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px var(--rule-strong);
-  background: var(--steel);
+  background: var(--grey);
 }
 .map-legend i.is-loaded {
   background: var(--orange);
@@ -269,4 +274,8 @@ html.is-mobile .map-pin.is-customer .map-pin-body b {
 .map-demo.is-on b {
   font-family: var(--font);
   color: var(--orange-ink);
+}
+.map-demo-actions {
+  display: flex;
+  gap: 8px;
 }

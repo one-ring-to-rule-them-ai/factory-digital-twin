@@ -17,6 +17,14 @@ down onto it and opens its 3D view; the map tab in the top bar comes back. The l
 spots in Georgia: change them in [src/data/geo.ts](src/data/geo.ts), or click "Move pins" and drag
 them (moved pins are kept in your browser). `?view=3d` in the URL skips the map.
 
+**Plan.** The "Plan" button (top bar) opens the production plan for Maxima and Movie Studio from
+empty sites: a program (not AI) tries 15 plans in the simulation and keeps the one that finishes both
+buildings soonest. It shows the answer (with the sample factory: both done in 34 days, 9 days sooner
+than the old way, where each site orders its next 36 pieces in erection order), progress by day,
+which molds limit it, factory changes that would make it faster (each tried in the simulation; "Add"
+plans again with it), and a day-by-day calendar of every mold. "Watch the plan" plays it live on the
+map and in 3D, and finishes on the days the plan says.
+
 **All pieces.** On a site, "All … pieces" in the left panel opens a table of every piece of the
 building: erection order, mark, type, bay, where it comes from, size, weight, concrete, the mold it
 was cast in, and when it was cast, delivered and installed, plus where it is now. Search, filter and

@@ -55,7 +55,8 @@ const LANDSCAPE_SHEET_W = 440;
 
 export default function MobileHud() {
   const { w, h } = useViewport();
-  const mapOpen = useTwinStore((s) => s.mapOpen);
+  // The map or the plan screen covers the 3D view: only the top bar shows.
+  const mapOpen = useTwinStore((s) => s.mapOpen || s.planOpen);
   const pieceTable = useTwinStore((s) => s.pieceTable);
   const landscape = w > h;
   const [tab, setTab] = useState<SheetTab>('process');

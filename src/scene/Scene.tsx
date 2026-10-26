@@ -63,9 +63,10 @@ function FrameLoop() {
       else if (playing) setFrameloop('always');
       else settle = window.setTimeout(() => setFrameloop('demand'), SETTLE_MS);
     };
-    apply(useTwinStore.getState().playing, useTwinStore.getState().mapOpen);
+    const covered = (s: { mapOpen: boolean; planOpen: boolean }) => s.mapOpen || s.planOpen;
+    apply(useTwinStore.getState().playing, covered(useTwinStore.getState()));
     const unsub = useTwinStore.subscribe((s, prev) => {
-      if (s.playing !== prev.playing || s.mapOpen !== prev.mapOpen) apply(s.playing, s.mapOpen);
+      if (s.playing !== prev.playing || covered(s) !== covered(prev)) apply(s.playing, covered(s));
       invalidate();
     });
     // A graphics change (pixel ratio) must show even while paused.

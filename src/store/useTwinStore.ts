@@ -16,6 +16,7 @@ import { baselineScenario } from '@/data/samplePlant';
 import { plantFromZero, plantWithSites } from '@/data/sites';
 import { createSim } from '@/sim';
 import { runScenarioAvgAsync } from '@/sim/runAsync';
+import { PLAN_SIM_OPTS, planFactory, planScenario, type PlanSetup, type Policy } from '@/plan/planner';
 
 /** Sim-minutes per real second. */
 export const SPEEDS = [1, 10, 60, 300, 720] as const;
@@ -60,8 +61,15 @@ export interface TwinState {
   place: Place;
   /** The building site whose full piece table is open (over the 3D view), or null. */
   pieceTable: string | null;
+  /**
+   * What the live sim runs: today's state of both sites, or both buildings from empty sites by the
+   * planner's plan or the old way (only the two sites, sample plant).
+   */
+  live: 'today' | 'plan' | 'old';
   /** Demo: both buildings start from an empty site and the sim runs fast, to watch them go up. */
   demo: boolean;
+  /** The plan screen is on screen (over the 3D view and the map). */
+  planOpen: boolean;
   /** The map of the plant and its sites is on screen (over the 3D view). The app opens on it. */
   mapOpen: boolean;
   /** Scenario the live sim is running. */
@@ -93,8 +101,12 @@ export interface TwinState {
   setPlace(place: Place): void;
   /** Start the "build from zero" demo (true), or go back to today's state (false). Restarts the sim. */
   setDemo(on: boolean): void;
+  /** Run the plan or the old way live from empty sites (fast), or go back to today's state. */
+  setLive(way: 'today' | 'plan' | 'old', run?: { setup: PlanSetup; policy: Policy | null }): void;
   /** Open the full piece table of a building site, or close it (null). */
   setPieceTable(siteId: string | null): void;
+  /** Show the plan screen (true) or close it (false: back to what was under it). */
+  setPlanOpen(open: boolean): void;
   /** Show the map (true) or go back to the 3D view of the current place (false). */
   setMapOpen(open: boolean): void;
   setHover(sel: Selection | null): void;
@@ -117,7 +129,9 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   factory: plantWithSites,
   place: 'factory',
   demo: false,
+  live: 'today',
   pieceTable: null,
+  planOpen: false,
   mapOpen: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') !== '3d',
   scenario: baselineScenario,
   seed: DEFAULT_SEED,
@@ -143,19 +157,33 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   select: (selection) => {
     if (!selection) return set({ selection });
     const place = placeOf(selection);
-    set(place === get().place ? { selection, mapOpen: false } : { selection, place, mapOpen: false, pieceTable: null, hover: null });
+    set(place === get().place ? { selection, mapOpen: false, planOpen: false } : { selection, place, mapOpen: false, planOpen: false, pieceTable: null, hover: null });
   },
   setPlace: (place) => {
-    if (place === get().place) return set({ mapOpen: false });
-    set({ place, mapOpen: false, pieceTable: null, selection: null, hover: null });
+    if (place === get().place) return set({ mapOpen: false, planOpen: false });
+    set({ place, mapOpen: false, planOpen: false, pieceTable: null, selection: null, hover: null });
   },
   setPieceTable: (pieceTable) => set({ pieceTable }),
   setDemo: (demo) => {
-    set({ demo, factory: demo ? plantFromZero : plantWithSites, comparison: [] });
-    get().reset();
+    set({ demo, live: 'today', factory: demo ? plantFromZero : plantWithSites, comparison: [] });
+    get().reset(demo ? undefined : baselineScenario);
     set({ playing: true, speed: demo ? DEMO_SPEED : 10 });
   },
-  setMapOpen: (mapOpen) => set(mapOpen ? { mapOpen, pieceTable: null, selection: null, hover: null } : { mapOpen }),
+  setLive: (live, run) => {
+    if (live === 'today' || !run) {
+      set({ live: 'today', demo: false, factory: plantWithSites, comparison: [], pieceTable: null });
+      get().reset(baselineScenario);
+      set({ playing: true, speed: 10 });
+      return;
+    }
+    const factory = planFactory(live === 'plan' ? run.policy : null);
+    set({ live, demo: true, factory, comparison: [], pieceTable: null });
+    get().reset(planScenario(run.setup));
+    set({ playing: true, speed: DEMO_SPEED });
+  },
+  setMapOpen: (mapOpen) =>
+    set(mapOpen ? { mapOpen, planOpen: false, pieceTable: null, selection: null, hover: null } : { mapOpen }),
+  setPlanOpen: (planOpen) => set(planOpen ? { planOpen, pieceTable: null, selection: null, hover: null } : { planOpen }),
   setHover: (hover) => {
     const cur = get().hover;
     if (cur?.kind === hover?.kind && cur?.id === hover?.id) return;
@@ -180,7 +208,8 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   reset: (scenario, seed) => {
     const sc = scenario ?? get().scenario;
     const sd = seed ?? get().seed;
-    const sim = createSim(get().factory, sc, sd);
+    // Plan runs start on Day 1 with empty sites, like the planner's own runs.
+    const sim = createSim(get().factory, sc, sd, get().live === 'today' ? undefined : PLAN_SIM_OPTS);
     const snapshot = sim.snapshot();
     live.snapshot = snapshot;
     liveSim = sim;

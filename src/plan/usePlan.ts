@@ -1,0 +1,108 @@
+/**
+ * The planner's state for the UI: the factory setup being planned, the old way and the best plan
+ * for it, how many plans were tried, and what each suggested factory change would save.
+ *
+ * `make()` runs the old way and every candidate plan in Web Workers (in parallel), keeps the best,
+ * then tries each suggested change on top of it. Later calls supersede earlier ones.
+ */
+import { create } from 'zustand';
+import {
+  CHANGES,
+  baseSetup,
+  candidatePolicies,
+  changeById,
+  daysSaved,
+  pickBest,
+  type PlanOutcome,
+  type PlanSetup,
+  type Policy,
+} from './planner';
+import { simulateAsync } from './planAsync';
+
+export interface Suggestion {
+  id: string;
+  label: string;
+  /** Days sooner than the current plan (negative = later), null while being worked out. */
+  days: number | null;
+}
+
+export interface PlanState {
+  /** Changes applied to the sample factory, by Change id (in the order applied). */
+  applied: string[];
+  setup: PlanSetup;
+  status: 'idle' | 'working' | 'ready';
+  progress: { done: number; total: number };
+  old: PlanOutcome | null;
+  best: PlanOutcome | null;
+  /** Every plan tried and how long it took. */
+  tried: { policy: Policy; days: number }[];
+  suggestions: Suggestion[];
+  suggesting: boolean;
+  /** Work out the old way and the best plan for the current setup. */
+  make(): Promise<void>;
+  /** Apply a suggested change to the factory and plan again. */
+  apply(id: string): void;
+  /** Take an applied change back off and plan again. */
+  remove(id: string): void;
+}
+
+let gen = 0;
+
+const setupFor = (applied: string[]) => applied.reduce((s, id) => changeById(id)?.apply(s) ?? s, baseSetup());
+
+export const usePlan = create<PlanState>()((set, get) => ({
+  applied: [],
+  setup: baseSetup(),
+  status: 'idle',
+  progress: { done: 0, total: 0 },
+  old: null,
+  best: null,
+  tried: [],
+  suggestions: [],
+  suggesting: false,
+
+  make: async () => {
+    const my = ++gen;
+    const setup = get().setup;
+    const policies = candidatePolicies();
+    const total = policies.length + 1;
+    set({ status: 'working', progress: { done: 0, total }, best: null, old: null, tried: [], suggestions: [], suggesting: false });
+    const tick = () => my === gen && set((s) => ({ progress: { done: s.progress.done + 1, total } }));
+    const oldP = simulateAsync(setup, null).then((r) => (tick(), r));
+    const runs = await Promise.all(policies.map((p) => simulateAsync(setup, p).then((r) => (tick(), r))));
+    const old = await oldP;
+    if (my !== gen) return;
+    const best = pickBest(runs);
+    set({
+      status: 'ready',
+      old,
+      best,
+      tried: runs.map((r) => ({ policy: r.policy!, days: r.days })),
+    });
+
+    // What each change would save on top of this plan (changes already applied are left out).
+    const todo = CHANGES.filter((c) => !get().applied.includes(c.id));
+    set({ suggesting: true, suggestions: todo.map((c) => ({ id: c.id, label: c.label, days: null })) });
+    await Promise.all(
+      todo.map((c) =>
+        simulateAsync(c.apply(setup), best.policy).then((r) => {
+          if (my !== gen) return;
+          set((s) => ({ suggestions: s.suggestions.map((x) => (x.id === c.id ? { ...x, days: daysSaved(best, r) } : x)) }));
+        }),
+      ),
+    );
+    if (my === gen) set({ suggesting: false });
+  },
+
+  apply: (id) => {
+    if (get().applied.includes(id) || !changeById(id)) return;
+    const applied = [...get().applied, id];
+    set({ applied, setup: setupFor(applied) });
+    void get().make();
+  },
+  remove: (id) => {
+    const applied = get().applied.filter((x) => x !== id);
+    set({ applied, setup: setupFor(applied) });
+    void get().make();
+  },
+}));

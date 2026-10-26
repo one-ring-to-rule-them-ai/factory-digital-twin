@@ -81,6 +81,8 @@ export class SiteRt {
   installedToday = 0;
   installedYesterday = 0;
   waitedTodayMin = 0;
+  /** Minutes the crane stood idle waiting for the plant, since the start. */
+  waitedTotalMin = 0;
   readonly perDay: number[] = [];
   version = 0;
   events: SimEvent[] = [];
@@ -208,6 +210,7 @@ export class SiteRt {
    * pieces to put in the production plan; supplier pieces are ordered here.
    */
   callOff(host: SiteHost): number[] {
+    const plan = this.def.plan;
     const open = { factory: 0, supplier: 0 };
     for (let i = 0; i < this.n; i++) {
       const s = this.stage[i]!;
@@ -222,6 +225,8 @@ export class SiteRt {
       const i = this.def.order[k]!;
       const p = this.def.pieces[i]!;
       if (p.source === 'site' || this.stage[i] !== 'planned') continue;
+      // Planned plant pieces are called off by the plan, below.
+      if (plan && p.source === 'factory') continue;
       if (closed[p.source]) continue;
       if (open[p.source] >= this.def.pipeline[p.source]) {
         closed[p.source] = true;
@@ -232,6 +237,16 @@ export class SiteRt {
       this.set(i, 'ordered');
       if (p.source === 'factory') out.push(i);
       else supplier++;
+    }
+    if (plan) {
+      for (let i = 0; i < this.n; i++) {
+        const at = plan.callOffAt[i];
+        if (this.def.pieces[i]!.source !== 'factory' || this.stage[i] !== 'planned' || at == null || at > host.t) continue;
+        this.orderedAt[i] = host.t;
+        this.set(i, 'ordered');
+        out.push(i);
+      }
+      out.sort((a, b) => (plan.needAt[a] ?? Infinity) - (plan.needAt[b] ?? Infinity));
     }
     if (out.length || supplier) {
       const parts = [out.length ? `${out.length} from the plant` : '', supplier ? `${supplier} steel items from the supplier` : ''].filter(Boolean);
@@ -375,7 +390,10 @@ export class SiteRt {
           this.reasonAt = t;
           this.waitingOnPlant = (this.waitingFor()?.factory ?? 0) > 0;
         }
-        if (this.waitingOnPlant) this.waitedTodayMin += dt;
+        if (this.waitingOnPlant) {
+          this.waitedTodayMin += dt;
+          this.waitedTotalMin += dt;
+        }
         if (!this.wasWaiting) {
           this.wasWaiting = true;
           const w = this.waitingFor();
@@ -565,6 +583,8 @@ export class SiteRt {
       waiting,
       waitingOnFactory: c.waitingOnFactory,
       waitedTodayMin: this.waitedTodayMin,
+      waitedTotalMin: this.waitedTotalMin,
+      finishedAt: this.finishedAt,
       zones: c.zones,
       byKind: c.byKind,
       events: this.events.slice(),

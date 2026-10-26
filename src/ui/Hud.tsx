@@ -43,7 +43,8 @@ function DesktopHud() {
   const [whatIf, setWhatIf] = useState(false);
   const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;
   const place = useTwinStore((s) => s.place);
-  const mapOpen = useTwinStore((s) => s.mapOpen);
+  // The map or the plan screen covers the 3D view: only the top bar shows.
+  const mapOpen = useTwinStore((s) => s.mapOpen || s.planOpen);
   const demo = useTwinStore((s) => s.demo);
   const pieceTable = useTwinStore((s) => s.pieceTable);
 

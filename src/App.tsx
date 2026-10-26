@@ -1,6 +1,7 @@
 import Scene from '@/scene/Scene';
 import Hud from '@/ui/Hud';
 import MapView from '@/map/MapView';
+import PlanView from '@/plan/PlanView';
 import { useSimTicker } from '@/store/useTwinStore';
 
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
         <Scene />
       </div>
       <MapView />
+      <PlanView />
       <Hud />
     </div>
   );

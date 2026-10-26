@@ -421,6 +421,13 @@ export interface SiteDef {
   laydownCap: number;
   /** Work done before the twin started: the first `installed` pieces of the order, the next `delivered` on the laydown. */
   before?: { installed: number; delivered: number };
+  /**
+   * A production plan from the planner (src/plan): per piece, the sim minute it is called off from
+   * the plant and the minute the crane needs it (null for pieces the plan does not schedule). With a
+   * plan, plant pieces are called off by `callOffAt` and made and shipped in `needAt` order; without
+   * one the site keeps `pipeline.factory` pieces called off in erection order.
+   */
+  plan?: { callOffAt: readonly (number | null)[]; needAt: readonly (number | null)[] };
 }
 
 /**
@@ -471,6 +478,10 @@ export interface SiteState {
   waitingOnFactory: number;
   /** Minutes the crane stood idle on shift today because what it needed next was still at the plant. */
   waitedTodayMin: number;
+  /** Minutes the crane stood idle waiting for the plant, since the start. */
+  waitedTotalMin?: number;
+  /** Sim minute the last piece was installed (null while building). */
+  finishedAt?: number | null;
   zones: { name: string; installed: number; total: number }[];
   byKind: { kind: SitePieceKind; installed: number; total: number }[];
   events: SimEvent[];

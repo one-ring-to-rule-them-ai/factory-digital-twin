@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import { Check, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
+import { CalendarRange, Check, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
@@ -27,6 +27,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
       </span>
       <Playback />
       <Clock />
+      <PlanButton />
       <button
         type="button"
         className={clsx('ui-btn ui-btn-primary', whatIfOpen && 'is-active')}
@@ -40,11 +41,29 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
   );
 }
 
+/** Opens the production plan (and closes it again). */
+function PlanButton() {
+  const open = useTwinStore((s) => s.planOpen);
+  const setPlanOpen = useTwinStore((s) => s.setPlanOpen);
+  return (
+    <button
+      type="button"
+      className={clsx('ui-btn ui-plan-btn', open && 'is-active')}
+      onClick={() => setPlanOpen(!open)}
+      aria-pressed={open}
+      title="What the plant should cast each day so both buildings finish soonest"
+    >
+      <CalendarRange size={15} />
+      Plan
+    </button>
+  );
+}
+
 /** The key numbers of the place on screen: the plant's, or a building site's. */
 function PlaceNumbers() {
   const place = useTwinStore((s) => s.place);
-  const mapOpen = useTwinStore((s) => s.mapOpen);
-  return place === 'factory' || mapOpen ? <KeyNumbers /> : <SiteNumbers siteId={place} />;
+  const covered = useTwinStore((s) => s.mapOpen || s.planOpen);
+  return place === 'factory' || covered ? <KeyNumbers /> : <SiteNumbers siteId={place} />;
 }
 
 /**
@@ -52,8 +71,8 @@ function PlaceNumbers() {
  * it is up (thin bar) and a red dot while its crane waits for the plant.
  */
 function PlaceSwitch() {
-  const mapOpen = useTwinStore((s) => s.mapOpen);
-  const place = useTwinStore((s) => (mapOpen ? 'map' : s.place));
+  const mapOpen = useTwinStore((s) => s.mapOpen && !s.planOpen);
+  const place = useTwinStore((s) => (s.planOpen ? 'plan' : mapOpen ? 'map' : s.place));
   const setMapOpen = useTwinStore((s) => s.setMapOpen);
   const sites = useTwinStore((s) => s.factory.sites ?? []);
   const setPlace = useTwinStore((s) => s.setPlace);
@@ -102,6 +121,7 @@ function PlantMenu() {
   const factory = useTwinStore((s) => s.factory);
   const moldCount = useTwinStore((s) => Object.keys(s.snapshot.molds).length);
   const shifts = useTwinStore((s) => s.scenario.shiftsPerDay);
+  const live = useTwinStore((s) => s.live);
   const scenarioName = useTwinStore((s) => (s.scenario.id === baselineScenario.id ? null : s.scenario.name));
   return (
     <div className="ui-plant" onBlur={() => setTimeout(() => setOpen(false), 120)}>
@@ -110,7 +130,9 @@ function PlantMenu() {
         <button type="button" className="ui-plant-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <b>{PRODUCT_NAME}</b>
           <span>
-            {scenarioName ? (
+            {live !== 'today' ? (
+              <em title="Both buildings from empty sites, only for these two projects">Playing: {live === 'plan' ? 'the plan' : 'the old way'}</em>
+            ) : scenarioName ? (
               <em title="The live view runs a what-if scenario">What-if: {scenarioName}</em>
             ) : (
               <span title={`${factory.name} · ${moldCount} molds · ${shifts}×8 h`}>{factory.name}</span>

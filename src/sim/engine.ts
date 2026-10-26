@@ -644,6 +644,7 @@ export class PrecastSim implements Sim {
     const lead = this.factory.demand.leadTimeDays * MIN_PER_DAY;
     for (const site of this.sites) {
       const project = this.factory.projects.find((p) => p.id === site.def.projectId);
+      const plan = site.def.plan;
       for (const i of site.callOff(this)) {
         const d = site.def.pieces[i]!;
         const type = d.type ?? 'beam';
@@ -668,12 +669,29 @@ export class PrecastSim implements Sim {
           concreteM3: d.concreteM3 || spec.concreteM3,
           kindLabel: sitePieceLabel[d.kind],
         };
-        this.backlog.push({ p, moldKind: spec.moldKind, orderedAt: this.t, readyAt: this.t, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 });
+        const pr: PieceRt = { p, moldKind: spec.moldKind, orderedAt: this.t, readyAt: this.t, fromT: 0, toT: 0, waitOwn: 0, waitInput: 0 };
+        if (plan) {
+          // Planned pieces join the plan in the order the cranes need them.
+          let at = this.backlog.length;
+          const rank = this.rank(pr);
+          while (at > 0 && this.rank(this.backlog[at - 1]!) > rank) at--;
+          this.backlog.splice(at, 0, pr);
+        } else this.backlog.push(pr);
         this.createdTotal += 1;
         booked += 1;
       }
     }
     return booked;
+  }
+
+  /**
+   * Which piece goes first (made, shipped): when a site's crane needs it under a plan, else its due
+   * date. The due date stays the customer's, so on-time delivery means the same with or without a plan.
+   */
+  private rank(pr: PieceRt): number {
+    const s = pr.p.site;
+    const need = s ? this.siteById.get(s.siteId)?.def.plan?.needAt[s.index] : undefined;
+    return need ?? pr.p.dueAt;
   }
 
   private siteOf(pr: PieceRt): SiteRt | undefined {
@@ -1348,7 +1366,7 @@ export class PrecastSim implements Sim {
       if (!this.shippable(pr)) continue;
       const g = groups.get(pr.p.projectId) ?? { t: 0, due: Infinity };
       g.t += this.weightOf(pr.p);
-      g.due = Math.min(g.due, pr.p.dueAt);
+      g.due = Math.min(g.due, this.rank(pr));
       groups.set(pr.p.projectId, g);
     }
     const next = this.nextWindowStart();
@@ -1400,7 +1418,7 @@ export class PrecastSim implements Sim {
     for (const pr of this.yardStock) {
       if (!this.shippable(pr) || pr.p.projectId !== truck.projectId) continue;
       if (truck.loadT + this.weightOf(pr.p) > cap + 1e-9) continue;
-      if (!next || pr.p.dueAt < next.p.dueAt) next = pr;
+      if (!next || this.rank(pr) < this.rank(next)) next = pr;
     }
     if (!next) {
       if (truck.pieces.length > 0) this.depart(truck);

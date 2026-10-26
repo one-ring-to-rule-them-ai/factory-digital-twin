@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Building2, Check, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
+import { Building2, CalendarRange, Check, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
@@ -45,8 +45,9 @@ export function MobileTopBar({
 function PlaceMenu() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const mapOpen = useTwinStore((s) => s.mapOpen);
-  const place = useTwinStore((s) => (s.mapOpen ? 'map' : s.place));
+  const planOpen = useTwinStore((s) => s.planOpen);
+  const mapOpen = useTwinStore((s) => s.mapOpen && !s.planOpen);
+  const place = useTwinStore((s) => (s.planOpen ? 'plan' : s.mapOpen ? 'map' : s.place));
   const sites = useTwinStore((s) => s.factory.sites ?? []);
   const plantName = useTwinStore((s) => s.factory.name);
   const setPlace = useTwinStore((s) => s.setPlace);
@@ -61,7 +62,7 @@ function PlaceMenu() {
   const t = useTwinStore((s) => s.snapshot.t);
   const playing = useTwinStore((s) => s.playing);
   const shiftActive = useTwinStore((s) => s.snapshot.shiftActive);
-  const name = place === 'map' ? 'Map' : place === 'factory' ? 'Factory' : (sites.find((x) => x.id === place)?.name ?? place);
+  const name = place === 'plan' ? 'Plan' : place === 'map' ? 'Map' : place === 'factory' ? 'Factory' : (sites.find((x) => x.id === place)?.name ?? place);
   const anyWait = info.some((x) => x.endsWith('|1'));
 
   useEffect(() => {
@@ -73,6 +74,7 @@ function PlaceMenu() {
 
   const go = (p: string) => {
     if (p === 'map') useTwinStore.getState().setMapOpen(true);
+    else if (p === 'plan') useTwinStore.getState().setPlanOpen(true);
     else setPlace(p);
     setOpen(false);
   };
@@ -101,6 +103,14 @@ function PlaceMenu() {
               <small>The plant and its sites</small>
             </span>
             {mapOpen && <Check size={16} />}
+          </button>
+          <button type="button" role="menuitemradio" aria-checked={planOpen} className={clsx(planOpen && 'is-on')} onClick={() => go('plan')}>
+            <CalendarRange size={16} />
+            <span>
+              <b>Plan</b>
+              <small>What to cast each day, so both buildings finish soonest</small>
+            </span>
+            {planOpen && <Check size={16} />}
           </button>
           <button type="button" role="menuitemradio" aria-checked={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => go('factory')}>
             <Factory size={16} />

@@ -12,12 +12,13 @@ import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import maplibregl, { type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Factory, Move, Play, RotateCcw, Undo2 } from 'lucide-react';
+import { CalendarRange, Factory, Move, RotateCcw, Undo2 } from 'lucide-react';
 import { dayOf } from '@/lib/time';
 import { useShallow } from 'zustand/react/shallow';
 import type { ProjectDef, TruckState } from '@/types/factory';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { PLANT_PIN, distanceKm, locationOf, useGeo, type LatLng } from '@/data/geo';
+import { siteColor } from '@/plan/planLook';
 import './map.css';
 
 /** Light, quiet base map (OpenStreetMap data, no key needed). */
@@ -25,6 +26,9 @@ const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 /** Zoom the map flies to before handing over to the 3D view. */
 const ARRIVE_ZOOM = 16.2;
 const FLY_MS = 1700;
+
+/** MapLibre colour expression: each building's own colour (as on the plan screen), by `site` property. */
+const BY_SITE = ['match', ['get', 'site'], 'maxima', siteColor('maxima'), 'movie-studio', siteColor('movie-studio'), '#9b958b'];
 
 const ll = (p: LatLng): [number, number] => [p[1], p[0]];
 
@@ -74,6 +78,8 @@ export default function MapView() {
   const open = useTwinStore((s) => s.mapOpen);
   const factory = useTwinStore((s) => s.factory);
   const moved = useGeo((s) => s.moved);
+  // While a plan (or the old way) plays, the plant works only for the two buildings: hide the other customers.
+  const onlySites = useTwinStore((s) => s.live !== 'today');
   const [editing, setEditing] = useState(false);
   const [ready, setReady] = useState(false);
   const [flying, setFlying] = useState(false);
@@ -83,9 +89,8 @@ export default function MapView() {
   const pins = useMemo<Pin[]>(
     () => [
       { id: PLANT_PIN, kind: 'plant', name: factory.name, place: 'factory' },
-      ...factory.projects.map(
-        (p: ProjectDef): Pin =>
-          p.siteId ? { id: p.id, kind: 'site', name: p.name, place: p.siteId } : { id: p.id, kind: 'customer', name: p.name },
+      ...factory.projects.map((p: ProjectDef): Pin =>
+        p.siteId ? { id: p.id, kind: 'site', name: p.name, place: p.siteId } : { id: p.id, kind: 'customer', name: p.name },
       ),
     ],
     [factory],
@@ -124,7 +129,7 @@ export default function MapView() {
         type: 'line',
         source: 'routes',
         filter: ['==', ['get', 'kind'], 'site'],
-        paint: { 'line-color': '#ee6a1f', 'line-width': 3.5, 'line-opacity': 0.85 },
+        paint: { 'line-color': BY_SITE as never, 'line-width': 3.5, 'line-opacity': 0.85 },
       });
       map.addLayer({
         id: 'trucks',
@@ -132,7 +137,7 @@ export default function MapView() {
         source: 'trucks',
         paint: {
           'circle-radius': 6,
-          'circle-color': ['case', ['get', 'loaded'], '#ee6a1f', '#5d7a96'],
+          'circle-color': ['case', ['get', 'loaded'], BY_SITE, '#9b958b'] as never,
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2,
         },
@@ -155,20 +160,22 @@ export default function MapView() {
   useEffect(() => {
     if (!ready) return;
     const kindOf = new Map(pins.map((p) => [p.id, p.kind]));
+    const siteOf = new Map(pins.map((p) => [p.id, p.kind === 'site' ? p.place : undefined]));
     (mapRef.current!.getSource('routes') as GeoJSONSource).setData({
       type: 'FeatureCollection',
       features: [...routes].map(([id, line]) => ({
         type: 'Feature',
-        properties: { id, kind: kindOf.get(id) },
+        properties: { id, kind: onlySites && kindOf.get(id) === 'customer' ? 'hidden' : kindOf.get(id), site: siteOf.get(id) ?? '' },
         geometry: { type: 'LineString', coordinates: line },
       })),
     });
-  }, [ready, routes, pins]);
+  }, [ready, routes, pins, onlySites]);
 
   // Trucks on the road, about 10 times a second, only while the map is shown.
   useEffect(() => {
     if (!ready || !open) return;
     const src = mapRef.current!.getSource('trucks') as GeoJSONSource;
+    const siteByProject = new Map(useTwinStore.getState().factory.projects.map((p) => [p.id, p.siteId ?? '']));
     const draw = () => {
       const snap = liveSnapshot();
       const features = Object.values(snap.trucks).flatMap((tr) => {
@@ -177,7 +184,11 @@ export default function MapView() {
         return [
           {
             type: 'Feature' as const,
-            properties: { id: tr.id, loaded: tr.status !== 'returning' && tr.pieceIds.length > 0 },
+            properties: {
+              id: tr.id,
+              loaded: tr.status !== 'returning' && tr.pieceIds.length > 0,
+              site: siteByProject.get(tr.projectId ?? '') ?? '',
+            },
             geometry: { type: 'Point' as const, coordinates: at },
           },
         ];
@@ -204,7 +215,14 @@ export default function MapView() {
     const map = mapRef.current;
     if (!map || !pin.place || flying || editing) return;
     setFlying(true);
-    map.flyTo({ center: ll(locationOf(pin.id)) as LngLatLike, zoom: ARRIVE_ZOOM, pitch: 50, bearing: -20, duration: FLY_MS, essential: true });
+    map.flyTo({
+      center: ll(locationOf(pin.id)) as LngLatLike,
+      zoom: ARRIVE_ZOOM,
+      pitch: 50,
+      bearing: -20,
+      duration: FLY_MS,
+      essential: true,
+    });
     map.once('moveend', () => {
       setFlying(false);
       useTwinStore.getState().setPlace(pin.place!);
@@ -217,18 +235,24 @@ export default function MapView() {
     <div className={clsx('map-layer', !open && 'is-hidden', flying && 'is-flying')} aria-hidden={!open}>
       <div ref={box} className="map-canvas" />
       {ready &&
-        pins.map((p) => (
-          <MapPin key={p.id} map={mapRef.current!} pin={p} editing={editing} onOpen={() => goTo(p)} />
-        ))}
+        pins
+          .filter((p) => !(onlySites && p.kind === 'customer'))
+          .map((p) => <MapPin key={p.id} map={mapRef.current!} pin={p} editing={editing} onOpen={() => goTo(p)} />)}
       <div className="map-card">
         <div className="map-card-head">
           <b>Plant &amp; sites</b>
           <span className="ui-sample">Sample locations</span>
         </div>
-        <p>Click the plant or a building site to go in. Orange lines are the two real buildings; grey are other customers.</p>
+        <p>
+          Click the plant or a building site to go in. The coloured roads lead to the two real buildings
+          {onlySites ? '' : '; grey ones to other customers'}.
+        </p>
         <div className="map-legend">
           <span>
-            <i className="is-loaded" /> Truck with pieces
+            <i style={{ background: siteColor('maxima') }} /> To Maxima
+          </span>
+          <span>
+            <i style={{ background: siteColor('movie-studio') }} /> To Movie Studio
           </span>
           <span>
             <i /> Truck going back
@@ -236,12 +260,22 @@ export default function MapView() {
         </div>
         <DemoControl />
         <div className="map-card-actions">
-          <button type="button" className={clsx('ui-btn', editing && 'is-active')} onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
+          <button
+            type="button"
+            className={clsx('ui-btn', editing && 'is-active')}
+            onClick={() => setEditing((e) => !e)}
+            aria-pressed={editing}
+          >
             <Move size={14} />
             {editing ? 'Done' : 'Move pins'}
           </button>
           {anyMoved && (
-            <button type="button" className="ui-btn" onClick={() => useGeo.getState().resetAll()} title="Put every pin back on its default spot">
+            <button
+              type="button"
+              className="ui-btn"
+              onClick={() => useGeo.getState().resetAll()}
+              title="Put every pin back on its default spot"
+            >
               <RotateCcw size={14} />
               Reset
             </button>
@@ -254,34 +288,52 @@ export default function MapView() {
 }
 
 /**
- * The "build from zero" demo: both buildings start from an empty site and the sim runs fast, so you
- * can watch the factory make every piece and the cranes put them up.
+ * The plan, from the map: open the production plan, and while the plan (or the old way) plays
+ * live from empty sites, how far it has got, and the way back to today's state.
  */
 function DemoControl() {
+  const live = useTwinStore((s) => s.live);
   const demo = useTwinStore((s) => s.demo);
   const day = useTwinStore((s) => dayOf(s.snapshot.t));
-  const done = useTwinStore((s) => Object.values(s.snapshot.sites ?? {}).filter((x) => x.complete >= 1).length);
-  const total = useTwinStore((s) => s.factory.sites?.length ?? 0);
-  const setDemo = useTwinStore((s) => s.setDemo);
+  const sites = useTwinStore(
+    useShallow((s) => Object.values(s.snapshot.sites ?? {}).map((x) => `${x.complete >= 1 ? 1 : 0}|${x.finishedAt ?? ''}`)),
+  );
+  const { setDemo, setLive, setPlanOpen } = useTwinStore.getState();
+  const done = sites.filter((x) => x.startsWith('1')).length;
   if (!demo)
     return (
       <div className="map-demo">
-        <button type="button" className="ui-btn ui-btn-primary" onClick={() => setDemo(true)}>
-          <Play size={14} />
-          Build from zero
+        <button type="button" className="ui-btn ui-btn-primary" onClick={() => setPlanOpen(true)}>
+          <CalendarRange size={14} />
+          See the plan
         </button>
-        <span>Watch both buildings go up from an empty site, fast: about 2 minutes.</span>
+        <span>What the plant should cast each day so both buildings finish soonest.</span>
       </div>
     );
+  const lastFinish = done === sites.length && sites.length ? Math.max(...sites.map((x) => Number(x.split('|')[1]) || 0)) : 0;
+  const what = live === 'plan' ? 'The plan' : live === 'old' ? 'The old way' : 'Building from zero';
   return (
     <div className="map-demo is-on">
       <span>
-        <b>Building from zero</b> · day {day} · {done}/{total} finished
+        <b>{what}</b> · {lastFinish ? `both done on day ${dayOf(lastFinish)}` : `day ${day} · ${done}/${sites.length} finished`}
       </span>
-      <button type="button" className="ui-btn" onClick={() => setDemo(false)} title="Restart from today's state of both sites">
-        <Undo2 size={14} />
-        Back to today
-      </button>
+      <div className="map-demo-actions">
+        {live !== 'today' && (
+          <button type="button" className="ui-btn" onClick={() => setPlanOpen(true)}>
+            <CalendarRange size={14} />
+            Plan
+          </button>
+        )}
+        <button
+          type="button"
+          className="ui-btn"
+          onClick={() => (live === 'today' ? setDemo(false) : setLive('today'))}
+          title="Restart from today's state of both sites"
+        >
+          <Undo2 size={14} />
+          Back to today
+        </button>
+      </div>
     </div>
   );
 }
@@ -325,6 +377,7 @@ function MapPin({ map, pin, editing, onOpen }: { map: maplibregl.Map; pin: Pin; 
       className={clsx('map-pin', `is-${pin.kind}`, editing && 'is-editing', !pin.place && 'is-static')}
       onClick={() => onOpenRef.current()}
       data-pin={pin.id}
+      style={pin.kind === 'site' ? ({ '--site': siteColor(pin.place!) } as React.CSSProperties) : undefined}
     >
       <PinBody pin={pin} at={at} editing={editing} />
       <i className="map-pin-foot" />
@@ -424,4 +477,3 @@ function framePadding() {
 }
 
 const emptyFc = (): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: [] });
-

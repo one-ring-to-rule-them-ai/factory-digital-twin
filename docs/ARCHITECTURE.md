@@ -50,7 +50,26 @@ frames stay under ~48 fps and back up while they are smooth. What-if runs (`runC
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
-## Map
+## Planner
+
+`src/plan/`: the production planner and its screen.
+
+- `needDates.ts`: when each site crane would need each piece at full speed (erection order, lift
+  minutes, site hours).
+- `planner.ts`: `simulate(setup, policy)` runs the plant with only the two sites, from empty sites
+  (Day 1 06:00, no warm-up, no breakdowns, seed 42) until both are up, and records every piece
+  (cast, mold, stacked, delivered, installed), crane waiting and mold use. `policy: null` is the old
+  way (each site keeps 36 pieces called off in erection order); a `Policy` (`leadDays`, `biasDays`)
+  gives each site a `SiteDef.plan` (`callOffAt`, `needAt`): plant pieces are called off by
+  `callOffAt` and made and shipped in `needAt` order (`PrecastSim.rank`). Due dates stay the
+  customer's. `candidatePolicies()` (15) are tried and `pickBest` keeps the soonest. `CHANGES` are the
+  factory changes it suggests (more molds of a kind, a third shift, steam curing).
+- `plan.worker.ts` / `planAsync.ts`: `simulate` in a pool of Web Workers. `usePlan.ts`: the
+  planner's state (setup, applied changes, old way, best plan, suggestions).
+- `PlanView.tsx`: the plan screen (store `planOpen`). "Watch the plan" calls the twin store's
+  `setLive('plan', { setup, policy })`, which runs the same factory and scenario live (sim options
+  `PLAN_SIM_OPTS`), so the live run matches the plan.
+
 
 `src/map/MapView.tsx` (MapLibre GL, OpenFreeMap "positron" tiles, no key) is the start screen, drawn
 over the 3D view while the store's `mapOpen` is true (`?view=3d` starts with it off). Pins are HTML
