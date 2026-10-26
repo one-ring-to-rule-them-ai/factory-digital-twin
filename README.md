@@ -42,4 +42,7 @@ npm install
 npm run dev     # then open http://localhost:5173
 ```
 
+**Deploy.** Every push to `main` builds the app and publishes it to GitHub Pages
+(`.github/workflows/pages.yml`). One-time setup: Settings → Pages → Source: "GitHub Actions".
+
 Screenshots are in [docs/screenshots](docs/screenshots) (`mobile-*.png` for phones). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
