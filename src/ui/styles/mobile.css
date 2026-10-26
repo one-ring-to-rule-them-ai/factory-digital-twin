@@ -1,0 +1,827 @@
+/*
+ * Phones and small tablets (src/ui/mobile/*): full-screen 3D, a compact top bar, key-number chips
+ * and a bottom sheet. Every rule is scoped to .is-mobile, so the desktop frame is untouched.
+ * Text is at least 12px and tap targets at least 40px.
+ */
+
+html.is-mobile,
+html.is-mobile body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html.is-mobile body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+html.is-mobile .app,
+html.is-mobile .scene-layer,
+html.is-mobile canvas {
+  touch-action: none;
+}
+
+.ui-hud.is-mobile {
+  --m-bar: 52px;
+  --m-gutter: 12px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  font-size: 14px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ui-hud.is-mobile input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.is-mobile .m-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(var(--m-bar) + var(--safe-t));
+  padding: var(--safe-t) calc(8px + var(--safe-r)) 0 calc(10px + var(--safe-l));
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+  box-shadow: 0 2px 10px rgba(31, 29, 26, 0.08);
+}
+.is-mobile .m-mark {
+  display: grid;
+  flex: none;
+}
+.is-mobile .m-place {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.is-mobile .m-place-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 6px !important;
+  margin-left: -2px;
+  border-radius: var(--radius);
+  line-height: 1.15;
+}
+.is-mobile .m-place-btn:active {
+  background: var(--paper-2) !important;
+}
+.is-mobile .m-place-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.is-mobile .m-place-name .ui-place-dot {
+  position: static;
+  width: 7px;
+  height: 7px;
+  margin: 0 1px;
+}
+.is-mobile .m-place-clock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 12px var(--mono);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .is-mobile .m-place-day {
+    display: none;
+  }
+  .is-mobile .m-top {
+    gap: 5px;
+  }
+  .is-mobile .m-place-name {
+    font-size: 15px;
+  }
+  .is-mobile .m-speed {
+    min-width: 42px;
+  }
+}
+.is-mobile .m-place-clock i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--orange);
+  animation: ui-blink 1.6s steps(2, start) infinite;
+}
+.is-mobile .m-place-clock.is-paused {
+  color: var(--muted);
+}
+.is-mobile .m-place-clock.is-paused i {
+  background: var(--grey);
+  animation: none;
+}
+.is-mobile .m-place-menu {
+  top: calc(100% + 6px);
+  left: -4px;
+  width: min(330px, calc(100vw - 24px));
+  padding: 4px;
+  display: grid;
+}
+.is-mobile .m-place-menu button {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 10px !important;
+  border-radius: 2px;
+}
+.is-mobile .m-place-menu button + button {
+  border-top: 1px solid var(--rule) !important;
+}
+.is-mobile .m-place-menu button.is-on {
+  background: var(--paper-2) !important;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.is-mobile .m-place-menu button > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.is-mobile .m-place-menu b {
+  font-size: 15px;
+}
+.is-mobile .m-place-menu small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.is-mobile .m-place-menu small.is-bad {
+  color: var(--red);
+}
+.is-mobile .m-place-menu svg:last-child {
+  color: var(--orange-ink);
+}
+
+.is-mobile .m-sample.ui-sample {
+  flex: none;
+  height: 24px;
+  padding: 0 7px 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, transparent 7px, var(--ochre-soft) 7px), var(--hazard);
+}
+.is-mobile .m-playback {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.is-mobile .m-icon-btn,
+.is-mobile .m-speed {
+  height: 40px;
+  min-width: 40px;
+  display: grid !important;
+  place-items: center;
+  border: 1px solid var(--rule-strong) !important;
+  border-radius: var(--radius);
+  color: var(--ink) !important;
+}
+.is-mobile .m-speed {
+  min-width: 46px;
+  padding: 0 6px !important;
+  font: 700 13px var(--mono);
+  background: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: var(--paper) !important;
+}
+.is-mobile .m-icon-btn:active,
+.is-mobile .m-speed:active {
+  transform: translateY(1px);
+}
+
+/* ---------------------------------------------------------------- key-number chips */
+
+.is-mobile .m-chips {
+  position: absolute;
+  top: calc(var(--m-bar) + var(--safe-t));
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  padding: 8px calc(var(--m-gutter) + var(--safe-r)) 8px calc(var(--m-gutter) + var(--safe-l));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  /* The gaps between chips belong to the 3D view. */
+  pointer-events: none;
+  /* Fade the right edge: more chips scroll in from there. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.is-mobile .m-chips::-webkit-scrollbar {
+  display: none;
+}
+.is-mobile .m-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  height: 40px;
+  padding: 0 11px !important;
+  line-height: 40px;
+  background: rgba(246, 244, 240, 0.94) !important;
+  border: 1px solid var(--rule-strong) !important;
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgba(31, 29, 26, 0.12);
+  white-space: nowrap;
+  pointer-events: auto;
+  touch-action: pan-x;
+}
+.is-mobile .m-chip-k {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.is-mobile .m-chip b {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.is-mobile .m-chip small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.is-mobile .m-chip small.m-chip-up {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--green);
+}
+.is-mobile .m-chip.is-warn b {
+  color: var(--ochre);
+}
+.is-mobile .m-chip.is-bad b {
+  color: var(--red);
+}
+.is-mobile .m-chip.is-bn {
+  align-self: stretch;
+  border-color: var(--red) !important;
+  box-shadow:
+    inset 3px 0 0 var(--red),
+    0 2px 8px rgba(31, 29, 26, 0.12);
+}
+.is-mobile .m-chip.is-bn .m-chip-k {
+  color: var(--red);
+  font-weight: 800;
+}
+.is-mobile .m-chip.is-bn svg {
+  align-self: center;
+  color: var(--red);
+}
+.is-mobile .m-chip.is-bn b {
+  font-size: 14px;
+}
+.is-mobile .m-chip.is-bn.is-calm {
+  border-color: var(--rule-strong) !important;
+  box-shadow: 0 2px 8px rgba(31, 29, 26, 0.12);
+}
+.is-mobile .m-chip.is-bn.is-calm .m-chip-k,
+.is-mobile .m-chip.is-bn.is-calm svg {
+  color: var(--muted);
+}
+.is-mobile .m-chip.is-bn.is-warn b {
+  color: var(--ochre);
+}
+
+/* Landscape: the chips sit inside the bar, as inline numbers. */
+.is-mobile .m-chips.is-inline {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  gap: 0;
+  pointer-events: auto;
+}
+.is-mobile .m-chips.is-inline .m-chip {
+  background: none !important;
+  border: 0 !important;
+  border-left: 1px solid var(--rule) !important;
+  border-radius: 0;
+  box-shadow: none;
+  height: 44px;
+  line-height: 44px;
+}
+.is-mobile .m-chips.is-inline .m-chip.is-bn:not(.is-calm) {
+  box-shadow: inset 3px 0 0 var(--red);
+}
+
+/* ---------------------------------------------------------------- recentre button */
+
+.is-mobile .m-fab {
+  position: absolute;
+  right: calc(var(--m-gutter) + var(--safe-r));
+  bottom: calc(var(--sheet-visible) + 12px);
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  display: grid !important;
+  place-items: center;
+  background: var(--paper) !important;
+  border: 1px solid var(--rule-strong) !important;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--ink) !important;
+  transition: bottom 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.is-mobile.is-landscape .m-fab {
+  bottom: calc(12px + var(--safe-b));
+}
+
+.is-mobile .m-occlude {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  pointer-events: none !important;
+  visibility: hidden;
+}
+.is-mobile.is-landscape .m-occlude {
+  top: calc(var(--m-bar) + var(--safe-t));
+  height: auto;
+}
+
+/* ---------------------------------------------------------------- bottom sheet */
+
+.is-mobile .m-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  height: var(--full-h);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-top: 1px solid var(--rule-strong);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 24px rgba(31, 29, 26, 0.16);
+  transform: translate3d(0, calc(var(--full-h) - var(--drag-h, var(--rest-h))), 0);
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+.is-mobile .m-sheet.is-dragging {
+  transition: none;
+}
+.is-mobile.is-landscape .m-sheet {
+  right: auto;
+  left: var(--safe-l);
+  width: var(--sheet-w);
+  border-right: 1px solid var(--rule-strong);
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .is-mobile .m-sheet {
+    left: 50%;
+    right: auto;
+    width: min(640px, 100%);
+    margin-left: max(-320px, -50%);
+    border-left: 1px solid var(--rule-strong);
+    border-right: 1px solid var(--rule-strong);
+  }
+}
+
+.is-mobile .m-sheet-head {
+  flex: none;
+  touch-action: none;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.is-mobile .m-handle {
+  display: grid !important;
+  place-items: center;
+  width: 100%;
+  height: 18px;
+  padding-top: 4px !important;
+  cursor: grab;
+}
+.is-mobile .m-handle i {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--rule-strong);
+}
+.is-mobile .m-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px 2px !important;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.is-mobile .m-summary > span:last-child,
+.is-mobile .m-summary > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.is-mobile .m-summary time {
+  font-size: 12px;
+}
+.is-mobile .m-summary i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.is-mobile .m-summary-k {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--orange);
+  color: var(--ink);
+}
+.is-mobile .m-summary.is-sel b {
+  font-size: 15px;
+}
+
+.is-mobile .m-tabs {
+  display: flex;
+  padding: 0 4px;
+}
+.is-mobile .m-tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 52px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted) !important;
+  border-bottom: 3px solid transparent !important;
+  white-space: nowrap;
+}
+.is-mobile .m-tabs button.is-on {
+  color: var(--ink) !important;
+  border-bottom-color: var(--orange) !important;
+}
+.is-mobile .m-tab-ico {
+  position: relative;
+  display: grid;
+}
+.is-mobile .m-tab-dot {
+  position: absolute;
+  top: -2px;
+  right: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+/* The body is as tall as the visible part of the sheet, so each tab can scroll to its end. */
+.is-mobile .m-sheet-body {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: calc(var(--full-h) - var(--rest-h));
+  display: flex;
+  flex-direction: column;
+}
+.is-mobile .m-sheet.is-dragging .m-sheet-body {
+  padding-bottom: 0;
+}
+.is-mobile .m-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: var(--safe-b);
+}
+.is-mobile .m-pane-fill {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+/* Desktop panels re-used inside the sheet: no docking, no own frame. */
+.is-mobile .m-sheet .ui-rail {
+  position: static;
+  width: auto;
+  height: auto;
+  display: block;
+  padding: 12px 0 calc(16px + var(--safe-b));
+  background: none;
+  border: 0;
+}
+.is-mobile .m-sheet .ui-rail > .ui-search {
+  margin: 0 16px 12px;
+}
+.is-mobile .m-sheet .ui-rail-head,
+.is-mobile .m-sheet .ui-equip {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+.is-mobile .m-sheet .ui-line {
+  padding: 8px 16px 6px;
+}
+.is-mobile .m-sheet .ui-step-btn {
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+  padding: 6px 16px !important;
+  min-height: 48px;
+  grid-template-columns: var(--node) minmax(0, 1fr) 64px;
+}
+.is-mobile .m-sheet .ui-equip {
+  flex: none;
+  margin-top: 10px;
+}
+.is-mobile .m-sheet .ui-equip-body {
+  overflow: visible;
+  mask-image: none;
+  margin: 0 -16px;
+}
+.is-mobile .m-sheet .ui-row {
+  min-height: 52px;
+  padding: 6px 16px !important;
+}
+.is-mobile .m-sheet .ui-panel {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  right: auto;
+  flex: 1;
+  min-height: 0;
+  width: auto;
+  border: 0;
+  box-shadow: none;
+  animation: none;
+}
+.is-mobile .m-sheet .ui-details {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-bottom: calc(16px + var(--safe-b));
+}
+.is-mobile .m-sheet .ui-panel-body {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.is-mobile .m-sheet .ui-panel-foot {
+  padding-bottom: calc(10px + var(--safe-b));
+}
+.is-mobile .m-sheet .ui-panel-head {
+  padding: 12px 12px 10px 16px;
+}
+.is-mobile .m-sheet .ui-panel-head::before {
+  display: none;
+}
+.is-mobile .m-sheet .ui-panel-titles h2 {
+  font-size: 19px;
+}
+.is-mobile .m-sheet .ui-search {
+  height: 44px;
+}
+.is-mobile .m-sheet .ui-search input {
+  height: 100%;
+  font-size: 16px; /* 16px keeps iOS from zooming the page on focus */
+}
+.is-mobile .m-sheet .ui-search input:focus-visible {
+  outline: none;
+}
+.is-mobile .m-sheet .ui-search kbd {
+  display: none;
+}
+.is-mobile .m-sheet .ui-search-hit {
+  min-height: 48px;
+}
+
+/* Empty details, log, more. */
+.is-mobile .m-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 24px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.is-mobile .m-empty svg {
+  color: var(--orange-ink);
+}
+.is-mobile .m-empty span {
+  color: var(--muted);
+  max-width: 300px;
+}
+.is-mobile .m-log {
+  padding: 12px 16px calc(16px + var(--safe-b));
+}
+.is-mobile .m-follow {
+  margin-bottom: 16px;
+  padding: 4px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+.is-mobile .m-follow .ui-follow {
+  flex-wrap: wrap;
+  row-gap: 0;
+  column-gap: 8px;
+  min-height: 48px;
+  padding: 6px 0 !important;
+  white-space: normal;
+  width: 100%;
+}
+.is-mobile .m-follow .ui-follow-where {
+  white-space: nowrap;
+}
+.is-mobile .m-log ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.is-mobile .m-log li button {
+  display: grid !important;
+  grid-template-columns: auto 8px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0 !important;
+}
+.is-mobile .m-log li + li {
+  border-top: 1px dashed var(--rule);
+}
+.is-mobile .m-log li i {
+  width: 7px;
+  height: 7px;
+  align-self: center;
+}
+.is-mobile .m-log li button:disabled {
+  opacity: 1;
+}
+.is-mobile .m-more {
+  padding: 12px 16px calc(16px + var(--safe-b));
+}
+.is-mobile .m-more-card {
+  margin-bottom: 14px;
+}
+.is-mobile .m-more-card.ui-legend-card {
+  position: static;
+  width: auto;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--ink);
+}
+.is-mobile .m-more-card p {
+  margin: 8px 0 12px;
+  color: var(--ink-2);
+}
+.is-mobile .m-more .ui-btn {
+  width: 100%;
+}
+.is-mobile .m-hint {
+  color: var(--muted);
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- legible text, big targets */
+
+.is-mobile :is(
+    .ui-eyebrow,
+    .ui-sec-head,
+    .ui-num-k,
+    .ui-legend-k,
+    .ui-sec-aside,
+    .ui-tag,
+    .ui-seg button,
+    .ui-search-hit-kind,
+    .ui-search-hit-text small,
+    .ui-follow-k,
+    .ui-follow-due,
+    .ui-legend,
+    .ui-legend-card li small,
+    .ui-legend-card p,
+    .ui-chips,
+    .ui-io,
+    .ui-journey-name small,
+    .ui-journey-time,
+    .ui-kv-bar,
+    .ui-progress-line > span:last-child,
+    .ui-subtle-list,
+    .ui-bn-flag,
+    .ui-gap-q,
+    .ui-rail-aside,
+    .ui-rail-head,
+    .ui-row-bar small,
+    .ui-row-name small,
+    .ui-step-bn,
+    .ui-step-load b,
+    .ui-step-meta,
+    .ui-tabs button,
+    .ui-term-text,
+    .ui-term-text small,
+    .ui-prog > b,
+    .ui-prog-src,
+    .ui-site-ok,
+    .ui-site-src,
+    .ui-site-wait button,
+    .ui-site-wait small,
+    .ui-changes,
+    .ui-compare-head,
+    .ui-compare-row > b,
+    .ui-delta,
+    .ui-footnote,
+    .ui-knob small,
+    .ui-stale-note,
+    .ui-util-row,
+    .ui-util-row *,
+    .ui-compare-row > *,
+    .ui-day small,
+    .ui-chip,
+    .ui-panel-sub,
+    .ui-status-note,
+    time
+  ) {
+  font-size: 12px;
+}
+.is-mobile :is(.ui-step-name, .ui-row-name b) {
+  font-size: 14px;
+}
+.is-mobile .ui-term-text {
+  font-size: 13px;
+}
+.is-mobile .ui-gap {
+  height: 18px;
+}
+.is-mobile :is(.ui-term, .ui-term > button) {
+  min-height: 40px;
+}
+.is-mobile .ui-tabs button {
+  min-height: 44px;
+}
+.is-mobile .ui-seg button {
+  min-width: 44px;
+  height: 40px;
+}
+.is-mobile .ui-stepper button {
+  width: 40px;
+  height: 40px;
+}
+.is-mobile .ui-stepper-v {
+  min-width: 32px;
+  font-size: 14px;
+}
+.is-mobile .ui-toggle {
+  width: 48px;
+  height: 28px;
+}
+.is-mobile .ui-toggle span {
+  width: 22px;
+  height: 22px;
+}
+.is-mobile .ui-toggle.is-on span {
+  transform: translateX(20px);
+}
+.is-mobile .ui-chip {
+  height: 40px;
+  padding: 0 14px !important;
+  font-size: 13px;
+}
+.is-mobile .ui-btn {
+  height: 44px;
+  font-size: 14px;
+}
+.is-mobile .ui-icon-btn {
+  width: 40px;
+  height: 40px;
+}
+.is-mobile .ui-panel-head .ui-icon-btn,
+.is-mobile .ui-panel-head > button:last-child {
+  width: 40px;
+  height: 40px;
+}
+.is-mobile .ui-link {
+  display: inline-block;
+  padding: 6px 0;
+}
+.is-mobile .ui-kv {
+  padding: 8px 0;
+}
+.is-mobile .ui-knob {
+  min-height: 48px;
+}

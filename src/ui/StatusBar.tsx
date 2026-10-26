@@ -14,7 +14,7 @@ import { statusColor } from '@/lib/theme';
 import { followedPiece, journeyStops, stamp } from './journey';
 import { journeyLabel, shortDuration, stageLabel } from './lookup';
 
-const levelColor = { info: 'var(--muted)', warn: statusColor.warn, alert: statusColor.bad } as const;
+export const levelColor = { info: 'var(--muted)', warn: statusColor.warn, alert: statusColor.bad } as const;
 
 const NO_EVENTS: SimEvent[] = [];
 
@@ -30,7 +30,7 @@ export function StatusBar() {
 }
 
 /** On a site: the piece on the crane hook, else the next one the crane will lift. */
-function SiteFollow({ siteId }: { siteId: string }) {
+export function SiteFollow({ siteId }: { siteId: string }) {
   const def = useTwinStore((s) => s.factory.sites?.find((x) => x.id === siteId));
   const site = useTwinStore((s) => s.snapshot.sites?.[siteId]);
   const select = useTwinStore((s) => s.select);
@@ -112,7 +112,7 @@ function EventLog({ place }: { place: string }) {
   );
 }
 
-function FollowedPiece() {
+export function FollowedPiece() {
   const snap = useTwinStore((s) => s.snapshot);
   const sel = useTwinStore((s) => s.selection);
   const select = useTwinStore((s) => s.select);

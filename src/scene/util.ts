@@ -36,13 +36,16 @@ export function pickHandlers(resolve: (e: AnyEvent) => Selection | null) {
       const sel = resolve(e);
       if (!sel) return;
       e.stopPropagation();
-      if (e.delta > DRAG_PX) return;
+      const touch = (e.nativeEvent as Partial<PointerEvent>).pointerType === 'touch';
+      if (e.delta > (touch ? DRAG_PX * 3 : DRAG_PX)) return;
       useTwinStore.getState().select(sel);
     },
     onPointerMove: (e: ThreeEvent<PointerEvent>) => {
       const sel = resolve(e);
       if (!sel) return;
       e.stopPropagation();
+      // A finger has no hover: dragging across the plant would light up whatever it passes.
+      if (e.pointerType === 'touch') return;
       useTwinStore.getState().setHover(sel);
       document.body.style.cursor = 'pointer';
     },

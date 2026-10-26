@@ -6,10 +6,12 @@
  *   medium  pixel ratio 1
  *   low     pixel ratio 1, less on very large canvases
  *
- * The user picks Auto, High or Low (kept in localStorage). Auto starts high and steps down while
- * frames are slow (see `useAutoQuality` in Scene.tsx).
+ * The user picks Auto, High or Low (kept in localStorage). Auto starts high (medium on phones) and
+ * steps down while frames are slow, up while they are smooth (see `AutoQuality` in Scene.tsx). On
+ * phones the pixel ratio never goes above 1.5, and medium is 1.25 so small screens stay crisp.
  */
 import { create } from 'zustand';
+import { isMobileLayout } from '@/lib/device';
 
 export type GraphicsMode = 'auto' | 'high' | 'low';
 export type QualityLevel = 'high' | 'medium' | 'low';
@@ -27,6 +29,9 @@ function readMode(): GraphicsMode {
   }
 }
 
+/** Where Auto starts: phones begin a step lower and earn the sharp level by running smoothly. */
+const autoStart = (): QualityLevel => (isMobileLayout() ? 'medium' : 'high');
+
 interface QualityState {
   mode: GraphicsMode;
   /** Level Auto has settled on (ignored unless mode is auto). */
@@ -37,14 +42,14 @@ interface QualityState {
 
 export const useQuality = create<QualityState>()((set) => ({
   mode: readMode(),
-  autoLevel: 'high',
+  autoLevel: autoStart(),
   setMode: (mode) => {
     try {
       window.localStorage.setItem(STORAGE_KEY, mode);
     } catch {
       /* private mode: not remembered */
     }
-    set({ mode, autoLevel: 'high' });
+    set({ mode, autoLevel: autoStart() });
   },
   setAutoLevel: (autoLevel) => set({ autoLevel }),
 }));
@@ -65,6 +70,6 @@ export function dprFor(level: QualityLevel, w: number, h: number): number {
   const native = nativeDpr();
   const area = Math.max(1, w * h);
   if (level === 'high') return Math.max(1, Math.min(native, 1.5, Math.sqrt(HIGH_PIXEL_BUDGET / area)));
-  if (level === 'medium') return Math.min(native, 1);
+  if (level === 'medium') return Math.min(native, isMobileLayout() ? 1.25 : 1);
   return Math.max(0.75, Math.min(native, 1, Math.sqrt(LOW_PIXEL_BUDGET / area)));
 }

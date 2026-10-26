@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import { palette } from '@/lib/theme';
 import CameraRig from './CameraRig';
@@ -25,7 +26,8 @@ import Workers from './Workers';
 import SelectionMarkers from './SelectionMarkers';
 import DevHooks from './DevHooks';
 import SiteScene from './site/SiteScene';
-import { sceneHooks } from './registry';
+import { eachDisplayed, sceneHooks } from './registry';
+import type { Selection } from '@/types/factory';
 import { QUALITY_LEVELS, dprFor, effectiveLevel, useQuality } from './quality';
 
 function Lights() {
@@ -76,9 +78,46 @@ function FrameLoop() {
   return null;
 }
 
-/** Pointer travel (px) above which a press counts as a camera drag, not a click. */
+/** Pointer travel (px) above which a press counts as a camera drag, not a click (a finger wobbles more). */
 const CLICK_PX = 5;
-const press = { x: 0, y: 0 };
+const TAP_PX = 12;
+/** A tap that hits nothing selects the nearest crane, truck, mold or piece within this radius (px). */
+const TAP_REACH_PX = 28;
+const press = { x: 0, y: 0, touch: false };
+
+/**
+ * Generous hit areas for fingers: registers `sceneHooks.pickNear`, which finds the selectable thing
+ * drawn nearest a screen point (plant only; the site's pieces are big enough to hit).
+ */
+function TapAssist() {
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    const v = new THREE.Vector3();
+    sceneHooks.pickNear = (cx, cy, radius) => {
+      if (useTwinStore.getState().place !== 'factory') return null;
+      const r = gl.domElement.getBoundingClientRect();
+      let best: Selection | null = null;
+      let bestD = radius;
+      eachDisplayed((kind, id, d) => {
+        if (!d.visible) return;
+        v.set(d.pinX ?? d.x, (d.y + d.top) / 2, d.pinZ ?? d.z).project(camera);
+        const sx = r.left + ((v.x + 1) / 2) * r.width;
+        const sy = r.top + ((1 - v.y) / 2) * r.height;
+        const dist = Math.hypot(sx - cx, sy - cy);
+        if (dist < bestD) {
+          bestD = dist;
+          best = { kind, id } as Selection;
+        }
+      });
+      return best;
+    };
+    return () => {
+      sceneHooks.pickNear = () => null;
+    };
+  }, [camera, gl]);
+  return null;
+}
 
 /** Window size in CSS pixels (the canvas fills the window). */
 function useWindowSize() {
@@ -183,18 +222,22 @@ export default function Scene() {
       onPointerDown={(e) => {
         press.x = e.clientX;
         press.y = e.clientY;
+        press.touch = e.pointerType === 'touch' || e.pointerType === 'pen';
       }}
       onPointerMissed={(e) => {
         // Only a plain left click on empty ground clears the selection; rotating (right drag) or
         // panning (left drag) keeps it.
         if (e.button !== 0 || e.type === 'contextmenu') return;
-        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_PX) return;
-        select(null);
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > (press.touch ? TAP_PX : CLICK_PX)) return;
+        // A finger that just misses a crane or truck still selects it.
+        const near = press.touch ? sceneHooks.pickNear(e.clientX, e.clientY, TAP_REACH_PX) : null;
+        select(near);
       }}
       // zIndex 0 makes a stacking context so station labels stay under the HUD cards.
       style={{ background: palette.ground, zIndex: 0 }}
     >
       <AutoQuality />
+      <TapAssist />
       <Lights />
       {place === 'factory' ? <FactoryScene /> : <SiteScene key={place} siteId={place} />}
       <DevHooks />

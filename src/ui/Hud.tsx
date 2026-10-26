@@ -1,5 +1,5 @@
 /**
- * HUD frame around the 3D view, laid out like an engineering tool. The root ignores the pointer, so
+ * HUD frame around the 3D view, laid out like an engineering tool (desktop; phones: mobile/MobileHud). The root ignores the pointer, so
  * the scene stays clickable between the panels.
  *
  *   [ mark · plant | made · on time · in progress · bottleneck |  sample · playback · clock · What if? ]
@@ -24,19 +24,19 @@ import './styles/panel.css';
 import './styles/whatif.css';
 import './styles/site.css';
 import { SiteRail } from './site/SiteRail';
+import MobileHud from './mobile/MobileHud';
+import { useIsMobile, useMediaQuery } from '@/lib/device';
 
-function useMediaQuery(query: string): boolean {
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+/** Phones and small tablets get their own layout (see mobile/MobileHud.tsx); the desktop frame otherwise. */
+export default function Hud() {
+  const mobile = useIsMobile();
   useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setMatch(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [query]);
-  return match;
+    document.documentElement.classList.toggle('is-mobile', mobile);
+  }, [mobile]);
+  return mobile ? <MobileHud /> : <DesktopHud />;
 }
 
-export default function Hud() {
+function DesktopHud() {
   const compact = useMediaQuery('(max-width: 1180px), (max-height: 760px)');
   const [whatIf, setWhatIf] = useState(false);
   const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;

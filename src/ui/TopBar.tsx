@@ -128,7 +128,7 @@ function PlantMenu() {
 }
 
 /** Reason without the leading resource name (the title already says it). */
-function reasonTail(reason: string): string {
+export function reasonTail(reason: string): string {
   const i = reason.indexOf('busy');
   const tail = i > 0 ? reason.slice(i) : reason;
   return tail.charAt(0).toUpperCase() + tail.slice(1);

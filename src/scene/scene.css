@@ -123,3 +123,54 @@
 .tw-label.tw-yard .tw-q {
   color: var(--green);
 }
+
+/* Phones: step-number badges only (the selected step and the bottleneck keep a full tag), with a
+   finger-sized hit area; full tags use 12px text. */
+html.is-mobile .tw-label {
+  height: 26px;
+  font-size: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+html.is-mobile .tw-step {
+  min-width: 24px;
+  font-size: 12px;
+}
+html.is-mobile :is(.tw-status, .tw-q, .tw-bn-tag, .tw-label.tw-yard .tw-name) {
+  font-size: 12px;
+}
+html.is-mobile .tw-label::before {
+  /* Invisible padding around the label so a fingertip finds it. */
+  content: '';
+  position: absolute;
+  inset: -9px -8px;
+}
+html.is-mobile .tw-label.tw-mini {
+  gap: 0;
+  padding: 0;
+  height: 26px;
+  border-color: rgba(31, 29, 26, 0.5);
+}
+html.is-mobile .tw-mini .tw-step {
+  min-width: 26px;
+  margin: -1px;
+  font-size: 13px;
+}
+html.is-mobile .tw-mini-q {
+  position: absolute;
+  top: -9px;
+  right: -12px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  color: #fff;
+  font: 700 12px/18px var(--mono);
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+html.is-mobile .tw-bn-inline {
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--red);
+}

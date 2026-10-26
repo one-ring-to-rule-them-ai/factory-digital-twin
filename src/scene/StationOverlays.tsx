@@ -15,6 +15,8 @@ import { bottleneckTitle } from '@/sim/bottleneck';
 import { stageShortLabel, stationPill } from '@/ui/lookup';
 import { selectHandlers } from './util';
 import { cameraFocus } from './registry';
+import { onScreenPosition } from './labelPos';
+import { useIsMobile } from '@/lib/device';
 import './scene.css';
 
 /**
@@ -180,23 +182,38 @@ function useCompact() {
 
 function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]; compact: boolean }) {
   const v = useStationView(s.id);
-  const short = compact && !v.selected && !v.hovered && !v.bottleneck;
+  const mobile = useIsMobile();
+  // Phones: only the step number, a full tag for the selected step and the bottleneck.
+  const mini = mobile && !v.selected && !v.bottleneck;
+  const short = (compact || mobile) && !v.selected && !(v.hovered && !mobile) && !v.bottleneck;
   const select = useTwinStore((st) => st.select);
   const setHover = useTwinStore((st) => st.setHover);
+  const box = useRef<HTMLDivElement>(null);
+  const tag = useRef<HTMLDivElement>(null);
+  const place = useMemo(() => onScreenPosition(() => box.current, () => tag.current, 60), []);
   const cls = [
     'tw-label',
     v.alert !== 'ok' && `tw-alert-${v.alert}`,
     v.bottleneck && 'tw-bottleneck',
     v.selected && 'tw-selected',
-    v.hovered && 'tw-hovered',
+    v.hovered && !mobile && 'tw-hovered',
     short && 'tw-compact',
+    mini && 'tw-mini',
   ]
     .filter(Boolean)
     .join(' ');
   return (
-    <Html position={at} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+    <Html
+      position={at}
+      center
+      zIndexRange={[20, 0]}
+      style={{ pointerEvents: 'none' }}
+      calculatePosition={mobile ? place : undefined}
+    >
       <div
+        ref={box}
         className={cls}
+        aria-label={`${s.step}. ${s.name}`}
         // The label lives in its own React root inside the canvas wrapper: stop events here so the
         // canvas does not treat them as clicks on empty space (which would clear the selection).
         onClick={(e) => {
@@ -209,11 +226,13 @@ function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]
         }}
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
-        onPointerEnter={() => setHover({ kind: 'station', id: s.id })}
-        onPointerLeave={() => setHover(null)}
+        onPointerEnter={(e) => e.pointerType !== 'touch' && setHover({ kind: 'station', id: s.id })}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
       >
-        {v.bottleneck && (
-          <div className="tw-bn-tag">Bottleneck{v.bnTitle && v.bnTitle !== s.name ? ` · ${v.bnTitle}` : ''}</div>
+        {v.bottleneck && !mobile && (
+          <div className="tw-bn-tag" ref={tag}>
+            Bottleneck{v.bnTitle && v.bnTitle !== s.name ? ` · ${v.bnTitle}` : ''}
+          </div>
         )}
         <span
           className="tw-step"
@@ -221,12 +240,28 @@ function Label({ s, at, compact }: { s: StationDef; at: [number, number, number]
         >
           {s.step}
         </span>
-        <span className="tw-name">{short ? stageShortLabel[s.kind] : s.name}</span>
-        {v.status !== 'working' && <span className="tw-status">{v.pill}</span>}
-        {v.queue > 0 && (
-          <span className="tw-q" style={v.alert === 'ok' ? undefined : { color: alertColor[v.alert] }} title="Pieces waiting in the queue">
-            {v.queue} waiting
-          </span>
+        {mini ? (
+          v.queue > 0 &&
+          v.alert !== 'ok' && (
+            <span className="tw-mini-q" style={{ background: alertColor[v.alert] }} aria-label={`${v.queue} waiting`}>
+              {v.queue}
+            </span>
+          )
+        ) : (
+          <>
+            {mobile && v.bottleneck && !v.selected ? (
+              // Phones: one red tag instead of a tag over the label, so it does not cover its neighbours.
+              <span className="tw-name tw-bn-inline">Bottleneck{v.bnTitle && v.bnTitle !== s.name ? ` · ${v.bnTitle}` : ''}</span>
+            ) : (
+              <span className="tw-name">{short ? stageShortLabel[s.kind] : s.name}</span>
+            )}
+            {v.status !== 'working' && !(mobile && !v.selected) && <span className="tw-status">{v.pill}</span>}
+            {v.queue > 0 && !(mobile && v.bottleneck && !v.selected) && (
+              <span className="tw-q" style={v.alert === 'ok' ? undefined : { color: alertColor[v.alert] }} title="Pieces waiting in the queue">
+                {v.queue} waiting
+              </span>
+            )}
+          </>
         )}
       </div>
     </Html>
@@ -260,9 +295,19 @@ function YardLabel() {
   const stackingId = useTwinStore((s) => s.factory.stations.find((d) => d.kind === 'stacking')?.id);
   const inYard = useTwinStore((s) => s.snapshot.kpis.inYard);
   const select = useTwinStore((s) => s.select);
+  const mobile = useIsMobile();
+  const box = useRef<HTMLDivElement>(null);
+  const place = useMemo(() => onScreenPosition(() => box.current, undefined, 40), []);
   return (
-    <Html position={[yard.x, 2, yard.z + yard.d / 2 - 4]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+    <Html
+      position={[yard.x, 2, yard.z + yard.d / 2 - 4]}
+      center
+      zIndexRange={[20, 0]}
+      style={{ pointerEvents: 'none' }}
+      calculatePosition={mobile ? place : undefined}
+    >
       <div
+        ref={box}
         className="tw-label tw-yard"
         title="Finished pieces stacked in the yard, waiting for trucks"
         onClick={(e) => {
@@ -273,7 +318,7 @@ function YardLabel() {
         onPointerUp={(e) => e.stopPropagation()}
       >
         <span className="tw-name">Yard</span>
-        <span className="tw-q">{inYard} stacked · to trucks</span>
+        <span className="tw-q">{mobile ? inYard : `${inYard} stacked · to trucks`}</span>
       </div>
     </Html>
   );

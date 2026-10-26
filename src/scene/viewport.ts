@@ -1,6 +1,8 @@
 /**
  * The part of the canvas that HUD panels do not cover. Panels mark themselves with
  * `data-occlude="top" | "right" | "bottom" | "left"`; the camera frames the plant inside what is left.
+ * Panels re-used inside a container marked `data-occlude-ignore` (the mobile bottom sheet, which
+ * reports its own visible height) do not count.
  */
 
 /** Canvas-relative pixels. */
@@ -20,6 +22,7 @@ export function freeRect(canvas: HTMLElement | null, width: number, height: numb
   document.querySelectorAll<HTMLElement>('[data-occlude]').forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
+    if (el.parentElement?.closest('[data-occlude-ignore]')) return;
     switch (el.dataset.occlude) {
       case 'top':
         out.top = Math.max(out.top, r.bottom - c.top + PAD);

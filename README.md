@@ -21,6 +21,11 @@ pieces wait on the laydown. When the plant falls behind, the site waits and says
 for 6 columns from the factory"), on the site and in the plant's log. Click any piece for its card:
 mark, type, weight, the mold it was cast in, when it was cast, delivered and installed.
 
+**On a phone** (or a small tablet) the 3D view fills the screen. A compact top bar holds the place
+switcher, the clock, play / pause and speed; the key numbers sit under it as chips. Everything else
+(the process line, details, What if?, the log and the legend) is in a bottom sheet you drag up and
+down; tapping anything in 3D opens its details there. One finger pans, pinch zooms, two fingers turn.
+
 The plant's numbers and the site's crane, crew and pace are made-up sample data; only the two
 buildings are real. See [PLAN.md](PLAN.md) for the idea behind it.
 
@@ -31,4 +36,4 @@ npm install
 npm run dev     # then open http://localhost:5173
 ```
 
-Screenshots are in [docs/screenshots](docs/screenshots). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Screenshots are in [docs/screenshots](docs/screenshots) (`mobile-*.png` for phones). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -2,7 +2,7 @@
  * Where moving things are drawn *right now* (after smoothing). Animated subsystems write here each
  * frame; markers, workers and attached items read it. Plain module state: no React re-renders.
  */
-import type { SelectionKind } from '@/types/factory';
+import type { Selection, SelectionKind } from '@/types/factory';
 
 export interface Displayed {
   x: number;
@@ -38,6 +38,14 @@ export function displayed(kind: SelectionKind, id: string): Displayed {
 
 export const peekDisplayed = (kind: SelectionKind, id: string) => entries.get(keyOf(kind, id));
 
+/** Visit every entity drawn right now. */
+export function eachDisplayed(fn: (kind: SelectionKind, id: string, d: Displayed) => void) {
+  for (const [k, d] of entries) {
+    const i = k.indexOf(':');
+    fn(k.slice(0, i) as SelectionKind, k.slice(i + 1), d);
+  }
+}
+
 /** Drop entries of `kind` whose id is not in `keep`. */
 export function pruneDisplayed(kind: SelectionKind, keep: Set<string>) {
   const prefix = `${kind}:`;
@@ -62,4 +70,8 @@ export const cameraRequest: { home: boolean; zoom: number } = { home: false, zoo
  * Hooks into the running canvas for code outside it (the HUD): `invalidate` asks for a frame when
  * the scene only renders on demand (paused).
  */
-export const sceneHooks: { invalidate: () => void } = { invalidate: () => {} };
+export const sceneHooks: {
+  invalidate: () => void;
+  /** The selectable thing drawn nearest a screen point (client px) within `radius` px, if any. */
+  pickNear: (clientX: number, clientY: number, radius: number) => Selection | null;
+} = { invalidate: () => {}, pickNear: () => null };

@@ -39,7 +39,6 @@ const STATUS_WORDS: { label: string; color: string; text: string }[] = [
 ];
 
 export function SceneControls() {
-  const factory = useTwinStore((s) => s.factory);
   const [legend, setLegend] = useState(false);
   const ask = (patch: Partial<typeof cameraRequest>) => {
     Object.assign(cameraRequest, patch);
@@ -78,42 +77,52 @@ export function SceneControls() {
       </div>
       {legend && (
         <div className="ui-menu ui-legend-card" role="dialog" aria-label="Legend">
-          <span className="ui-legend-k">Colours mean</span>
-          <ul>
-            {STATUS_WORDS.map((w) => (
-              <li key={w.label}>
-                <i className="ui-swatch" style={{ background: w.color }} />
-                <b>{w.label}</b>
-                <small>{w.text}</small>
-              </li>
-            ))}
-          </ul>
-          <span className="ui-legend-k">Pieces</span>
-          <ul>
-            {PIECE_TYPES.map((t) => (
-              <li key={t}>
-                <i className="ui-swatch" style={{ background: pieceColor[t] }} />
-                {factory.pieceTypes[t].label}
-              </li>
-            ))}
-            <li>
-              <i className="ui-swatch" style={{ background: rebarColor }} />
-              Rebar cage (no concrete yet)
-            </li>
-          </ul>
-          <span className="ui-legend-k">Molds</span>
-          <ul>
-            {(Object.keys(moldPhaseColor) as (keyof typeof moldPhaseColor)[]).map((k) => (
-              <li key={k}>
-                <i className="ui-swatch" style={{ background: moldPhaseColor[k] }} />
-                {moldPhaseLabel[k]}
-              </li>
-            ))}
-          </ul>
-          <p className="ui-muted">Zoom in to see progress rings on casting and curing pieces.</p>
-          <GraphicsSetting />
+          <LegendContent />
         </div>
       )}
     </div>
+  );
+}
+
+/** The colour meanings, piece and mold colours, and the Graphics setting (legend popover, mobile "More" tab). */
+export function LegendContent() {
+  const factory = useTwinStore((s) => s.factory);
+  return (
+    <>
+    <span className="ui-legend-k">Colours mean</span>
+    <ul>
+      {STATUS_WORDS.map((w) => (
+        <li key={w.label}>
+          <i className="ui-swatch" style={{ background: w.color }} />
+          <b>{w.label}</b>
+          <small>{w.text}</small>
+        </li>
+      ))}
+    </ul>
+    <span className="ui-legend-k">Pieces</span>
+    <ul>
+      {PIECE_TYPES.map((t) => (
+        <li key={t}>
+          <i className="ui-swatch" style={{ background: pieceColor[t] }} />
+          {factory.pieceTypes[t].label}
+        </li>
+      ))}
+      <li>
+        <i className="ui-swatch" style={{ background: rebarColor }} />
+        Rebar cage (no concrete yet)
+      </li>
+    </ul>
+    <span className="ui-legend-k">Molds</span>
+    <ul>
+      {(Object.keys(moldPhaseColor) as (keyof typeof moldPhaseColor)[]).map((k) => (
+        <li key={k}>
+          <i className="ui-swatch" style={{ background: moldPhaseColor[k] }} />
+          {moldPhaseLabel[k]}
+        </li>
+      ))}
+    </ul>
+    <p className="ui-muted">Zoom in to see progress rings on casting and curing pieces.</p>
+    <GraphicsSetting />
+    </>
   );
 }

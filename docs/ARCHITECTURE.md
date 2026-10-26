@@ -44,8 +44,9 @@ as the floor's AO map); trucks and cranes carry soft blob shadows (`BlobShadow`)
 originals (they still take clicks), for static props and the rigid parts of trucks and cranes. What
 is left of the GPU cost is per pixel, so the Graphics setting (Auto / High / Low, in the legend
 popover, or `?graphics=high|low` in the URL; kept in localStorage) only sets the pixel ratio
-(`src/scene/quality.ts`): High up to 1.5x within about 3.7 M device pixels, Medium 1x, Low 1x or less
-on huge canvases. Auto steps down while frames stay under ~48 fps. What-if runs (`runComparison`) go
+(`src/scene/quality.ts`): High up to 1.5x within about 3.7 M device pixels, Medium 1x (1.25x on
+phones), Low 1x or less on huge canvases. Auto starts at High (Medium on phones), steps down while
+frames stay under ~48 fps and back up while they are smooth. What-if runs (`runComparison`) go
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
@@ -179,7 +180,41 @@ What-if panel. The HUD (`src/ui/Hud.tsx`) frames the 3D view like an engineering
 - `StatusBar.tsx`: plant log (latest event, the last ten on click) and the followed piece (selected,
   or on the selected truck / mold / crane, else the next due) as a strip of nine stops.
 - `SceneControls.tsx`: zoom, home, legend with the colour meanings and the Graphics setting.
-- Styles live in `src/ui/styles/` (base, frame, rail, panel, whatif); 3D labels in `src/scene/scene.css`.
+- Styles live in `src/ui/styles/` (base, frame, rail, panel, whatif, mobile); 3D labels in `src/scene/scene.css`.
+
+### Phones and small tablets
+
+Below `MOBILE_QUERY` (`src/lib/device.ts`: width up to 900 px, or a landscape phone up to 500 px
+high) `Hud` renders `src/ui/mobile/MobileHud.tsx` instead of the desktop frame, and `<html>` gets
+the `is-mobile` class. The 3D view stays full screen behind it.
+
+```
+[ mark · place menu (clock) ·········· sample · play · speed ]
+[ chips: made · on time · bottleneck · in progress  (scroll) ]    <- inside the bar on wide landscape
+                     3D view                          [ ⌖ ]
+[ ─── handle · one-line summary (selection / latest event) ─── ]
+[ Process · Details · What if · Log · More                     ]   bottom sheet: peek ~27 %,
+[ the active tab: process / site rail, details, What if?, ...  ]   half ~52 %, full
+```
+
+- `BottomSheet.tsx`: drag the head (handle, summary, tabs) to move it; a flick goes to the next
+  snap; only the head takes the drag, the tab body scrolls. The sheet sits at full height and is
+  moved with a transform; its body is padded so each tab scrolls to its end. In landscape it docks
+  bottom-left (440 px wide) and has two snaps (peek, full).
+- Selecting anything opens the sheet on Details (at least half); What if? opens it full. The tabs
+  re-use the desktop panels (`ProcessRail`, `SiteRail`, `DetailsPanel`, `WhatIfPanel`,
+  `LegendContent`) inside a container marked `data-occlude-ignore`; an invisible `.m-occlude` box
+  reports what the sheet covers so the camera frames the plant above it (half at most).
+- Touch: MapControls' defaults (one finger pans, two fingers pinch-zoom and turn). Taps use a larger
+  drag tolerance, finger moves never set hover, and a tap that hits nothing selects the nearest
+  crane, truck, mold or piece within 28 px (`TapAssist` in `Scene.tsx`). The page itself cannot
+  zoom or scroll (viewport meta, `touch-action`, `overscroll-behavior`, 100dvh, safe-area insets).
+- 3D labels on phones: step-number badges only (with the queue as a red / ochre count); the
+  selected step and the bottleneck get a full tag. `src/scene/labelPos.ts` keeps labels inside the
+  free area (between the bars and the sheet) instead of letting them clip at the edges.
+- `mobile.css` scopes everything to `.is-mobile`: text is at least 12 px, tap targets at least 40 px.
+  `scripts/screenshot.mjs` checks both, plus sideways scroll, pinch, pan, sheet drag and tap select,
+  on a Pixel 7, an iPhone 13, a landscape phone and a 768 px tablet.
 
 ## Folder ownership
 

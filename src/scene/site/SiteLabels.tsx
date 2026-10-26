@@ -3,11 +3,14 @@
  * what it waits for), the laydown (pieces delivered, waiting to be lifted) and the gate (deliveries
  * unloading now). Clicking the crane or laydown tag opens the crane card.
  */
+import { useMemo, useRef } from 'react';
 import { Html } from '@react-three/drei';
 import clsx from 'clsx';
 import { useShallow } from 'zustand/react/shallow';
 import { useTwinStore } from '@/store/useTwinStore';
 import type { Selection } from '@/types/factory';
+import { onScreenPosition } from '../labelPos';
+import { useIsMobile } from '@/lib/device';
 import '../scene.css';
 import type { SiteModel } from './siteModel';
 
@@ -15,9 +18,13 @@ function Tag({ at, sel, children, className }: { at: [number, number, number]; s
   const select = useTwinStore((s) => s.select);
   const setHover = useTwinStore((s) => s.setHover);
   const selected = useTwinStore((s) => !!sel && s.selection?.kind === sel.kind && s.selection.id === sel.id);
+  const mobile = useIsMobile();
+  const box = useRef<HTMLDivElement>(null);
+  const place = useMemo(() => onScreenPosition(() => box.current, undefined, 60), []);
   return (
-    <Html position={at} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+    <Html position={at} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }} calculatePosition={mobile ? place : undefined}>
       <div
+        ref={box}
         className={clsx('tw-label tw-yard tw-site', selected && 'tw-selected', className)}
         onClick={(e) => {
           e.stopPropagation();
@@ -25,8 +32,8 @@ function Tag({ at, sel, children, className }: { at: [number, number, number]; s
         }}
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
-        onPointerEnter={() => sel && setHover(sel)}
-        onPointerLeave={() => setHover(null)}
+        onPointerEnter={(e) => e.pointerType !== 'touch' && sel && setHover(sel)}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
       >
         {children}
       </div>
@@ -51,6 +58,7 @@ export default function SiteLabels({ model }: { model: SiteModel }) {
       };
     }),
   );
+  const mobile = useIsMobile();
   const crane = { kind: 'siteCrane', id } as const;
   const ld = L.laydown;
   const craneText =
@@ -76,7 +84,7 @@ export default function SiteLabels({ model }: { model: SiteModel }) {
         <span className="tw-name">Laydown</span>
         <span className="tw-q">{v.laydown}</span>
       </Tag>
-      {v.trucks > 0 && (
+      {v.trucks > 0 && !mobile && (
         <Tag at={[L.unload.x, 4.6, L.unload.z]}>
           <span className="tw-name">Unloading</span>
           <span className="tw-q" style={{ color: 'var(--steel, #5d7a96)' }}>
