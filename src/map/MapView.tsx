@@ -137,7 +137,8 @@ export default function MapView() {
         source: 'trucks',
         paint: {
           'circle-radius': 6,
-          'circle-color': ['case', ['get', 'loaded'], BY_SITE, '#9b958b'] as never,
+          // Loaded: the building's colour (other customers: dark); going back empty: light grey.
+          'circle-color': ['case', ['get', 'loaded'], ['match', ['get', 'site'], 'maxima', siteColor('maxima'), 'movie-studio', siteColor('movie-studio'), '#47433d'], '#bfb8ac'] as never,
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2,
         },
@@ -254,8 +255,13 @@ export default function MapView() {
           <span>
             <i style={{ background: siteColor('movie-studio') }} /> To Movie Studio
           </span>
+          {!onlySites && (
+            <span>
+              <i style={{ background: '#47433d' }} /> To other customers
+            </span>
+          )}
           <span>
-            <i /> Truck going back
+            <i style={{ background: '#bfb8ac' }} /> Going back empty
           </span>
         </div>
         <DemoControl />

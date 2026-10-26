@@ -53,3 +53,21 @@ OPEN
   - The box also turns off every night (probably an Azure auto-shutdown schedule).
     Turn it off in Azure (VM -> Auto-shutdown) to let the work run all night.
   - Real factory numbers (from Elcrete or another plant) later.
+
+STATUS (2026-10-27, morning)
+  Done, on main and on the test site:
+  - Planner: src/plan/. Tries 10 plans in the simulation, keeps the soonest. Sample factory:
+    both buildings in 34 days vs 44 the old way (9 days sooner); Maxima day 35 instead of 44,
+    its crane waits 113 h instead of 210 h. Purlin beds are the limit.
+  - Plan screen ("Plan" in the top bar): the answer, progress by day (plan vs old way), what
+    limits it, factory changes tried in the simulation (third shift, more purlin beds, steam
+    curing...), and a day-by-day mold calendar with each day's casts, deliveries and installs.
+  - Trucks follow the plan: "Watch the plan" plays it live on the map and in 3D and finishes on
+    the planned days (checked: day 28 and day 35). Roads and trucks in each building's colour.
+  - Agent ("Ask"): Claude via the Agent SDK on the box's Claude login, Pourline tools only.
+    Explains, runs what-ifs, finds pieces, applies changes, opens screens, plays the plan.
+    Runs as pourline-agent.service; Caddy sends /api to it behind the same password.
+  Next:
+  - Real factory numbers (molds, curing, shifts, trucks) from a real plant.
+  - Real progress from site and plant each day, then re-plan from where things really are.
+  - Plan around real delivery dates per building, if the factory has them.

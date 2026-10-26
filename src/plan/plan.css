@@ -182,6 +182,13 @@
   background: var(--green-soft);
   color: #2d6b42;
 }
+.plan-why {
+  max-width: 56ch;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
 .plan-applied-note {
   font-size: 12.5px;
   color: var(--ink-2);

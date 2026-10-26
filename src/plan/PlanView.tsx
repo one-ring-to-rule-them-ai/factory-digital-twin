@@ -149,6 +149,10 @@ function Answer({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
           The old way takes {days(old.days)}.{' '}
           {saved >= 0.5 ? <em className="plan-good">{days(saved)} sooner</em> : <em>about the same</em>}
         </span>
+        <span className="plan-why">
+          The plan keeps every kind of mold working on the pieces the cranes need next, instead of waiting for each site to order one
+          kind of piece at a time.
+        </span>
         {applied.length > 0 && (
           <span className="plan-applied-note">
             With {applied.map((id) => changeById(id)?.label.toLowerCase()).join(' and ')}.
