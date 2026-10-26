@@ -1,0 +1,48 @@
+POURLINE: PLANNER, PLAN SCREEN AND AGENT
+Agreed 2026-10-26. Demo-ready for a factory owner.
+
+THE WHOLE PROCESS
+  design -> plan -> make -> deliver -> build -> check -> re-plan
+  1. Design (Buildable): every piece of the building, its shape, weight and what it rests on.
+  2. Plan (planner): which piece is cast on which day, in which mold, and when it ships.
+  3. Factory: makes the pieces by the plan (rebar, mold, pour, cure, yard).
+  4. Trucks: take the pieces to the sites just in time (visible on the map).
+  5. Sites: the crane installs each piece in a valid order.
+  6. Check: real progress comes back in; on a delay or a broken mold, the planner re-plans.
+  7. Agent: at any step you ask "why?", "what if?" or "what is late?".
+
+WHAT TO BUILD
+  1. Planner (a program, not AI)
+     - Plans day by day, per mold: what to cast for Maxima and Movie Studio.
+     - Goal: both buildings finish as soon as possible, planned together.
+     - Only the two real projects (no made-up customers).
+     - Decides from the active projects (pieces, erection order, what is installed) and the
+       factory's capabilities (molds per type, curing, shifts, cranes, yard, trucks).
+     - Factory numbers are sample values, clearly marked, easy to swap for real ones.
+       (Buildable has the pieces but no factory data: no molds, curing, shifts, trucks or deadlines.)
+     - Also suggests factory changes, e.g. "one more column mold = 6 days sooner".
+  2. Plan screen
+     - Day by day: piece, mold, site.
+     - When each site gets its pieces.
+     - The plan next to the old way: days saved, site waiting, mold use.
+  3. Trucks on the map follow the plan.
+  4. Agent (chat in the app)
+     - Uses this box's Claude login (like Buildable's agent web UI).
+     - Explains the plan, runs what-ifs, and can apply a new plan when asked.
+
+DEMO (5 minutes)
+  1. Map: the factory and the two real buildings.
+  2. Plan: what is made each day, in which mold, when it is delivered.
+  3. Compare: the old way vs the plan (days saved, less waiting).
+  4. Watch: both buildings go up piece by piece, following the plan.
+  5. Ask the agent: "why this order?", "what if a mold breaks?"
+
+RULES
+  - Plant numbers stay marked as sample data.
+  - Test every step; push to main and deploy after each working step.
+  - Write a short morning report: what changed, what is next.
+
+OPEN
+  - The box also turns off every night (probably an Azure auto-shutdown schedule).
+    Turn it off in Azure (VM -> Auto-shutdown) to let the work run all night.
+  - Real factory numbers (from Elcrete or another plant) later.
