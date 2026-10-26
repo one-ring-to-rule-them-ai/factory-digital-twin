@@ -1,6 +1,8 @@
 # Factory digital twin plan
 
-Build a simple digital twin of Elcrete's whole precast factory. Use it to find what the factory needs, test changes before making them, and research better ways to do each step.
+**A game-like view of a real precast factory. It shows what is happening, finds the slowest step, and tells you what to change: a robot, a machine or a better schedule.**
+
+Build a simple digital twin of Elcrete's whole precast factory. Use it to find what the factory needs, test changes before making them, and research better ways to do each step. Keep it simple underneath and nice to look at on top.
 
 Build this as an independent company. Element Holding gives access to a real working factory, and Elcrete becomes the first customer. The aim is for it to work in other factories later.
 
@@ -12,6 +14,18 @@ Build this as an independent company. Element Holding gives access to a real wor
 4. **Simulate changes.** Test a new schedule, layout, machine or robot in the twin before doing it for real.
 5. **Research each step.** For example: "Step 3 uses this machine. What do better factories use? What would it cost?" Test the answer in the twin.
 6. **Improve, measure, repeat.**
+
+## What it looks like
+
+A game-style 3D view of the factory, like a strategy game, running in a web browser. Simple shapes, not a detailed copy.
+
+- The factory floor with each step: rebar, molds, casting, curing, storage, dispatch.
+- Pieces moving through, with queues that turn red when they back up.
+- Cranes and molds shown as free, busy or broken.
+- Click a step to see its card: time, waiting, defects.
+- Top numbers: pieces made today, on-time delivery, the current bottleneck.
+
+The view is a window on real numbers, not a replacement for them. It also makes the product easy to sell and easy for factory staff to use.
 
 ## Step card
 
@@ -63,11 +77,12 @@ Get worker and owner permission for any data use in contracts from day one. Keep
 
 ## First milestone
 
-1. Walk through Elcrete with operators and managers.
-2. Write a card for every step with real numbers.
-3. List the available cameras and records.
-4. Find the bottleneck. It becomes the first step to research.
-5. Talk to 5–10 factory owners outside Element and 2–3 robot companies about what they would pay for.
+1. Build a clickable prototype of the view with sample precast data, to show at Elcrete and to buyers.
+2. Walk through Elcrete with operators and managers.
+3. Write a card for every step with real numbers.
+4. List the available cameras and records.
+5. Find the bottleneck. It becomes the first step to research.
+6. Talk to 5–10 factory owners outside Element and 2–3 robot companies about what they would pay for.
 
 ## Still open
 
