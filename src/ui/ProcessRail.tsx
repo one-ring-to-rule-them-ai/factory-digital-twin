@@ -6,7 +6,8 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import { Inbox, Truck, Warehouse } from 'lucide-react';
+import { Building2, Inbox, Truck, Warehouse } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import type { StationDef } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
 import { alertColor } from '@/lib/theme';
@@ -36,6 +37,7 @@ export function ProcessRail() {
         ))}
         <YardNode />
         <TrucksNode onOpen={() => setTab('trucks')} />
+        <SitesNodes />
       </ol>
       <ResourceList tab={tab} onTab={setTab} />
     </aside>
@@ -43,7 +45,7 @@ export function ProcessRail() {
 }
 
 /** The connector into a step: a line coloured by the queue, with the count. */
-function Gap({ queue, alert }: { queue: number; alert: 'ok' | 'warn' | 'critical' }) {
+export function Gap({ queue, alert }: { queue: number; alert: 'ok' | 'warn' | 'critical' }) {
   return (
     <li className={clsx('ui-gap', `is-${alert}`, queue === 0 && 'is-empty')} aria-hidden={queue === 0}>
       <span className="ui-gap-q" style={alert !== 'ok' ? { color: alertColor[alert] } : undefined}>
@@ -166,6 +168,42 @@ function TrucksNode({ onOpen }: { onOpen(): void }) {
           </span>
         </button>
       </li>
+    </>
+  );
+}
+
+/**
+ * The building sites the trucks deliver to, at the end of the line: how far each is, and whether
+ * its crane is waiting for this plant. Click to go to the site.
+ */
+function SitesNodes() {
+  const sites = useTwinStore((s) => s.factory.sites ?? []);
+  const info = useTwinStore(
+    useShallow((s) =>
+      sites.map((x) => {
+        const st = s.snapshot.sites?.[x.id];
+        return `${Math.round((st?.complete ?? 0) * 100)}|${st?.waiting && st.waiting.factory > 0 ? st.waiting.text : ''}|${st?.waitingOnFactory ?? 0}`;
+      }),
+    ),
+  );
+  const setPlace = useTwinStore((s) => s.setPlace);
+  return (
+    <>
+      {sites.map((x, i) => {
+        const [pct, wait = '', next = '0'] = info[i]!.split('|');
+        return (
+          <li key={x.id} className={clsx('ui-term is-end is-site', wait && 'is-wait')}>
+            <button type="button" onClick={() => setPlace(x.id)} title={`${x.name} building site. ${wait || `${next} of its next pieces are still here.`} Click to go there.`}>
+              <span className="ui-term-ico">
+                <Building2 size={13} />
+              </span>
+              <span className="ui-term-text">
+                {x.name} <b>{pct}%</b> <small>· {wait ? wait.replace(/^Waiting/, 'waiting').replace(/ from the factory$/, '') : `${next} next pieces here`}</small>
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </>
   );
 }

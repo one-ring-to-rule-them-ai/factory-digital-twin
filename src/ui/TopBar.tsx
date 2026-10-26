@@ -4,7 +4,9 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import { Check, ChevronDown, FlaskConical, Pause, Play, RotateCcw } from 'lucide-react';
+import { Check, ChevronDown, Factory, FlaskConical, Pause, Play, RotateCcw } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { SiteNumbers } from './site/SiteNumbers';
 import { SPEEDS, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
 import { baselineScenario } from '@/data/samplePlant';
@@ -18,7 +20,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
   return (
     <header className="ui-topbar" data-occlude="top">
       <PlantMenu />
-      <KeyNumbers />
+      <PlaceNumbers />
       <span className="ui-spacer" />
       <span className="ui-sample" title="Every number here is made up for this prototype">
         Sample<span className="ui-sample-word">&nbsp;data</span>
@@ -38,7 +40,57 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
   );
 }
 
-/** Product mark, plant name and (for later) a plant switcher. */
+/** The key numbers of the place on screen: the plant's, or a building site's. */
+function PlaceNumbers() {
+  const place = useTwinStore((s) => s.place);
+  return place === 'factory' ? <KeyNumbers /> : <SiteNumbers siteId={place} />;
+}
+
+/**
+ * Where you are: the plant or one of the building sites it supplies. Each site shows how much of
+ * it is up (thin bar) and a red dot while its crane waits for the plant.
+ */
+function PlaceSwitch() {
+  const place = useTwinStore((s) => s.place);
+  const sites = useTwinStore((s) => s.factory.sites ?? []);
+  const setPlace = useTwinStore((s) => s.setPlace);
+  const info = useTwinStore(
+    useShallow((s) =>
+      sites.map((x) => {
+        const st = s.snapshot.sites?.[x.id];
+        return `${Math.round((st?.complete ?? 0) * 100)}|${st?.waiting && st.waiting.factory > 0 ? 1 : 0}`;
+      }),
+    ),
+  );
+  return (
+    <div className="ui-places" role="tablist" aria-label="Place">
+      <button type="button" role="tab" aria-selected={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => setPlace('factory')}>
+        <Factory size={12} />
+        Factory
+      </button>
+      {sites.map((x, i) => {
+        const [pct = '0', wait = '0'] = info[i]!.split('|');
+        return (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={place === x.id}
+            className={clsx(place === x.id && 'is-on')}
+            onClick={() => setPlace(x.id)}
+            title={`${x.name} building site · ${pct}% installed${wait === '1' ? ' · waiting for the factory' : ''}`}
+          >
+            {x.name}
+            {wait === '1' && <em className="ui-place-dot" aria-label="waiting for the factory" />}
+            <i className="ui-place-bar" style={{ width: `${pct}%` }} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Product mark, plant name and the place switcher. */
 function PlantMenu() {
   const [open, setOpen] = useState(false);
   const factory = useTwinStore((s) => s.factory);
@@ -48,19 +100,20 @@ function PlantMenu() {
   return (
     <div className="ui-plant" onBlur={() => setTimeout(() => setOpen(false), 120)}>
       <Mark />
-      <button type="button" className="ui-plant-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <b>{PRODUCT_NAME}</b>
-        <span>
-          {scenarioName ? (
-            <em title="The live view runs a what-if scenario">What-if: {scenarioName}</em>
-          ) : (
-            <>
-              {factory.name} · {moldCount} molds · {shifts}×8 h
-            </>
-          )}
-          <ChevronDown size={12} />
-        </span>
-      </button>
+      <div className="ui-plant-col">
+        <button type="button" className="ui-plant-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <b>{PRODUCT_NAME}</b>
+          <span>
+            {scenarioName ? (
+              <em title="The live view runs a what-if scenario">What-if: {scenarioName}</em>
+            ) : (
+              <span title={`${factory.name} · ${moldCount} molds · ${shifts}×8 h`}>{factory.name}</span>
+            )}
+            <ChevronDown size={12} />
+          </span>
+        </button>
+        <PlaceSwitch />
+      </div>
       {open && (
         <div className="ui-menu ui-plant-menu" role="menu">
           <div className="ui-menu-item is-on">

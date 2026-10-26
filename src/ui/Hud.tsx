@@ -22,6 +22,8 @@ import './styles/frame.css';
 import './styles/rail.css';
 import './styles/panel.css';
 import './styles/whatif.css';
+import './styles/site.css';
+import { SiteRail } from './site/SiteRail';
 
 function useMediaQuery(query: string): boolean {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches);
@@ -38,6 +40,7 @@ export default function Hud() {
   const compact = useMediaQuery('(max-width: 1180px), (max-height: 760px)');
   const [whatIf, setWhatIf] = useState(false);
   const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;
+  const place = useTwinStore((s) => s.place);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,7 +62,7 @@ export default function Hud() {
   return (
     <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', whatIf && 'is-whatif')}>
       <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
-      <ProcessRail />
+      {place === 'factory' ? <ProcessRail /> : <SiteRail key={place} siteId={place} />}
       <StatusBar />
       <SceneControls />
       {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : <DetailsPanel />}

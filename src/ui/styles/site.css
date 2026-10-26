@@ -1,0 +1,307 @@
+/* Building sites: the place switcher in the top bar, the site rail and the site cards. */
+
+/* ---------------------------------------------------------------- place switcher */
+
+/* The plant block holds the product line and, under it, the place switcher. */
+.ui-plant-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.ui-plant-col .ui-plant-btn {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+}
+.ui-plant-col .ui-plant-btn b {
+  font-size: 13.5px;
+}
+.ui-plant-col .ui-plant-btn > span {
+  font-size: 10.5px;
+  min-width: 0;
+}
+
+.ui-places {
+  display: flex;
+  height: 22px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+}
+.ui-places button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px !important;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-2) !important;
+  white-space: nowrap;
+}
+.ui-places button + button {
+  border-left: 1px solid var(--rule) !important;
+}
+.ui-places button:hover:not(.is-on) {
+  background: var(--paper-2) !important;
+  color: var(--ink) !important;
+}
+.ui-places button.is-on {
+  background: var(--ink) !important;
+  color: var(--paper) !important;
+}
+/* How much of the site is up: a thin green bar along the button's foot. */
+.ui-place-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--green);
+}
+.ui-places button.is-on .ui-place-bar {
+  background: var(--orange);
+}
+.ui-place-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 2px rgba(208, 48, 60, 0.18);
+}
+
+/* The site's "waiting on factory" number: red while the crane waits for the plant, calm otherwise. */
+.ui-num-wait.is-calm::before {
+  background: var(--grey);
+}
+.ui-num-wait.is-calm .ui-num-k {
+  color: var(--muted);
+}
+.ui-num-wait .ui-num-v b {
+  font-size: 19px;
+}
+.ui-num-wait.is-calm:hover {
+  background: var(--paper-2) !important;
+}
+
+/* ---------------------------------------------------------------- site rail */
+
+.ui-site-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0 12px 12px;
+}
+.ui-site-scroll.has-more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.ui-site-node {
+  position: relative;
+  z-index: 1;
+  width: var(--node);
+  height: var(--node);
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--paper);
+}
+.ui-step.is-off .ui-site-node {
+  background: var(--grey);
+}
+.ui-step.is-wait .ui-site-node {
+  background: var(--red);
+  color: #fff;
+}
+.ui-step.is-done .ui-site-node {
+  background: var(--green);
+}
+.ui-step.is-selected .ui-site-node {
+  background: var(--orange);
+  color: var(--ink);
+}
+
+/* What the site is waiting for: a red (plant) or ochre (supplier) callout under the line. */
+.ui-site-wait {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 2px 12px 8px;
+  padding: 8px 10px;
+  background: var(--red-soft);
+  border-left: 3px solid var(--red);
+  font-size: 12px;
+}
+.ui-site-wait.is-supplier {
+  background: var(--ochre-soft);
+  border-left-color: var(--ochre);
+}
+.ui-site-wait > svg {
+  grid-row: 1 / 3;
+  margin-top: 1px;
+  color: var(--red);
+}
+.ui-site-wait.is-supplier > svg {
+  color: var(--ochre);
+}
+.ui-site-wait b {
+  font-weight: 700;
+}
+.ui-site-wait button {
+  justify-self: start;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--red) !important;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ui-site-wait.is-supplier button {
+  color: var(--ochre) !important;
+}
+.ui-site-wait small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.ui-site-ok {
+  margin: 2px 12px 8px;
+  padding: 6px 10px;
+  background: var(--paper-2);
+  border-left: 3px solid var(--green);
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.ui-site-sec {
+  margin-top: 10px;
+}
+.ui-site-sec:first-child {
+  margin-top: 4px;
+}
+/* A progress row: name, count, bar. */
+.ui-prog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 3px 0;
+}
+.ui-prog > span {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-prog > b {
+  font: 600 11px var(--mono);
+  color: var(--ink-2);
+}
+.ui-prog > b small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ui-prog .ui-bar {
+  grid-column: 1 / 3;
+  margin-top: 3px;
+}
+.ui-prog.is-done > span {
+  color: var(--muted);
+}
+.ui-prog-src {
+  margin-left: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ui-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.ui-site-crane {
+  margin: 0 -12px;
+}
+
+/* ---------------------------------------------------------------- site piece card */
+
+.ui-site-src {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ui-rests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.ui-site-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ui-site-log li button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0 !important;
+  font-size: 12px;
+}
+.ui-site-log li + li {
+  border-top: 1px dashed var(--rule);
+}
+.ui-site-log i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+.ui-site-log li button:hover:not(:disabled) span {
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+}
+.ui-num-wait {
+  max-width: 230px;
+}
+.ui-num-wait .ui-num-v {
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 6px !important;
+}
+.ui-num-wait .ui-num-v small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* In the plant's rail: the building sites it delivers to, at the end of the line. */
+.ui-term.is-site .ui-term-ico {
+  border-color: var(--ink-2);
+}
+.ui-term.is-site.is-wait .ui-term-ico {
+  border-color: var(--red);
+  color: var(--red);
+}
+.ui-term.is-site.is-wait .ui-term-text small {
+  color: var(--red);
+  font-weight: 600;
+}
+.ui-num-wait {
+  overflow: hidden;
+}
+.ui-num-wait .ui-num-v {
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-num-wait .ui-num-v small {
+  min-width: 0;
+  white-space: nowrap;
+}
+.ui-site-src {
+  padding: 0 16px 16px;
+}

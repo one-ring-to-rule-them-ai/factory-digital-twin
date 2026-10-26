@@ -469,7 +469,7 @@ export interface SiteState {
   waiting: { text: string; factory: number; supplier: number; kinds: { kind: SitePieceKind; n: number; from: 'factory' | 'supplier' }[] } | null;
   /** Pieces the site needs next that are still at the plant (not delivered). */
   waitingOnFactory: number;
-  /** Minutes the crane stood idle on shift today because nothing it could lift was on site. */
+  /** Minutes the crane stood idle on shift today because what it needed next was still at the plant. */
   waitedTodayMin: number;
   zones: { name: string; installed: number; total: number }[];
   byKind: { kind: SitePieceKind; installed: number; total: number }[];

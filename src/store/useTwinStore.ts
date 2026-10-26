@@ -12,7 +12,8 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FactoryDef, Scenario, ScenarioResult, Selection, Sim, SimSnapshot } from '@/types/factory';
-import { baselineScenario, samplePlant } from '@/data/samplePlant';
+import { baselineScenario } from '@/data/samplePlant';
+import { plantWithSites } from '@/data/sites';
 import { createSim } from '@/sim';
 import { runScenarioAvgAsync } from '@/sim/runAsync';
 
@@ -39,8 +40,17 @@ export function liveSnapshot(): SimSnapshot {
 }
 let liveSim: Sim | null = null;
 
+/** What the 3D view and the left rail show: the plant, or one of its building sites (SiteDef id). */
+export type Place = 'factory' | (string & {});
+
+/** The place a selection lives in. */
+export function placeOf(sel: Selection): Place {
+  return sel.kind === 'sitePiece' || sel.kind === 'siteCrane' ? sel.id.split(':')[0]! : 'factory';
+}
+
 export interface TwinState {
   factory: FactoryDef;
+  place: Place;
   /** Scenario the live sim is running. */
   scenario: Scenario;
   seed: number;
@@ -64,7 +74,10 @@ export interface TwinState {
   pause(): void;
   togglePlay(): void;
   setSpeed(speed: Speed): void;
+  /** Selecting something in another place switches to it. */
   select(sel: Selection | null): void;
+  /** Switch the view between the plant and a building site (clears the selection). */
+  setPlace(place: Place): void;
   setHover(sel: Selection | null): void;
   /** Advance the live sim by `realSeconds` of wall time at the current speed. */
   tick(realSeconds: number): void;
@@ -79,10 +92,11 @@ export interface TwinState {
   clearComparison(): void;
 }
 
-const initialSim = createSim(samplePlant, baselineScenario, DEFAULT_SEED);
+const initialSim = createSim(plantWithSites, baselineScenario, DEFAULT_SEED);
 
 export const useTwinStore = create<TwinState>()((set, get) => ({
-  factory: samplePlant,
+  factory: plantWithSites,
+  place: 'factory',
   scenario: baselineScenario,
   seed: DEFAULT_SEED,
   sim: initialSim,
@@ -104,7 +118,15 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   togglePlay: () =>
     set((s) => ({ playing: !s.playing, snapshot: liveSim === s.sim && live.snapshot ? live.snapshot : s.snapshot })),
   setSpeed: (speed) => set({ speed }),
-  select: (selection) => set({ selection }),
+  select: (selection) => {
+    if (!selection) return set({ selection });
+    const place = placeOf(selection);
+    set(place === get().place ? { selection } : { selection, place, hover: null });
+  },
+  setPlace: (place) => {
+    if (place === get().place) return;
+    set({ place, selection: null, hover: null });
+  },
   setHover: (hover) => {
     const cur = get().hover;
     if (cur?.kind === hover?.kind && cur?.id === hover?.id) return;

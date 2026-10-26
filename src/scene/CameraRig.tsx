@@ -7,7 +7,7 @@
  * change; after that it only pans so the middle of the view stays visible. Home / the reset button
  * go back to the home view. Selecting something off-screen (or under a panel) pans to it.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MapControls, OrthographicCamera } from '@react-three/drei';
 import * as THREE from 'three';
@@ -61,13 +61,20 @@ interface View {
   zoom: number;
 }
 
+/** What a place frames at home: the ground box, the site bounds (pan limits) and the height to keep in view. */
+export interface HomeView {
+  box: ReturnType<typeof homeBox>;
+  bounds: FactoryDef['layout']['bounds'];
+  height: number;
+}
+
 /** Target and zoom that put `box` in the middle of the free rect, in the home orientation. */
-function frame(box: ReturnType<typeof homeBox>, free: FreeRect, w: number, h: number): View {
+function frame(box: ReturnType<typeof homeBox>, free: FreeRect, w: number, h: number, height = 6): View {
   const rs: number[] = [];
   const us: number[] = [];
   for (const x of [box.x0, box.x1])
     for (const z of [box.z0, box.z1])
-      for (const y of [0, 6]) {
+      for (const y of [0, height]) {
         const p = proj(x, y, z);
         rs.push(p.r);
         us.push(p.u);
@@ -95,16 +102,22 @@ function groundShift(camera: THREE.Camera, a: number, b: number): THREE.Vector3 
   return new THREE.Vector3((a * up.z - b * right.z) / det, 0, (right.x * b - up.x * a) / det);
 }
 
-export default function CameraRig() {
+export default function CameraRig({ view }: { view?: HomeView }) {
+  // A new place starts at its home view.
+  useState(() => {
+    cameraState.userMoved = false;
+    return 0;
+  });
   const factory = useTwinStore((s) => s.factory);
   const size = useThree((s) => s.size);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
   const controls = useRef<MapControlsImpl>(null);
-  const { bounds } = factory.layout;
-  const box = useMemo(() => homeBox(factory), [factory]);
-  const initial = useMemo(() => frame(box, { left: 0, top: 0, right: 1, bottom: 1 }, 1, 1).target, [box]);
+  const bounds = view?.bounds ?? factory.layout.bounds;
+  const height = view?.height ?? 6;
+  const box = useMemo(() => view?.box ?? homeBox(factory), [factory, view]);
+  const initial = useMemo(() => frame(box, { left: 0, top: 0, right: 1, bottom: 1 }, 1, 1, height).target, [box, height]);
 
   /** Where the camera eases to; null when the user is in control. */
   const goal = useRef<{ target: THREE.Vector3; pos: THREE.Vector3; zoom: number } | null>(null);
@@ -118,7 +131,7 @@ export default function CameraRig() {
     const c = controls.current;
     const fr = free();
     lastFree.current = fr;
-    const v = frame(box, fr, size.width, size.height);
+    const v = frame(box, fr, size.width, size.height, height);
     const pos = v.target.clone().add(HOME_OFFSET);
     if (instant || !c) {
       camera.position.copy(pos);

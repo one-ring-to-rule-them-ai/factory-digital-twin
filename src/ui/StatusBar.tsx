@@ -7,24 +7,54 @@ import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { ChevronUp, ListTree } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
+import type { SimEvent } from '@/types/factory';
+import { sitePieceLabel } from '@/data/sites';
+import { weightWords } from './site/siteLookup';
 import { statusColor } from '@/lib/theme';
 import { followedPiece, journeyStops, stamp } from './journey';
 import { journeyLabel, shortDuration, stageLabel } from './lookup';
 
 const levelColor = { info: 'var(--muted)', warn: statusColor.warn, alert: statusColor.bad } as const;
 
+const NO_EVENTS: SimEvent[] = [];
+
 export function StatusBar() {
+  const place = useTwinStore((s) => s.place);
   return (
     <footer className="ui-status" data-occlude="bottom">
-      <EventLog />
+      <EventLog place={place} />
       <span className="ui-spacer" />
-      <FollowedPiece />
+      {place === 'factory' ? <FollowedPiece /> : <SiteFollow siteId={place} />}
     </footer>
   );
 }
 
-function EventLog() {
-  const events = useTwinStore((s) => s.snapshot.events);
+/** On a site: the piece on the crane hook, else the next one the crane will lift. */
+function SiteFollow({ siteId }: { siteId: string }) {
+  const def = useTwinStore((s) => s.factory.sites?.find((x) => x.id === siteId));
+  const site = useTwinStore((s) => s.snapshot.sites?.[siteId]);
+  const select = useTwinStore((s) => s.select);
+  if (!def || !site) return null;
+  const lift = site.lift;
+  const next =
+    lift?.index ??
+    site.laydown.find((i) => def.pieces[i]!.restsOn.every((r) => site.stage[r] === 'installed'));
+  if (next === undefined)
+    return <span className="ui-follow ui-muted">{site.waiting ? site.waiting.text : site.complete >= 1 ? 'Every piece is in' : 'Nothing ready to lift'}</span>;
+  const p = def.pieces[next]!;
+  return (
+    <button type="button" className="ui-follow" onClick={() => select({ kind: 'sitePiece', id: `${siteId}:${next}` })} title="Click for the piece's card">
+      <span className="ui-follow-k">{lift ? 'On the hook' : 'Next lift'}</span>
+      <b>{p.mark}</b>
+      <span className="ui-follow-where">
+        {sitePieceLabel[p.kind]} · {weightWords(p.weightT)}{lift ? ` · ${lift.phase}` : ' · on the laydown'}
+      </span>
+    </button>
+  );
+}
+
+function EventLog({ place }: { place: string }) {
+  const events = useTwinStore((s) => (place === 'factory' ? s.snapshot.events : (s.snapshot.sites?.[place]?.events ?? NO_EVENTS)));
   const today = useTwinStore((s) => s.snapshot.day);
   const select = useTwinStore((s) => s.select);
   const [open, setOpen] = useState(false);
@@ -60,7 +90,7 @@ function EventLog() {
       {open && (
         <div className="ui-menu ui-log-menu" role="dialog" aria-label="Plant log">
           <div className="ui-sec-head">
-            <span>Plant log</span>
+            <span>{place === 'factory' ? 'Plant log' : 'Site log'}</span>
             <span className="ui-sec-aside">latest first</span>
           </div>
           <ul>

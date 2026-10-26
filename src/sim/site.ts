@@ -86,6 +86,8 @@ export class SiteRt {
   events: SimEvent[] = [];
   private eventSeq = 0;
   private wasWaiting = false;
+  private waitingOnPlant = false;
+  private reasonAt = -Infinity;
   private zoneDone: boolean[];
   finishedAt: number | null = null;
   readonly totalWeight: number;
@@ -248,6 +250,15 @@ export class SiteRt {
     return this.def.laydownCap - this.inbound;
   }
 
+  /**
+   * Whether the site takes this piece now: while the laydown has room, or always when the crane
+   * needs it soon (in the next stretch of the erection order) — a laydown full of pieces that wait
+   * for it must never keep it away.
+   */
+  takes(i: number): boolean {
+    return this.room() > 0 || this.posInOrder[i]! < this.head + SITE_WINDOW + 20;
+  }
+
   onLoaded(i: number) {
     this.inbound++;
     this.set(i, 'onTruck');
@@ -343,7 +354,12 @@ export class SiteRt {
           this.event(host, 'info', `Crane back at work: lifting ${this.def.pieces[next]!.mark}`, next);
         }
       } else if (this.head < this.n) {
-        this.waitedTodayMin += dt;
+        // Count idle time against the plant only when what the crane needs is still there.
+        if (!this.wasWaiting || t - this.reasonAt >= 10) {
+          this.reasonAt = t;
+          this.waitingOnPlant = (this.waitingFor()?.factory ?? 0) > 0;
+        }
+        if (this.waitingOnPlant) this.waitedTodayMin += dt;
         if (!this.wasWaiting) {
           this.wasWaiting = true;
           const w = this.waitingFor();

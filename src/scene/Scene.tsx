@@ -24,6 +24,7 @@ import Trucks from './Trucks';
 import Workers from './Workers';
 import SelectionMarkers from './SelectionMarkers';
 import DevHooks from './DevHooks';
+import SiteScene from './site/SiteScene';
 import { sceneHooks } from './registry';
 import { QUALITY_LEVELS, dprFor, effectiveLevel, useQuality } from './quality';
 
@@ -142,8 +143,35 @@ function AutoQuality() {
   return null;
 }
 
+/** The plant: hall, yard, stations, molds, pieces, cranes, trucks and crews. */
+function FactoryScene() {
+  return (
+    <>
+      <CameraRig key="factory" />
+      <Ground />
+      {/* Static models: their contact shadows are baked into the floor (see bakedShadows.ts). */}
+      <group userData={{ bake: true }}>
+        <Hall />
+        <Yard />
+        <Trees />
+        <BatchingPlant />
+        <StationProps />
+      </group>
+      <StationOverlays />
+      <Molds />
+      <Pieces />
+      <Cranes />
+      <Trucks />
+      <Workers />
+      <ProgressRings />
+      <SelectionMarkers />
+    </>
+  );
+}
+
 export default function Scene() {
   const select = useTwinStore((s) => s.select);
+  const place = useTwinStore((s) => s.place);
   const level = useQuality(effectiveLevel);
   const { w, h } = useWindowSize();
   const dpr = dprFor(level, w, h);
@@ -167,25 +195,8 @@ export default function Scene() {
       style={{ background: palette.ground, zIndex: 0 }}
     >
       <AutoQuality />
-      <CameraRig />
       <Lights />
-      <Ground />
-      {/* Static models: their contact shadows are baked into the floor (see bakedShadows.ts). */}
-      <group userData={{ bake: true }}>
-        <Hall />
-        <Yard />
-        <Trees />
-        <BatchingPlant />
-        <StationProps />
-      </group>
-      <StationOverlays />
-      <Molds />
-      <Pieces />
-      <Cranes />
-      <Trucks />
-      <Workers />
-      <ProgressRings />
-      <SelectionMarkers />
+      {place === 'factory' ? <FactoryScene /> : <SiteScene key={place} siteId={place} />}
       <DevHooks />
       <FrameLoop />
     </Canvas>

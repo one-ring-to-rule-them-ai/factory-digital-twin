@@ -1334,7 +1334,7 @@ export class PrecastSim implements Sim {
     if (pr.reserved || pr.readyAt > this.t) return false;
     // A building site takes its pieces as soon as its laydown has room.
     const site = this.siteOf(pr);
-    if (site) return site.room() > 0;
+    if (site) return site.takes(pr.p.site!.index);
     return pr.p.dueAt - this.t <= C.shipAheadMin;
   }
 

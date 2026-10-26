@@ -6,6 +6,7 @@ import { CloseButton, SectionHead } from './primitives';
 import { StationDetails } from './details/StationDetails';
 import { BatchingDetails, CraneDetails, CrewDetails, MoldDetails, TruckDetails } from './details/ResourceDetails';
 import { PieceDetails } from './details/PieceDetails';
+import { SiteCraneDetails, SitePieceDetails } from './site/SiteDetails';
 
 export function DetailsPanel() {
   const selection = useTwinStore((s) => s.selection);
@@ -33,6 +34,10 @@ function DetailsBody({ sel }: { sel: Selection }) {
       return <BatchingDetails />;
     case 'piece':
       return <PieceDetails id={sel.id} />;
+    case 'sitePiece':
+      return <SitePieceDetails id={sel.id} />;
+    case 'siteCrane':
+      return <SiteCraneDetails id={sel.id} />;
   }
 }
 
