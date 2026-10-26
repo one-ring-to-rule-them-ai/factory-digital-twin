@@ -37,6 +37,13 @@ DEMO (5 minutes)
   4. Watch: both buildings go up piece by piece, following the plan.
   5. Ask the agent: "why this order?", "what if a mold breaks?"
 
+UI / UX (very important)
+  - Clear, smooth, simple. A factory owner understands every screen without help.
+  - One main thing per screen; plain words, no jargon; the important number is the biggest.
+  - Smooth: no freezes, no jumps; transitions (like the map zoom) feel calm.
+  - Same look as the rest of Pourline; works on a laptop and a phone.
+  - Check every new screen with screenshots before pushing.
+
 RULES
   - Plant numbers stay marked as sample data.
   - Test every step; push to main and deploy after each working step.
