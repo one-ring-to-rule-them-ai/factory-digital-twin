@@ -6,6 +6,25 @@ Build a simple digital twin of Elcrete's whole precast factory. Use it to find w
 
 Build this as an independent company. Element Holding gives access to a real working factory, and Elcrete becomes the first customer. The aim is for it to work in other factories later.
 
+## The big picture
+
+**One connected picture of how a precast building gets made, from design to the finished building.**
+
+1. **Design (Buildable):** engineers design the building piece by piece.
+2. **Factory (Pourline):** those exact pieces get made. You see each step, the queues and the bottleneck.
+3. **Site:** the same pieces get delivered and lifted into place. You see progress and what the site is waiting for.
+
+Every piece has one record that follows it the whole way: designed → cast → cured → stacked → delivered → installed.
+
+Why it is strong:
+
+- Most tools cover only one part: design software, factory software or site software. Almost nobody connects all three.
+- Element has all three in one group, and Buildable already does design. That combination is rare and hard to copy.
+- Connected, the twin answers real questions: "If the factory adds 4 molds, does Maxima finish 2 weeks earlier?" or "Where should the robot go?"
+- The same data feeds the money options below: advice to factories, insight for robot companies, and per-piece quality and carbon records.
+
+The real test: today it runs on sample numbers. It becomes real when Elcrete's real step times and one real site's progress feed into it.
+
 ## The idea
 
 1. **Split the factory into steps.** Cover everything from raw materials to dispatch.
