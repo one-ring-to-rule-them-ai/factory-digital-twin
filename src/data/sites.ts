@@ -82,6 +82,17 @@ export const FACTORY_TYPE: Partial<Record<SitePieceKind, PieceType>> = {
   purlin: 'hollowCoreSlab',
 };
 
+/** The mold a precast kind is cast in, in plain words (footings use the special stair & box molds). */
+export const SITE_MOLD_WORDS: Partial<Record<SitePieceKind, string>> = {
+  footing: 'Special mold (stair & box)',
+  column: 'Column mold',
+  groundBeam: 'Beam mold',
+  beam: 'Beam mold',
+  roofBeam: 'Beam mold',
+  gutter: 'Beam mold',
+  purlin: 'Long-line slab bed',
+};
+
 const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
   default: 30,
   footing: 40,
@@ -181,7 +192,7 @@ export function buildSite(slug: string, opts: { name?: string; projectId: string
     crane: { name: 'Tower crane', liftMinutes: LIFT_MINUTES },
     shift: { startHour: 7, endHour: 17 },
     crewWorkers: 5,
-    pipeline: { factory: 36, supplier: 60 },
+    pipeline: { factory: 36, supplier: 120 },
     laydownCap: 40,
     before: opts.before,
   };

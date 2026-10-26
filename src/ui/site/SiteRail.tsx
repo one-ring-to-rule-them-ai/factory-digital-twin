@@ -208,7 +208,7 @@ function Waiting({ site }: { site: SiteState }) {
           See the plant →
         </button>
       ) : (
-        <small>The steel supplier delivers once a day.</small>
+        <small>The steel supplier delivers at 10:00 and 14:00.</small>
       )}
     </div>
   );

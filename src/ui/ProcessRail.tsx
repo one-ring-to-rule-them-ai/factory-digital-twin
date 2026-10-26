@@ -198,7 +198,7 @@ function SitesNodes() {
                 <Building2 size={13} />
               </span>
               <span className="ui-term-text">
-                {x.name} <b>{pct}%</b> <small>· {wait ? wait.replace(/^Waiting/, 'waiting').replace(/ from the factory$/, '') : `${next} next pieces here`}</small>
+                {x.name} <b>{pct}%</b> <small>· {wait ? wait.replace(/^Waiting/, 'waiting').replace(/ from the factory$/, '') : +next > 0 ? `${next} needed soon from here` : 'has what it needs'}</small>
               </span>
             </button>
           </li>

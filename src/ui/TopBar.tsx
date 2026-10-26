@@ -22,7 +22,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
       <PlantMenu />
       <PlaceNumbers />
       <span className="ui-spacer" />
-      <span className="ui-sample" title="Every number here is made up for this prototype">
+      <span className="ui-sample" title="The plant and its numbers are made up for this prototype. The two building sites erect real buildings (read-only from Buildable); their crane, crew and pace are made up.">
         Sample<span className="ui-sample-word">&nbsp;data</span>
       </span>
       <Playback />

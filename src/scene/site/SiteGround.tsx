@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Footprint } from '@/types/factory';
-import { liveSnapshot } from '@/store/useTwinStore';
+import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
 import { bakeContactShadows } from '../bakedShadows';
 import { floorColors } from '../floorTexture';
 import type { SiteModel } from './siteModel';
@@ -207,7 +207,7 @@ export default function SiteGround({ model }: { model: SiteModel }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
-  const bake = useRef({ frames: 0, version: -1, at: 0 });
+  const bake = useRef<{ frames: number; version: number; at: number; sim?: unknown }>({ frames: 0, version: -1, at: 0 });
   useEffect(() => {
     bake.current = { frames: 0, version: -1, at: 0 };
     invalidate();
@@ -218,7 +218,9 @@ export default function SiteGround({ model }: { model: SiteModel }) {
       b.frames++;
       return invalidate();
     }
-    const v = liveSnapshot().sites?.[model.def.id]?.version ?? 0;
+    const sim = useTwinStore.getState().sim;
+    const v = (liveSnapshot().sites?.[model.def.id]?.version ?? 0) + (sim === b.sim ? 0 : 0.5);
+    b.sim = sim;
     const now = performance.now();
     if (v === b.version || now - b.at < REBAKE_MS) return;
     b.version = v;

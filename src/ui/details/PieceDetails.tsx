@@ -7,6 +7,8 @@ import { stageIcon } from '../icons';
 import { craneCode, moldCode, piecePill, projectName, stageLabel, stationName, truckName } from '../lookup';
 import { Bar, KV, Link, Tag } from '../primitives';
 import { PieceJourney } from './PieceJourney';
+import { SITE_MOLD_WORDS } from '@/data/sites';
+import { projectData } from '@/data/projectData';
 
 export function PieceDetails({ id }: { id: string }) {
   const factory = useTwinStore((s) => s.factory);
@@ -17,12 +19,15 @@ export function PieceDetails({ id }: { id: string }) {
   const left = p.dueAt - now;
   const project = factory.projects.find((x) => x.id === p.projectId);
   const showProgress = p.status === 'inProcess' && p.stage !== 'stacked' && p.stage !== 'delivered';
+  // A real project piece: its own kind, size and weight, and where it goes on site.
+  const sitePiece = p.site ? factory.sites?.find((x) => x.id === p.site!.siteId) : undefined;
+  const box = p.site ? projectData[p.site.siteId]?.pieces[p.site.index]?.box : undefined;
 
   return (
     <>
       <DetailsHeader
         icon={stageIcon(p.stage === 'delivered' ? 'delivered' : 'planned', 20)}
-        eyebrow={`Piece · ${spec.label}`}
+        eyebrow={`Piece · ${p.kindLabel ?? spec.label}`}
         title={p.mark}
         sub={`${p.orderId} · ${projectName(factory, p.projectId)}`}
       />
@@ -80,12 +85,22 @@ export function PieceDetails({ id }: { id: string }) {
         <KV k="In plant for">{formatDuration(now - p.releasedAt)}</KV>
         {project && <KV k="Site">{project.site}</KV>}
       </Section>
+      {sitePiece && p.site && (
+        <Section title="Building site">
+          <KV k="Goes to">
+            <Link to={{ kind: 'sitePiece', id: `${sitePiece.id}:${p.site.index}` }}>
+              {sitePiece.name} · {p.mark} on site
+            </Link>
+          </KV>
+          <KV k="Cast in">{SITE_MOLD_WORDS[sitePiece.pieces[p.site.index]!.kind] ?? spec.label}</KV>
+        </Section>
+      )}
       <Section title="Element">
         <KV k="Size">
-          {spec.dims.length} × {spec.dims.width} × {spec.dims.height} m
+          {box ? `${box[0].toFixed(2)} × ${box[1].toFixed(2)} × ${box[2].toFixed(2)}` : `${spec.dims.length} × ${spec.dims.width} × ${spec.dims.height}`} m
         </KV>
-        <KV k="Weight">{spec.weightT} t</KV>
-        <KV k="Concrete">{spec.concreteM3} m³</KV>
+        <KV k="Weight">{(p.weightT ?? spec.weightT).toFixed(1)} t</KV>
+        <KV k="Concrete">{(p.concreteM3 ?? spec.concreteM3).toFixed(1)} m³</KV>
         <KV k="Quality">{p.defect ? 'Defect found at demolding, patched' : 'No defects so far'}</KV>
       </Section>
     </>

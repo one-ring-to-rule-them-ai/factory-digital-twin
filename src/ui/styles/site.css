@@ -305,3 +305,17 @@
 .ui-site-src {
   padding: 0 16px 16px;
 }
+.ui-numbers.is-site > * {
+  padding: 0 12px;
+}
+.ui-numbers.is-site > .ui-num-wait {
+  flex: 0 1 auto;
+  min-width: 152px;
+  padding-left: 20px;
+}
+.ui-num-wait .ui-num-v b {
+  flex: none;
+}
+.ui-num-wait .ui-num-k {
+  white-space: nowrap;
+}

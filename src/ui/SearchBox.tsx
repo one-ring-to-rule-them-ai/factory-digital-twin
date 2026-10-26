@@ -28,8 +28,8 @@ export function SearchBox() {
 
   const run = (text: string) => {
     setQ(text);
-    const { factory, snapshot } = useTwinStore.getState();
-    setHits(search(factory, snapshot, text));
+    const { factory, snapshot, place } = useTwinStore.getState();
+    setHits(search(factory, snapshot, text, 8, place));
     setActive(0);
     setOpen(true);
   };

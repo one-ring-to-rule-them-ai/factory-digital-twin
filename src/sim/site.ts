@@ -28,8 +28,8 @@ import { ewma } from './stats';
 /** How many of the next pieces in the erection order the crane may choose from. */
 export const SITE_WINDOW = 60;
 /** Steel supplier deliveries: hours of day; a piece ships once it was ordered at least this long ago. */
-const SUPPLIER_HOURS = [10];
-const SUPPLIER_LEAD_MIN = 18 * 60;
+const SUPPLIER_HOURS = [10, 14];
+const SUPPLIER_LEAD_MIN = 3 * 60;
 const SUPPLIER_UNLOAD_MIN = 45;
 /** Cast in place: fixed set-up plus minutes per m³ of concrete, on shift. */
 const CAST_FIXED_MIN = 240;
@@ -180,6 +180,22 @@ export class SiteRt {
       if (this.stage[i] !== 'installed') out.push(i);
     }
     return out;
+  }
+
+  /**
+   * The piece the crane lifts next: the first ready one (on the laydown, everything it rests on
+   * installed) in the erection order. It keeps to the next stretch of the order; when nothing there
+   * is ready it works ahead on any ready piece rather than stand idle.
+   */
+  nextLift(): number | undefined {
+    const inWindow = this.window().find((i) => this.stage[i] === 'laydown' && this.supportsIn(i));
+    if (inWindow !== undefined) return inWindow;
+    let best: number | undefined;
+    for (const i of this.laydown) {
+      if (this.stage[i] !== 'laydown' || !this.supportsIn(i)) continue;
+      if (best === undefined || this.posInOrder[i]! < this.posInOrder[best]!) best = i;
+    }
+    return best;
   }
 
   supportsIn(i: number): boolean {
@@ -343,7 +359,7 @@ export class SiteRt {
       }
     }
     if (!this.lift && on) {
-      const next = this.window().find((i) => this.stage[i] === 'laydown' && this.supportsIn(i));
+      const next = this.nextLift();
       if (next !== undefined) {
         this.lift = { index: next, dur: this.liftMinutes(this.def.pieces[next]!.kind), done: 0 };
         this.startedAt[next] = t;
@@ -398,8 +414,8 @@ export class SiteRt {
 
   /** What the crane would lift next if it were on site: grouped by kind and where it comes from. */
   waitingFor(): SiteState['waiting'] {
+    if (this.nextLift() !== undefined) return null;
     const win = this.window();
-    if (win.some((i) => this.stage[i] === 'laydown' && this.supportsIn(i))) return null;
     const offSite = win.filter((i) => !ON_SITE.has(this.stage[i]!) && this.def.pieces[i]!.source !== 'site');
     let need = offSite.filter((i) => this.def.pieces[i]!.restsOn.every((s) => ON_SITE.has(this.stage[s]!)));
     if (!need.length) need = offSite;

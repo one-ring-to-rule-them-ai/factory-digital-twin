@@ -37,7 +37,7 @@ export function SiteNumbers({ siteId }: { siteId: string }) {
   if (!v) return null;
   const tone = v.waitingFactory ? 'is-bad' : v.waitingOnFactory > 0 ? 'is-warn' : '';
   return (
-    <div className="ui-numbers">
+    <div className="ui-numbers is-site">
       <div title="Pieces lifted into place (or cast) on this site today, and yesterday.">
         <span className="ui-num-k">Installed today</span>
         <span className="ui-num-v">

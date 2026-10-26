@@ -27,6 +27,8 @@ const accent = new THREE.Color(palette.orange);
 const hoverTint = new THREE.Color('#f6b98f');
 const ghostSel = new THREE.Color(palette.orange);
 const ghostBase = new THREE.Color('#ffffff');
+/** Fresh concrete being cast in place. */
+const castTint = new THREE.Color('#f2a46e');
 
 export default function Building({ model }: { model: SiteModel }) {
   const siteId = model.def.id;
@@ -36,6 +38,8 @@ export default function Building({ model }: { model: SiteModel }) {
   const solidIdx = useRef<number[][]>(model.byShape.map(() => []));
   const ghostIdx = useRef<number[][]>(model.byShape.map(() => []));
   const state = useRef({ version: -1, sel: '', hov: '' });
+  const casting = useRef(-1);
+  const simRef = useRef<unknown>(null);
   const colors = useMemo(() => model.def.pieces.map((p) => new THREE.Color(sitePieceColor[p.kind])), [model]);
   const tmp = useMemo(() => new THREE.Matrix4(), []);
 
@@ -54,7 +58,8 @@ export default function Building({ model }: { model: SiteModel }) {
       const gIdx: number[] = [];
       for (const i of pieces) {
         const st = site.stage[i];
-        if (st === 'installed') {
+        // Installed, or a wall / slab being cast in place right now (tinted while the crew works).
+        if (st === 'installed' || (st === 'lifting' && model.def.pieces[i]!.source === 'site')) {
           solid.setMatrixAt(sIdx.length, model.pose[i]!);
           sIdx.push(i);
           continue;
@@ -83,7 +88,9 @@ export default function Building({ model }: { model: SiteModel }) {
       const solid = solids.current[k];
       const ghost = ghosts.current[k];
       if (!solid || !ghost) return;
-      solidIdx.current[k]!.forEach((i, n) => solid.setColorAt(n, i === sel ? accent : i === hov ? hoverTint : colors[i]!));
+      solidIdx.current[k]!.forEach((i, n) =>
+        solid.setColorAt(n, i === sel ? accent : i === hov ? hoverTint : i === casting.current ? castTint : colors[i]!),
+      );
       ghostIdx.current[k]!.forEach((i, n) => ghost.setColorAt(n, i === sel || i === hov ? ghostSel : ghostBase));
       if (solid.instanceColor) solid.instanceColor.needsUpdate = true;
       if (ghost.instanceColor) ghost.instanceColor.needsUpdate = true;
@@ -98,7 +105,10 @@ export default function Building({ model }: { model: SiteModel }) {
     const sel = idxOf(st.selection);
     const hov = idxOf(st.hover);
     const c = state.current;
-    const changed = site.version !== c.version;
+    // A restarted sim starts its versions again: rebuild on a new sim too.
+    const changed = site.version !== c.version || st.sim !== simRef.current;
+    simRef.current = st.sim;
+    casting.current = site.casting?.index ?? -1;
     if (changed) {
       c.version = site.version;
       rebuild(site);

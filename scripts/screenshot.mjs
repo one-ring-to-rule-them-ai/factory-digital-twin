@@ -1,7 +1,8 @@
 // Screenshots of the running app, and a smoke test of the main interactions.
 // Needs a dev server (npm run dev -- --port 5186).
 // Usage: node scripts/screenshot.mjs [url]       (SHOT_GPU=1 uses the real GPU instead of SwiftShader)
-// Saves docs/screenshots/{1440,1280}-{overview,station,crane,piece,whatif}.png and fails on page errors.
+// Saves docs/screenshots/{1440,1280}-{overview,station,crane,piece,whatif,site-movie-studio,site-maxima,site-piece,site-crane}.png
+// and fails on page errors.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -122,6 +123,42 @@ async function run(width, height) {
   await page.waitForSelector('.ui-verdict', { timeout: 60000 });
   await page.waitForTimeout(600);
   await shot('whatif');
+  await page.click('button:has-text("What if?")');
+
+  // Building sites: switch with the place switcher in the top bar; the scene and the rail change.
+  for (const [name, id] of [
+    ['Movie Studio', 'movie-studio'],
+    ['Maxima', 'maxima'],
+  ]) {
+    await page.click(`.ui-places button:has-text("${name}")`);
+    await page.waitForTimeout(2500);
+    const place = await page.evaluate(() => window.__twin.getState().place);
+    if (place !== id) problems.push(`[${tag}] place switch to ${name} gave ${place}`);
+    if (!(await page.locator('.ui-rail[aria-label$="site"]').count())) problems.push(`[${tag}] ${name}: site rail not shown`);
+    await shot(`site-${id}`);
+  }
+
+  // A site piece: search its mark (Maxima's pocket footings are F-2/1) and open its card.
+  await page.click('.ui-search input');
+  await page.keyboard.type('F-2/1');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(900);
+  const sp = await selection(page);
+  if (sp?.kind !== 'sitePiece') problems.push(`[${tag}] search for a site piece selected ${JSON.stringify(sp)}`);
+  await shot('site-piece');
+
+  // The site crane: click the Lifting step on the site rail.
+  await page.keyboard.press('Escape');
+  await page.click('.ui-step-btn[aria-label="3. Lifting"]');
+  await page.waitForTimeout(800);
+  const sc = await selection(page);
+  if (sc?.kind !== 'siteCrane') problems.push(`[${tag}] Lifting step selected ${JSON.stringify(sc)}`);
+  await shot('site-crane');
+
+  // Back to the plant.
+  await page.click('.ui-places button:has-text("Factory")');
+  await page.waitForTimeout(800);
+  if ((await page.evaluate(() => window.__twin.getState().place)) !== 'factory') problems.push(`[${tag}] could not switch back to the plant`);
 
   await page.close();
 }

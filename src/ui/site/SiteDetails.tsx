@@ -7,7 +7,7 @@ import { Check, Factory, Layers, Truck, ArrowDownToLine, Box as BoxIcon, Hammer 
 import { useTwinStore } from '@/store/useTwinStore';
 import { formatDuration } from '@/lib/time';
 import { statusColor } from '@/lib/theme';
-import { sitePieceLabel } from '@/data/sites';
+import { SITE_MOLD_WORDS, sitePieceLabel } from '@/data/sites';
 import { projectData } from '@/data/projectData';
 import { DetailsHeader, Missing, Section } from '../DetailsPanel';
 import { moldCode, moldKindName } from '../lookup';
@@ -114,9 +114,7 @@ export function SitePieceDetails({ id }: { id: string }) {
             <KV k="Record">Made and delivered before the twin started</KV>
           ) : (
             <>
-              <KV k="Cast as">
-                {factory.pieceTypes[p.type!].label} ({moldKindName(factory.pieceTypes[p.type!].moldKind)})
-              </KV>
+              <KV k="Cast in">{SITE_MOLD_WORDS[p.kind] ?? moldKindName(factory.pieceTypes[p.type!].moldKind)}</KV>
               <KV k="Mold">{mold ? <Link to={{ kind: 'mold', id: mold }}>{moldCode(mold)}</Link> : stage === 'planned' ? 'Not called off yet' : 'Not cast yet'}</KV>
               <KV k="Cast">{site.castAt[index] !== null ? dayClock(site.castAt[index]!) : '—'}</KV>
               <KV k="Stacked">{site.stackedAt[index] !== null ? dayClock(site.stackedAt[index]!) : '—'}</KV>

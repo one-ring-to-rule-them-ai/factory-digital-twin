@@ -36,9 +36,10 @@ function SiteFollow({ siteId }: { siteId: string }) {
   const select = useTwinStore((s) => s.select);
   if (!def || !site) return null;
   const lift = site.lift;
-  const next =
-    lift?.index ??
-    site.laydown.find((i) => def.pieces[i]!.restsOn.every((r) => site.stage[r] === 'installed'));
+  // Like the crane: the first ready piece on the laydown in the erection order.
+  const pos = (i: number) => def.order.indexOf(i);
+  const ready = site.laydown.filter((i) => def.pieces[i]!.restsOn.every((r) => site.stage[r] === 'installed'));
+  const next = lift?.index ?? (ready.length ? ready.reduce((a, b) => (pos(b) < pos(a) ? b : a)) : undefined);
   if (next === undefined)
     return <span className="ui-follow ui-muted">{site.waiting ? site.waiting.text : site.complete >= 1 ? 'Every piece is in' : 'Nothing ready to lift'}</span>;
   const p = def.pieces[next]!;

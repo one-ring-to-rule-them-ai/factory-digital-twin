@@ -53,7 +53,7 @@ function allItems(f: FactoryDef, snap: SimSnapshot): (SearchHit & { text: string
   return items;
 }
 
-export function search(f: FactoryDef, snap: SimSnapshot, query: string, limit = 8): SearchHit[] {
+export function search(f: FactoryDef, snap: SimSnapshot, query: string, limit = 8, place = 'factory'): SearchHit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const scored: { hit: SearchHit; score: number }[] = [];
@@ -64,7 +64,9 @@ export function search(f: FactoryDef, snap: SimSnapshot, query: string, limit = 
     else if (title.startsWith(q)) score = 1;
     else if (title.includes(q)) score = 2;
     else if (it.text.includes(q)) score = 3;
-    if (score >= 0) scored.push({ hit: { sel: it.sel, title: it.title, sub: it.sub }, score });
+    // What is in the place on screen comes first (a site piece and its factory twin share a mark).
+    const here = place === 'factory' ? !it.sel.kind.startsWith('site') : it.sel.id.startsWith(`${place}:`) || it.sel.id === place;
+    if (score >= 0) scored.push({ hit: { sel: it.sel, title: it.title, sub: it.sub }, score: score + (here ? 0 : 0.5) });
   }
   scored.sort((a, b) => a.score - b.score || a.hit.title.localeCompare(b.hit.title));
   return scored.slice(0, limit).map((s) => s.hit);

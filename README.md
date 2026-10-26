@@ -11,7 +11,18 @@ steps as one process line, with the queue waiting before each step. Click any st
 truck or piece to see its details on the right. "What if?" tests a change (for example steam curing
 or a third shift) over 5 simulated days and compares it with today.
 
-All numbers are made-up sample data. See [PLAN.md](PLAN.md) for the idea behind it.
+**Building sites.** The switcher in the top bar (Factory · Movie Studio · Maxima) swaps the 3D view and
+the left rail to one of two building sites. These are two real precast buildings, exported read-only
+from Buildable (the precast design tool): 718 and 644 pieces with their real shapes, positions and
+what each piece rests on (see [src/data/projects/README.md](src/data/projects/README.md)). Their
+precast pieces join the plant's production plan, trucks deliver them, and each site's tower crane
+lifts them into place in a valid order: installed pieces are solid, the rest are ghosts, delivered
+pieces wait on the laydown. When the plant falls behind, the site waits and says what for ("Waiting
+for 6 columns from the factory"), on the site and in the plant's log. Click any piece for its card:
+mark, type, weight, the mold it was cast in, when it was cast, delivered and installed.
+
+The plant's numbers and the site's crane, crew and pace are made-up sample data; only the two
+buildings are real. See [PLAN.md](PLAN.md) for the idea behind it.
 
 ## How to run
 

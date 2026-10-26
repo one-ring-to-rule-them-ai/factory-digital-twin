@@ -1,7 +1,8 @@
 # Architecture
 
 A clickable prototype of a precast concrete factory twin, styled like a strategy game. Working name:
-**Pourline**. Everything runs in the browser. **All data is sample data** and the UI must say so.
+**Pourline**. Everything runs in the browser. **All plant data is sample data** and the UI must say so;
+the two building sites erect real buildings exported read-only from Buildable (`src/data/projects/`).
 
 Stack: Vite, React 18, TypeScript (strict), three + @react-three/fiber 8 + @react-three/drei 9, zustand 4, vitest, Playwright (screenshots only). Icons: `lucide-react`. Fonts: Inter 400-900 (`@fontsource/inter`, imported in `main.tsx`) for text and big numbers, the system monospace (`--mono`) for codes, times and counts. `clsx` for class names.
 
@@ -48,6 +49,44 @@ on huge canvases. Auto steps down while frames stay under ~48 fps. What-if runs 
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
+## Building sites
+
+```
+src/data/projects/*.json   real buildings (read-only export from Buildable; README there)
+src/data/projectData.ts    typed access to them
+src/data/sites.ts          SiteDef per building: pieces (kind, source, factory type, weight, restsOn, bay),
+                           erectionOrder(), plantWithSites (the sample plant + both sites; the app runs it)
+src/sim/site.ts            SiteRt: call-offs, deliveries, laydown, crane lifts, in-situ casting, waiting
+src/scene/site/*           SiteScene: ground + excavation, props, Building (instanced solid / ghost
+                           per casting), TowerCrane (+ the piece on the hook), trucks, crew, labels
+src/ui/site/*              SiteNumbers (top bar), SiteRail, SiteDetails (piece and crane cards)
+```
+
+- **Place**: the store's `place` is `'factory'` or a site id; `setPlace` swaps the 3D scene and the left
+  rail (the top bar stays). Selecting a `sitePiece` / `siteCrane` switches to its site, a plant thing
+  to the plant.
+- **Pieces**: each site piece has a `source`: `factory` (precast, cast as a factory piece type: footings in
+  the special molds, columns in column molds, beams / roof beams / gutters in beam molds, purlins on the
+  long-line slab beds), `supplier` (steel girts, beams, plates: delivered at 10:00 and 14:00) or `site`
+  (walls and slabs too big to precast: cast in place by the in-situ crew).
+- **Link**: each morning a site calls off the next pieces in erection order (a pipeline of 36 plant
+  pieces); the plan books them before market orders (never turned away) and the market fills the rest
+  of `demandPerDay`. Plant pieces carry `Piece.site`, real `weightT` / `concreteM3` and `kindLabel`.
+  Trucks take them as soon as the site's laydown has room (or the crane needs them soon). The crane
+  lifts a piece only when everything it rests on is installed, from the next 60 pieces of the order
+  (else any ready piece, rather than stand idle). When nothing is ready it waits; `SiteState.waiting`
+  says for what, and the plant's log gets the same line.
+- **Snapshot**: `snap.sites[id]` (`SiteState`): per-piece arrays (stage, cast / stacked / delivered /
+  installed times, mold, factory id), shared between snapshots until a piece changes stage
+  (`version`); the lift in progress (phase + progress), crane, deliveries at the gate, counts, progress
+  by bay and by kind, forecast finish (recent pace), what it waits for, site log.
+- **Scene**: one solid and one ghost `InstancedMesh` per distinct casting (~50 per site), rebuilt only on
+  `version` change; the laydown places pieces in rows; the lift interpolates laydown -> hoist -> slew
+  round the mast -> lower; contact shadows are baked into the site ground and re-baked (throttled)
+  while the building grows.
+- Tests: `src/sim/site.test.ts` (erection order validity, piece conservation: every plant piece made,
+  delivered and installed exactly once, the factory-site link).
+
 ## Contracts (`src/types/factory.ts`)
 
 Units: time in **sim minutes** (`t = 0` is Day 1 00:00), distance in **metres**. three.js world:
@@ -92,7 +131,9 @@ Y up, floor is the XZ plane, north = -z, east = +x. `Footprint` is centred `{x, 
 - **ScenarioResult**: `finishedPerDay[], piecesFinished, piecesDelivered, throughputPerDay,
   onTimePct, avgLeadTimeHours, avgWip, stationUtilization{}, bottleneckShare{},
   bottleneckStationId, moldUtilization, craneUtilization, truckTrips, runtimeMs`.
-- **Selection** `{kind: station|crane|mold|crew|truck|batchingPlant|piece, id}`.
+- **Selection** `{kind: station|crane|mold|crew|truck|batchingPlant|piece|sitePiece|siteCrane, id}`
+  (`sitePiece` id is `siteId:index`, `siteCrane` id is the site id).
+- **SiteDef / SiteState**: see Building sites above.
 
 Snapshots are fresh objects; never mutate them. Treat a snapshot as immutable.
 
