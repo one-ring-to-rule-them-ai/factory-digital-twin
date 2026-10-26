@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import { Check, ChevronDown, Factory, FlaskConical, Pause, Play, RotateCcw } from 'lucide-react';
+import { Check, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
 import { SPEEDS, useTwinStore } from '@/store/useTwinStore';
@@ -43,7 +43,8 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
 /** The key numbers of the place on screen: the plant's, or a building site's. */
 function PlaceNumbers() {
   const place = useTwinStore((s) => s.place);
-  return place === 'factory' ? <KeyNumbers /> : <SiteNumbers siteId={place} />;
+  const mapOpen = useTwinStore((s) => s.mapOpen);
+  return place === 'factory' || mapOpen ? <KeyNumbers /> : <SiteNumbers siteId={place} />;
 }
 
 /**
@@ -51,7 +52,9 @@ function PlaceNumbers() {
  * it is up (thin bar) and a red dot while its crane waits for the plant.
  */
 function PlaceSwitch() {
-  const place = useTwinStore((s) => s.place);
+  const mapOpen = useTwinStore((s) => s.mapOpen);
+  const place = useTwinStore((s) => (mapOpen ? 'map' : s.place));
+  const setMapOpen = useTwinStore((s) => s.setMapOpen);
   const sites = useTwinStore((s) => s.factory.sites ?? []);
   const setPlace = useTwinStore((s) => s.setPlace);
   const info = useTwinStore(
@@ -64,6 +67,9 @@ function PlaceSwitch() {
   );
   return (
     <div className="ui-places" role="tablist" aria-label="Place">
+      <button type="button" role="tab" aria-selected={mapOpen} className={clsx(mapOpen && 'is-on')} onClick={() => setMapOpen(true)} title="Map of the plant and its sites" aria-label="Map">
+        <MapIcon size={13} />
+      </button>
       <button type="button" role="tab" aria-selected={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => setPlace('factory')}>
         <Factory size={12} />
         Factory

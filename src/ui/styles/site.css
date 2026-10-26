@@ -39,7 +39,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px !important;
+  padding: 0 6px !important;
   font-size: 11px;
   font-weight: 650;
   color: var(--ink-2) !important;
@@ -68,6 +68,10 @@
   background: var(--orange);
 }
 .ui-place-dot {
+  /* In the tab's corner, so it takes no width. */
+  position: absolute;
+  top: 2px;
+  right: 2px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -318,4 +322,7 @@
 }
 .ui-num-wait .ui-num-k {
   white-space: nowrap;
+}
+.ui-places button[aria-label='Map'] {
+  padding: 0 6px !important;
 }

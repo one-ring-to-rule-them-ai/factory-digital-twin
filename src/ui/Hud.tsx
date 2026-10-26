@@ -41,6 +41,7 @@ function DesktopHud() {
   const [whatIf, setWhatIf] = useState(false);
   const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;
   const place = useTwinStore((s) => s.place);
+  const mapOpen = useTwinStore((s) => s.mapOpen);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,12 +61,12 @@ function DesktopHud() {
   const closeWhatIf = useCallback(() => setWhatIf(false), []);
 
   return (
-    <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', whatIf && 'is-whatif')}>
+    <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', mapOpen && 'is-map', whatIf && 'is-whatif')}>
       <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
-      {place === 'factory' ? <ProcessRail /> : <SiteRail key={place} siteId={place} />}
-      <StatusBar />
-      <SceneControls />
-      {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : <DetailsPanel />}
+      {!mapOpen && (place === 'factory' ? <ProcessRail /> : <SiteRail key={place} siteId={place} />)}
+      {!mapOpen && <StatusBar />}
+      {!mapOpen && <SceneControls />}
+      {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : !mapOpen && <DetailsPanel />}
     </div>
   );
 }

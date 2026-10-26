@@ -1,8 +1,8 @@
 // Screenshots of the running app, and a smoke test of the main interactions.
 // Needs a dev server (npm run dev -- --port 5186).
 // Usage: node scripts/screenshot.mjs [url]       (SHOT_GPU=1 uses the real GPU instead of SwiftShader)
-// Saves docs/screenshots/{1440,1280}-{overview,station,crane,piece,whatif,site-movie-studio,site-maxima,site-piece,site-crane}.png
-// and, on an emulated Pixel 7 (touch), mobile-{factory,process,details,whatif,site}.png, plus
+// Saves docs/screenshots/{1440,1280}-{map,overview,station,crane,piece,whatif,site-movie-studio,site-maxima,site-piece,site-crane}.png
+// and, on an emulated Pixel 7 (touch), mobile-{map,factory,process,details,whatif,site}.png, plus
 // mobile-iphone13.png, mobile-landscape.png and mobile-tablet.png; also smoke-tests touch (tap select, sheet drag, pinch)
 // and the phone layout (no text under 12px, tap targets of 40px, no sideways scroll on iPhone 13,
 // landscape and a 768px tablet). Fails on page errors.
@@ -71,6 +71,13 @@ async function run(width, height) {
   });
   const t1 = await page.evaluate(() => window.__twin.getState().snapshot.t);
   if (!(t1 > t0)) problems.push(`[${tag}] sim clock did not advance (${t0} -> ${t1})`);
+  // The app opens on the map: wait for its tiles, then click the plant pin and fly into the 3D view.
+  await page.waitForSelector('.map-pin[data-pin="plant"]', { timeout: 20000 });
+  await page.waitForFunction(() => window.__twinMap?.loaded() && window.__twinMap.areTilesLoaded(), null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  await shot('map');
+  await page.click('.map-pin[data-pin="plant"]');
+  await page.waitForFunction(() => !window.__twin.getState().mapOpen, null, { timeout: 10000 });
   await page.waitForTimeout(2500);
   await shot('overview');
 
@@ -277,6 +284,15 @@ async function runMobile(device, tag, { landscape = false, full = false, shotAs 
   await page.waitForSelector('canvas', { timeout: 20000 });
   await page.waitForFunction(() => !!window.__twin && !!window.__twinThree, null, { timeout: 20000 });
   if (!(await page.locator('.ui-hud.is-mobile').count())) problems.push(`[${tag}] mobile layout not used`);
+  // The app opens on the map; the full run checks and shoots it, then every run goes to the plant.
+  await page.waitForSelector('.map-pin[data-pin="plant"]', { timeout: 20000 });
+  if (full) {
+    await page.waitForFunction(() => window.__twinMap?.loaded() && window.__twinMap.areTilesLoaded(), null, { timeout: 20000 });
+    await page.waitForTimeout(500);
+    await checkLayout(page, `${tag}-map`);
+    await shot('map');
+  }
+  await page.evaluate(() => window.__twin.getState().setPlace('factory'));
   // Phones render at a pixel ratio of 1.5 at most, even on High.
   const pr = await page.evaluate(() => window.__twinThree.gl.getPixelRatio());
   if (pr > 1.5) problems.push(`[${tag}] canvas pixel ratio ${pr} on a phone`);

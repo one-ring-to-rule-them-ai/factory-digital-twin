@@ -50,6 +50,17 @@ frames stay under ~48 fps and back up while they are smooth. What-if runs (`runC
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
+## Map
+
+`src/map/MapView.tsx` (MapLibre GL, OpenFreeMap "positron" tiles, no key) is the start screen, drawn
+over the 3D view while the store's `mapOpen` is true (`?view=3d` starts with it off). Pins are HTML
+markers rendered through React portals: the plant, the building sites (clickable: `flyTo`, then
+`setPlace`) and the market customers. Routes are arcs from the plant to each project; trucks are a
+GeoJSON circle layer placed along their route from `TruckState.status` / `progress`, refreshed 10 times
+a second while the map shows. While the map covers the scene the canvas stops rendering
+(`frameloop: 'never'`). Locations: `src/data/geo.ts` (`DEFAULT_LOCATIONS`, sample spots in Georgia;
+"Move pins" drags them, kept in localStorage). Sim travel times do not follow the map distances.
+
 ## Building sites
 
 ```

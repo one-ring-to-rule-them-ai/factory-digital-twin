@@ -1,0 +1,248 @@
+/* The map start screen: base map, pins, info card. Tokens come from src/styles/global.css. */
+
+.map-layer {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  transition: opacity 0.45s ease;
+}
+.map-layer.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.map-canvas {
+  position: absolute;
+  inset: 0;
+}
+.map-layer .maplibregl-ctrl-bottom-right {
+  bottom: 8px;
+  right: 8px;
+}
+
+/* ---------------------------------------------------------------- pins */
+
+.map-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.map-pin.is-static {
+  cursor: default;
+}
+.map-pin.is-editing {
+  cursor: grab;
+}
+.map-pin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+  max-width: 230px;
+  padding: 7px 9px;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  line-height: 1.25;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.map-pin:not(.is-static):not(.is-editing):hover .map-pin-body {
+  transform: translateY(-2px);
+  border-color: var(--orange);
+}
+.map-pin-body b {
+  font-weight: 800;
+}
+.map-pin-body small {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.map-pin-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.map-pin-title small {
+  margin-left: auto;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.map-pin-bar {
+  display: block;
+  height: 4px;
+  background: var(--grey-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.map-pin-bar i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.map-pin-wait {
+  color: var(--red) !important;
+  font-weight: 650;
+}
+.map-pin-coords {
+  font-family: var(--mono);
+  color: var(--muted) !important;
+}
+/* The stem and dot that mark the exact spot. */
+.map-pin-foot {
+  width: 2px;
+  height: 14px;
+  background: var(--ink);
+  position: relative;
+}
+.map-pin-foot::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--orange);
+  border: 2px solid var(--paper);
+}
+
+.map-pin.is-plant .map-pin-body {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.map-pin.is-plant .map-pin-body small {
+  color: var(--rule);
+}
+.map-pin.is-plant .map-pin-title svg {
+  color: var(--orange);
+}
+.map-pin.is-site .map-pin-body {
+  border-left: 3px solid var(--orange);
+}
+.map-pin.is-customer .map-pin-body {
+  min-width: 0;
+  padding: 4px 7px;
+  background: var(--paper-2);
+  opacity: 0.9;
+}
+.map-pin.is-customer .map-pin-body b {
+  font-size: 11px;
+  font-weight: 700;
+}
+.map-pin.is-customer .map-pin-foot::after {
+  background: var(--grey);
+}
+
+/* ---------------------------------------------------------------- info card */
+
+.map-card {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  width: 300px;
+  max-width: calc(100% - 24px);
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.map-card p {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+}
+.map-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.map-card-head b {
+  font-weight: 900;
+}
+.map-legend {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--rule-strong);
+  background: var(--steel);
+}
+.map-legend i.is-loaded {
+  background: var(--orange);
+}
+.map-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.map-card .ui-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-hint {
+  font-size: 11px;
+  color: var(--muted) !important;
+}
+.map-card .ui-btn.is-active {
+  background: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: var(--paper);
+}
+
+/* ---------------------------------------------------------------- phones (html.is-mobile) */
+
+html.is-mobile .map-card {
+  top: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  width: auto;
+  padding: 10px 12px;
+}
+html.is-mobile .map-card > p:first-of-type {
+  display: none;
+}
+html.is-mobile .map-card .ui-btn {
+  height: 40px;
+}
+html.is-mobile .map-pin-body {
+  min-width: 0;
+  max-width: 180px;
+  padding: 5px 7px;
+}
+html.is-mobile .map-pin.is-customer .map-pin-body small {
+  display: none;
+}
+html.is-mobile .map-layer .maplibregl-ctrl-bottom-right {
+  display: none;
+}
+html.is-mobile .map-pin-body small,
+html.is-mobile .map-card,
+html.is-mobile .map-hint {
+  font-size: 12px;
+}
+html.is-mobile .map-pin.is-customer .map-pin-body b {
+  font-size: 12px;
+}

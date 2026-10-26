@@ -51,6 +51,8 @@ export function placeOf(sel: Selection): Place {
 export interface TwinState {
   factory: FactoryDef;
   place: Place;
+  /** The map of the plant and its sites is on screen (over the 3D view). The app opens on it. */
+  mapOpen: boolean;
   /** Scenario the live sim is running. */
   scenario: Scenario;
   seed: number;
@@ -78,6 +80,8 @@ export interface TwinState {
   select(sel: Selection | null): void;
   /** Switch the view between the plant and a building site (clears the selection). */
   setPlace(place: Place): void;
+  /** Show the map (true) or go back to the 3D view of the current place (false). */
+  setMapOpen(open: boolean): void;
   setHover(sel: Selection | null): void;
   /** Advance the live sim by `realSeconds` of wall time at the current speed. */
   tick(realSeconds: number): void;
@@ -97,6 +101,7 @@ const initialSim = createSim(plantWithSites, baselineScenario, DEFAULT_SEED);
 export const useTwinStore = create<TwinState>()((set, get) => ({
   factory: plantWithSites,
   place: 'factory',
+  mapOpen: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') !== '3d',
   scenario: baselineScenario,
   seed: DEFAULT_SEED,
   sim: initialSim,
@@ -121,12 +126,13 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   select: (selection) => {
     if (!selection) return set({ selection });
     const place = placeOf(selection);
-    set(place === get().place ? { selection } : { selection, place, hover: null });
+    set(place === get().place ? { selection, mapOpen: false } : { selection, place, mapOpen: false, hover: null });
   },
   setPlace: (place) => {
-    if (place === get().place) return;
-    set({ place, selection: null, hover: null });
+    if (place === get().place) return set({ mapOpen: false });
+    set({ place, mapOpen: false, selection: null, hover: null });
   },
+  setMapOpen: (mapOpen) => set(mapOpen ? { mapOpen, selection: null, hover: null } : { mapOpen }),
   setHover: (hover) => {
     const cur = get().hover;
     if (cur?.kind === hover?.kind && cur?.id === hover?.id) return;

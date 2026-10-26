@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Building2, Check, ChevronDown, Factory, Pause, Play } from 'lucide-react';
+import { Building2, Check, ChevronDown, Factory, Map as MapIcon, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SPEEDS, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
@@ -45,7 +45,8 @@ export function MobileTopBar({
 function PlaceMenu() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const place = useTwinStore((s) => s.place);
+  const mapOpen = useTwinStore((s) => s.mapOpen);
+  const place = useTwinStore((s) => (s.mapOpen ? 'map' : s.place));
   const sites = useTwinStore((s) => s.factory.sites ?? []);
   const plantName = useTwinStore((s) => s.factory.name);
   const setPlace = useTwinStore((s) => s.setPlace);
@@ -60,7 +61,7 @@ function PlaceMenu() {
   const t = useTwinStore((s) => s.snapshot.t);
   const playing = useTwinStore((s) => s.playing);
   const shiftActive = useTwinStore((s) => s.snapshot.shiftActive);
-  const name = place === 'factory' ? 'Factory' : (sites.find((x) => x.id === place)?.name ?? place);
+  const name = place === 'map' ? 'Map' : place === 'factory' ? 'Factory' : (sites.find((x) => x.id === place)?.name ?? place);
   const anyWait = info.some((x) => x.endsWith('|1'));
 
   useEffect(() => {
@@ -71,7 +72,8 @@ function PlaceMenu() {
   }, [open]);
 
   const go = (p: string) => {
-    setPlace(p);
+    if (p === 'map') useTwinStore.getState().setMapOpen(true);
+    else setPlace(p);
     setOpen(false);
   };
 
@@ -92,6 +94,14 @@ function PlaceMenu() {
       </button>
       {open && (
         <div className="ui-menu m-place-menu" role="menu">
+          <button type="button" role="menuitemradio" aria-checked={mapOpen} className={clsx(mapOpen && 'is-on')} onClick={() => go('map')}>
+            <MapIcon size={16} />
+            <span>
+              <b>Map</b>
+              <small>The plant and its sites</small>
+            </span>
+            {mapOpen && <Check size={16} />}
+          </button>
           <button type="button" role="menuitemradio" aria-checked={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => go('factory')}>
             <Factory size={16} />
             <span>

@@ -56,14 +56,16 @@ function FrameLoop() {
     sceneHooks.invalidate = invalidate;
     // After pausing, keep rendering a moment so moving things finish gliding to where the sim put them.
     let settle = 0;
-    const apply = (playing: boolean) => {
+    // While the map covers the scene it does not render at all.
+    const apply = (playing: boolean, mapOpen: boolean) => {
       window.clearTimeout(settle);
-      if (playing) setFrameloop('always');
+      if (mapOpen) setFrameloop('never');
+      else if (playing) setFrameloop('always');
       else settle = window.setTimeout(() => setFrameloop('demand'), SETTLE_MS);
     };
-    apply(useTwinStore.getState().playing);
+    apply(useTwinStore.getState().playing, useTwinStore.getState().mapOpen);
     const unsub = useTwinStore.subscribe((s, prev) => {
-      if (s.playing !== prev.playing) apply(s.playing);
+      if (s.playing !== prev.playing || s.mapOpen !== prev.mapOpen) apply(s.playing, s.mapOpen);
       invalidate();
     });
     // A graphics change (pixel ratio) must show even while paused.

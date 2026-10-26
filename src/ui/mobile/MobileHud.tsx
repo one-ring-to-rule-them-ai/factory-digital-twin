@@ -54,6 +54,7 @@ const LANDSCAPE_SHEET_W = 440;
 
 export default function MobileHud() {
   const { w, h } = useViewport();
+  const mapOpen = useTwinStore((s) => s.mapOpen);
   const landscape = w > h;
   const [tab, setTab] = useState<SheetTab>('process');
   const [snap, setSnap] = useState<Snap>('peek');
@@ -131,29 +132,34 @@ export default function MobileHud() {
         barRef={barRef}
         chipsRef={chipsRef}
       />
-      {/* What the sheet covers, for the camera framing (half at most: a full sheet does not reframe). */}
-      <div
-        className="m-occlude"
-        aria-hidden
-        data-occlude={landscape ? 'left' : 'bottom'}
-        style={landscape ? { width: sheetW } : { height: Math.min(visible, heights.half) }}
-      />
-      {!(snap === 'full' && !landscape) && (
-        <button
-          type="button"
-          className="m-fab"
-          aria-label="Recentre the view"
-          onClick={() => {
-            cameraRequest.home = true;
-            sceneHooks.invalidate();
-          }}
-        >
-          <LocateFixed size={20} />
-        </button>
+      {/* Over the map only the top bar shows. */}
+      {!mapOpen && (
+        <>
+          {/* What the sheet covers, for the camera framing (half at most: a full sheet does not reframe). */}
+          <div
+            className="m-occlude"
+            aria-hidden
+            data-occlude={landscape ? 'left' : 'bottom'}
+            style={landscape ? { width: sheetW } : { height: Math.min(visible, heights.half) }}
+          />
+          {!(snap === 'full' && !landscape) && (
+            <button
+              type="button"
+              className="m-fab"
+              aria-label="Recentre the view"
+              onClick={() => {
+                cameraRequest.home = true;
+                sceneHooks.invalidate();
+              }}
+            >
+              <LocateFixed size={20} />
+            </button>
+          )}
+          <BottomSheet tab={tab} onTab={setTab} snap={snap} onSnap={setSnap} heights={heights} onHeadHeight={setHeadH}>
+            <SheetPane tab={tab} onTab={setTab} />
+          </BottomSheet>
+        </>
       )}
-      <BottomSheet tab={tab} onTab={setTab} snap={snap} onSnap={setSnap} heights={heights} onHeadHeight={setHeadH}>
-        <SheetPane tab={tab} onTab={setTab} />
-      </BottomSheet>
     </div>
   );
 }

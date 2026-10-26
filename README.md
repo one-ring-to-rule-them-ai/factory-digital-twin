@@ -11,6 +11,12 @@ steps as one process line, with the queue waiting before each step. Click any st
 truck or piece to see its details on the right. "What if?" tests a change (for example steam curing
 or a third shift) over 5 simulated days and compares it with today.
 
+**Map.** The app opens on a real map with the plant, the two building sites and the other customers,
+the truck routes between them and the trucks on the road. Click the plant or a site and the map flies
+down onto it and opens its 3D view; the map tab in the top bar comes back. The locations are sample
+spots in Georgia: change them in [src/data/geo.ts](src/data/geo.ts), or click "Move pins" and drag
+them (moved pins are kept in your browser). `?view=3d` in the URL skips the map.
+
 **Building sites.** The switcher in the top bar (Factory · Movie Studio · Maxima) swaps the 3D view and
 the left rail to one of two building sites. These are two real precast buildings, exported read-only
 from Buildable (the precast design tool): 718 and 644 pieces with their real shapes, positions and
