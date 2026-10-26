@@ -1,0 +1,76 @@
+# Factory digital twin plan
+
+Build a simple digital twin of Elcrete's whole precast factory. Use it to find what the factory needs, test changes before making them, and research better ways to do each step.
+
+Build this as an independent company. Element Holding gives access to a real working factory, and Elcrete becomes the first customer. The aim is for it to work in other factories later.
+
+## The idea
+
+1. **Split the factory into steps.** Cover everything from raw materials to dispatch.
+2. **Write a card for each step** with real numbers (see below).
+3. **Join the cards into a twin.** It shows how work flows through the factory, where it waits, and which step holds everything back.
+4. **Simulate changes.** Test a new schedule, layout, machine or robot in the twin before doing it for real.
+5. **Research each step.** For example: "Step 3 uses this machine. What do better factories use? What would it cost?" Test the answer in the twin.
+6. **Improve, measure, repeat.**
+
+## Step card
+
+| Field | What to write down |
+|---|---|
+| Inputs and outputs | What goes in and what comes out |
+| People | Who works on it and how many |
+| Equipment | Machines, molds, cranes, tools |
+| Time | How long it takes and how long things wait before and after |
+| Problems | Breakdowns, defects, rework |
+| Cost | Labour, materials, energy |
+| Data source | Camera, production record or worker confirmation |
+
+## Why simple first
+
+- **Faster.** A simple twin of the whole factory takes weeks. A complex one takes months or years.
+- **Easier to keep in sync.** Every extra detail is one more thing to update when the factory changes.
+- **Gives the same decisions.** Finding the slowest step or testing a schedule needs times, queues and output, not a 3D copy.
+- **Easier to trust.** Fewer parts make it easier to check and fix.
+
+Add detail only where the twin points to it. If it says "a robot at step 4", model step 4 in detail and keep the rest simple.
+
+## Rules to remember
+
+- **Most losses sit between steps.** Measure waiting, not just the work.
+- **Fix the slowest step first.** Speeding up any other step does not add output.
+- **Prove the twin works.** Before trusting it, check that it matches a past month of real production.
+
+## Keeping the twin in sync
+
+- Keep it simple so updates are quick.
+- Feed it live data from cameras and production records so most of it updates itself.
+- Make factory changes go through the twin first, ideally tested there before they happen.
+- Compare the twin with real output every week. A big gap means it missed a change.
+
+A twin that stays in sync cheaply is itself something other factories would pay for.
+
+## How we make money
+
+Not proven yet. These are the options to test:
+
+1. **The twin's answers.** It tells a factory what it needs: a robot, a machine, a new schedule, or nothing. Factories pay for that.
+2. **Insight for robot companies.** "Precast factories most need help with these 3 tasks" tells them what to build and who will buy it.
+3. **Cheap monitoring.** A low-cost way into many factories, with more data from each one. It will not earn much on its own, because camera monitoring is crowded.
+4. **Robot training data.** Detailed recordings of workers doing tasks, with the quality result attached. Collect these only for the tasks the twin flags. Robot companies pay much more for this than for plain video.
+5. **Later:** subscriptions, a share of savings, renting robots, a worker task guide, and a record of each piece's quality and carbon.
+
+Get worker and owner permission for any data use in contracts from day one. Keep enough of the best data to build our own products.
+
+## First milestone
+
+1. Walk through Elcrete with operators and managers.
+2. Write a card for every step with real numbers.
+3. List the available cameras and records.
+4. Find the bottleneck. It becomes the first step to research.
+5. Talk to 5–10 factory owners outside Element and 2–3 robot companies about what they would pay for.
+
+## Still open
+
+Budget, team, technology choices, dates, savings and outside demand.
+
+Background research: [construction-physical-ai-research](https://github.com/l0rtk/construction-physical-ai-research).
