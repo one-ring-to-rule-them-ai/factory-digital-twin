@@ -1,6 +1,17 @@
 POURLINE: THE CONSTRUCTION COMPANY OS
 Agreed 2026-10-28. Replaces the goal of 2026-10-26 (planner, plan screen and agent: done).
 
+THE MAIN GOAL (the most important thing; everything else serves it)
+  Make the company the most efficient construction company in the world.
+  Efficient means, measured every day:
+  - projects on time;
+  - fewer days per project;
+  - less waiting (molds, trucks, cranes, people);
+  - lower cost per m3.
+  How: measure -> simulate -> improve -> measure again, every day, without stopping.
+  It only counts on real data: optimizing the sample factory is practice. The twin must match a
+  real factory first.
+
 THE IDEA
   A digital twin of a whole construction company, connected to the real world.
   Later it holds mail, chats and all of the company's intelligence.
