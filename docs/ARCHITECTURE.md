@@ -98,6 +98,10 @@ real castings at real size (`src/scene/realPieces.ts`: the site's lofted shapes,
 laydown; one instanced mesh per casting in `Pieces.tsx`); molds stretch to the piece they hold, the
 yard has two long lanes (12 m pieces fit one stack), and stacks use real heights
 (`SitePieceDef.dims`, `PrecastSim.dimsOf`).
+Molds holding a real piece are drawn as that casting's own form and its cage is shaped to it
+(`src/scene/realForms.ts`: the footprint traced on a 5 cm grid gives the base plate, side forms
+and stirrups); real pieces are tinted with their building's colour, and `PieceLabels.tsx` tags the
+ones in molds ("C1 · Maxima · pouring 60%") close up.
 
 `src/ui/site/PieceTable.tsx`: the full piece table of one site (store `pieceTable`, opened from the
 site rail). Rows are rebuilt only when `SiteState.version` changes; sizes come from the design's shapes.

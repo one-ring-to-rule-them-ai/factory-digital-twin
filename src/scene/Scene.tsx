@@ -19,6 +19,7 @@ import StationProps from './StationProps';
 import StationOverlays from './StationOverlays';
 import Molds from './Molds';
 import Pieces from './Pieces';
+import PieceLabels from './PieceLabels';
 import ProgressRings from './ProgressRings';
 import Cranes from './Cranes';
 import Trucks from './Trucks';
@@ -202,6 +203,7 @@ function FactoryScene() {
       <StationOverlays />
       <Molds />
       <Pieces />
+      <PieceLabels />
       <Cranes />
       <Trucks />
       <Workers />

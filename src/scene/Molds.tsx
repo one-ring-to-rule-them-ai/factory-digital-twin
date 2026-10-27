@@ -3,6 +3,9 @@
  * The base plate is filled with the mold's state colour (empty, being prepared / cast, curing,
  * cured and ready to demold, down; see the legend). Molds holding a piece follow that piece;
  * free molds stack by kind in the mold store.
+ *
+ * A mold holding a real site piece is drawn as that casting's own form: a base plate in the state
+ * colour and steel side forms following the piece's outline (src/scene/realForms.ts).
  */
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -14,6 +17,7 @@ import { geo } from './materials';
 import { displayed, peekDisplayed, pruneDisplayed } from './registry';
 import { MOLD_H } from './Pieces';
 import { damp, dampAngle, pickHandlers } from './util';
+import { realKeyOf, realShapes } from './realPieces';
 
 const MAX = 160;
 /** Free molds per stack in the mold store. */
@@ -26,6 +30,8 @@ const base = Object.fromEntries(Object.entries(moldPhaseColor).map(([k, v]) => [
   THREE.Color
 >;
 const railColor = new THREE.Color(palette.charcoal);
+/** Side forms of a real piece's mold: light steel, so the piece inside reads. */
+const formColor = new THREE.Color('#8d96a0');
 const accent = new THREE.Color(palette.orange);
 
 /** Which fill a mold gets. */
@@ -74,6 +80,10 @@ export default function Molds() {
   const baseRef = useRef<THREE.InstancedMesh | null>(null);
   const railRef = useRef<THREE.InstancedMesh | null>(null);
   const ids = useRef<string[]>([]);
+  const real = useMemo(() => realShapes(factory), [factory]);
+  const plateRefs = useRef<Record<string, THREE.InstancedMesh>>({});
+  const wallRefs = useRef<Record<string, THREE.InstancedMesh>>({});
+  const formIds = useRef<Record<string, string[]>>({});
   const disp = useRef(new Map<string, Disp>());
   const materials = useMemo(
     () => ({
@@ -94,6 +104,8 @@ export default function Molds() {
     const seen = new Set<string>();
     const pieceById = new Map(snap.pieces.map((p) => [p.id, p]));
     let n = 0;
+    const nForm: Record<string, number> = {};
+    for (const r of real.shapes) nForm[r.key] = 0;
 
     for (const m of Object.values(snap.molds)) {
       if (n >= MAX) break;
@@ -151,6 +163,31 @@ export default function Molds() {
       const ready =
         !!piece && ((piece.stage === 'curing' && piece.progress >= 1) || (piece.stage === 'stacking' && piece.status === 'waiting'));
 
+      // A real site piece: its own form instead of the generic plate and rails.
+      const formKey = piece ? realKeyOf(factory, piece) : undefined;
+      const plateMesh = formKey ? plateRefs.current[formKey] : undefined;
+      const wallMesh = formKey ? wallRefs.current[formKey] : undefined;
+      if (formKey && plateMesh && wallMesh && nForm[formKey]! < plateMesh.instanceMatrix.count) {
+        const shape = real.shapes.find((r) => r.key === formKey)!;
+        reg.w = shape.form.length + 0.3;
+        reg.d = shape.form.width + 0.3;
+        const i = nForm[formKey]!;
+        tmp.position.set(d.pos.x, y, d.pos.z);
+        tmp.rotation.set(0, d.rotY, 0);
+        tmp.scale.set(1, 1, 1);
+        tmp.updateMatrix();
+        plateMesh.setMatrixAt(i, tmp.matrix);
+        wallMesh.setMatrixAt(i, tmp.matrix);
+        tmpCol.copy(base[baseOf(m, ready)]);
+        if (isSel) tmpCol.lerp(accent, 0.45);
+        else if (isHov) tmpCol.lerp(accent, 0.25);
+        plateMesh.setColorAt(i, tmpCol);
+        wallMesh.setColorAt(i, isSel ? tmpCol.copy(formColor).lerp(accent, 0.5) : formColor);
+        formIds.current[formKey]![i] = m.id;
+        nForm[formKey] = i + 1;
+        continue;
+      }
+
       // Base plate.
       tmp.position.set(d.pos.x, y, d.pos.z);
       tmp.rotation.set(0, d.rotY, 0);
@@ -182,6 +219,15 @@ export default function Molds() {
       n++;
     }
 
+    for (const r of real.shapes) {
+      for (const mesh of [plateRefs.current[r.key], wallRefs.current[r.key]]) {
+        if (!mesh) continue;
+        mesh.count = nForm[r.key]!;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.boundingSphere = null;
+      }
+    }
     baseMesh.count = n;
     railMesh.count = n * 4;
     for (const mesh of [baseMesh, railMesh]) {
@@ -219,6 +265,37 @@ export default function Molds() {
         frustumCulled={false}
         {...handlers}
       />
+      {real.shapes.map((r) => {
+        const formHandlers = pickHandlers((e) => {
+          const id = e.instanceId !== undefined ? formIds.current[r.key]?.[e.instanceId] : undefined;
+          return id ? { kind: 'mold', id } : null;
+        });
+        return (
+          <group key={r.key}>
+            <instancedMesh
+              ref={(m) => {
+                if (!m) return;
+                plateRefs.current[r.key] = m;
+                formIds.current[r.key] ??= [];
+                if (!m.instanceColor) m.setColorAt(0, base.working);
+              }}
+              args={[r.form.plate, materials.base, r.count]}
+              frustumCulled={false}
+              {...formHandlers}
+            />
+            <instancedMesh
+              ref={(m) => {
+                if (!m) return;
+                wallRefs.current[r.key] = m;
+                if (!m.instanceColor) m.setColorAt(0, railColor);
+              }}
+              args={[r.form.walls, materials.rail, r.count]}
+              frustumCulled={false}
+              {...formHandlers}
+            />
+          </group>
+        );
+      })}
     </group>
   );
 }

@@ -9,7 +9,8 @@
  * pieces on trucks or crane hooks are glued to them.
  *
  * Pieces of the real building sites are drawn as their real castings, at their real size (one
- * instanced mesh per casting, src/scene/realPieces.ts); their rebar is the type's, stretched to fit.
+ * instanced mesh per casting, src/scene/realPieces.ts), with a rebar cage shaped to the casting, and
+ * tinted with their building's colour (as on the map and the plan).
  */
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -20,6 +21,7 @@ import { CURING_COLOR, palette, pieceColor, rebarColor, statusColor } from '@/li
 import { speckleTexture } from './materials';
 import { barBundleGeometry, buildPieceGeometries, visualHeight } from './pieceGeometry';
 import { pieceDims, realKeyOf, realShapes } from './realPieces';
+import { siteColor } from '@/plan/planLook';
 import { displayed, hookPos, peekDisplayed, pruneDisplayed } from './registry';
 import { ringQueue } from './ProgressRings';
 import { damp, dampAngle, pickHandlers } from './util';
@@ -130,6 +132,14 @@ export default function Pieces() {
   const solidRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
   const realRefs = useRef<Record<string, THREE.InstancedMesh>>({});
   const realIds = useRef<Record<string, string[]>>({});
+  const realCageRefs = useRef<Record<string, THREE.InstancedMesh>>({});
+  const realCageIds = useRef<Record<string, string[]>>({});
+  /** Concrete tinted with each building's colour. */
+  const siteTint = useMemo(() => {
+    const out: Record<string, THREE.Color> = {};
+    for (const d of factory.sites ?? []) out[d.id] = new THREE.Color('#d9d4cc').lerp(new THREE.Color(siteColor(d.id)), 0.55);
+    return out;
+  }, [factory]);
   const cageRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
   /** instanceId -> piece id, per mesh. */
   const solidIds = useRef<Record<PieceType, string[]>>(Object.fromEntries(PIECE_TYPES.map((t) => [t, []])) as never);
@@ -155,7 +165,11 @@ export default function Pieces() {
       nCage[t] = 0;
     }
     const nReal: Record<string, number> = {};
-    for (const r of real.shapes) nReal[r.key] = 0;
+    const nRealCage: Record<string, number> = {};
+    for (const r of real.shapes) {
+      nReal[r.key] = 0;
+      nRealCage[r.key] = 0;
+    }
     const seen = new Set<string>();
 
     for (const p of snap.pieces) {
@@ -244,7 +258,19 @@ export default function Pieces() {
         continue;
       }
 
-      if (look === 'cage' || look === 'cast') {
+      if ((look === 'cage' || look === 'cast') && realKey) {
+        // The cage shaped to the real casting.
+        const mesh = realCageRefs.current[realKey];
+        const i = nRealCage[realKey]!;
+        if (mesh && i < mesh.instanceMatrix.count) {
+          tmpObj.scale.set(1, 1, 1);
+          tmpObj.updateMatrix();
+          mesh.setMatrixAt(i, tmpObj.matrix);
+          mesh.setColorAt(i, tint(colors.rebar));
+          realCageIds.current[realKey]![i] = p.id;
+          nRealCage[realKey] = i + 1;
+        }
+      } else if (look === 'cage' || look === 'cast') {
         const mesh = cageRefs.current[p.type];
         const i = nCage[p.type]!;
         if (mesh && i < MAX_PER_TYPE) {
@@ -266,7 +292,7 @@ export default function Pieces() {
           tmpObj.scale.set(1, fill, 1);
           tmpObj.updateMatrix();
           mesh.setMatrixAt(i, tmpObj.matrix);
-          mesh.setColorAt(i, tint(typeColor[p.type]));
+          mesh.setColorAt(i, tint(siteTint[p.site!.siteId] ?? typeColor[p.type]));
           realIds.current[realKey]![i] = p.id;
           nReal[realKey] = i + 1;
         }
@@ -313,12 +339,16 @@ export default function Pieces() {
       }
     }
     for (const r of real.shapes) {
-      const mesh = realRefs.current[r.key];
-      if (!mesh) continue;
-      mesh.count = nReal[r.key]!;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.boundingSphere = null;
+      for (const [mesh, count] of [
+        [realRefs.current[r.key], nReal[r.key]!],
+        [realCageRefs.current[r.key], nRealCage[r.key]!],
+      ] as const) {
+        if (!mesh) continue;
+        mesh.count = count;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.boundingSphere = null;
+      }
     }
     const bm = barsRef.current;
     if (bm) {
@@ -376,6 +406,24 @@ export default function Pieces() {
             {...handlers(cageIds, t)}
           />
         </group>
+      ))}
+      {real.shapes.map((r) => (
+        <instancedMesh
+          key={`cage-${r.key}`}
+          ref={(m) => {
+            if (m) {
+              realCageRefs.current[r.key] = m;
+              realCageIds.current[r.key] ??= [];
+              if (!m.instanceColor) m.setColorAt(0, colors.rebar);
+            }
+          }}
+          args={[r.form.cage, cageMat, r.count]}
+          frustumCulled={false}
+          {...pickHandlers((e) => {
+            const id = e.instanceId !== undefined ? realCageIds.current[r.key]?.[e.instanceId] : undefined;
+            return id ? { kind: 'piece', id } : null;
+          })}
+        />
       ))}
       {real.shapes.map((r) => (
         <instancedMesh

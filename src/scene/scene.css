@@ -174,3 +174,36 @@ html.is-mobile .tw-bn-inline {
   text-transform: uppercase;
   color: var(--red);
 }
+
+/* Tags on real pieces being made in the plant (PieceLabels.tsx). */
+.piece-tag {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 5px;
+  white-space: nowrap;
+  background: rgba(246, 244, 240, 0.94);
+  border: 1px solid #bfb8ac;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(31, 29, 26, 0.18);
+  font: 600 11px/1.3 Inter, system-ui, sans-serif;
+  color: #1f1d1a;
+  transform: translateY(-50%);
+}
+.piece-tag i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.piece-tag b {
+  font-weight: 800;
+}
+.piece-tag span {
+  color: #47433d;
+}
+.piece-tag em {
+  font-style: normal;
+  color: #7a746b;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 10.5px;
+}

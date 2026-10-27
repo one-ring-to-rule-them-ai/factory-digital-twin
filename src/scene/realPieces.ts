@@ -6,14 +6,20 @@
 import * as THREE from 'three';
 import type { FactoryDef, Piece } from '@/types/factory';
 import { laydownPose, siteModel } from './site/siteModel';
+import { buildForm, type FormGeometry } from './realForms';
 
 export interface RealShape {
   /** "siteId:shapeIndex". */
   key: string;
   geometry: THREE.BufferGeometry;
+  /** Its mold (base plate and side forms) and rebar cage, shaped to it. */
+  form: FormGeometry;
   /** Plant pieces of this casting (the most that can be drawn at once). */
   count: number;
 }
+
+/** Base plate thickness of a mold (Pieces.MOLD_H; repeated here so this module does not import the scene). */
+const MOLD_PLATE_H = 0.3;
 
 const cache = new WeakMap<FactoryDef, { shapes: RealShape[]; keyOf: Map<string, string> }>();
 
@@ -34,7 +40,7 @@ export function realShapes(factory: FactoryDef) {
       geometry.computeVertexNormals();
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      shapes.push({ key, geometry, count: plant.length });
+      shapes.push({ key, geometry, count: plant.length, form: buildForm(geometry, MOLD_PLATE_H) });
       for (const i of plant) keyOf.set(`${def.id}:${i}`, key);
     });
   }
