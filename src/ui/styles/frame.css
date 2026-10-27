@@ -615,3 +615,66 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- the company's top bar */
+
+.ui-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-right: 12px;
+  border-right: 1px solid var(--rule);
+}
+.ui-brand b {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.ui-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+.ui-tabs > button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 750;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ui-tabs > button:hover:not(.is-on) {
+  color: var(--ink);
+  background: var(--paper-2);
+}
+.ui-tabs > button.is-on {
+  color: var(--ink);
+  border-bottom-color: var(--orange);
+}
+.ui-tabs > button em {
+  font-style: normal;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--orange);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.ui-tabs .ui-places {
+  margin-left: 6px;
+  height: 26px;
+}

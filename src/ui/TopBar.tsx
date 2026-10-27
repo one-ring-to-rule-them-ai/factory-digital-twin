@@ -2,82 +2,65 @@
  * Slim top bar: product mark and plant, the key numbers inline, the sample-data flag, playback and
  * clock, and the What-if button.
  */
-import { useState } from 'react';
 import clsx from 'clsx';
-import { CalendarRange, Check, MessageCircle, ChevronDown, Factory, FlaskConical, Map as MapIcon, Pause, Play, RotateCcw } from 'lucide-react';
+import { CalendarRange, Factory, LayoutList, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
 import { dayOf, formatClock } from '@/lib/time';
-import { baselineScenario } from '@/data/samplePlant';
 import { bottleneckTitle } from '@/sim/bottleneck';
 import { finishedWithin } from './lookup';
 import { Mark, Segmented } from './primitives';
-import { useAgent } from '@/agent/useAgent';
-import { CompanyControls } from '@/company/CompanyControls';
+import { NewProjectButton, SimTag, TimeNav } from '@/company/CompanyControls';
+import { useCompany } from '@/company/useCompany';
 
 export const PRODUCT_NAME = 'Pourline';
 
-export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf(): void }) {
+export function TopBar() {
+  const view = useTwinStore((s) => (s.planOpen ? 'plan' : s.mapOpen ? 'projects' : '3d'));
+  const live = useTwinStore((s) => s.live);
   return (
     <header className="ui-topbar" data-occlude="top">
-      <PlantMenu />
-      <PlaceNumbers />
+      <Brand />
+      <MainTabs />
+      {view === '3d' && <PlaceNumbers />}
       <span className="ui-spacer" />
-      <span className="ui-sample" title="The plant and its numbers are made up for this prototype. The two building sites erect real buildings (read-only from Buildable); their crane, crew and pace are made up.">
-        Sample<span className="ui-sample-word">&nbsp;data</span>
-      </span>
+      {live === 'today' ? <TimeNav /> : <Clock />}
+      <SimTag />
       <Playback />
-      <Clock />
-      <CompanyControls />
-      <PlanButton />
-      <AskButton />
-      <button
-        type="button"
-        className={clsx('ui-btn ui-btn-primary', whatIfOpen && 'is-active')}
-        onClick={onWhatIf}
-        aria-pressed={whatIfOpen}
-      >
-        <FlaskConical size={15} />
-        <span className="ui-btn-label">What if?</span>
-      </button>
+      <NewProjectButton />
     </header>
   );
 }
 
-/** Opens the production plan (and closes it again). */
-function PlanButton() {
-  const open = useTwinStore((s) => s.planOpen);
-  const setPlanOpen = useTwinStore((s) => s.setPlanOpen);
+/** The product mark and name. */
+function Brand() {
   return (
-    <button
-      type="button"
-      className={clsx('ui-btn ui-plan-btn', open && 'is-active')}
-      onClick={() => setPlanOpen(!open)}
-      aria-pressed={open}
-      title="What the plant should cast each day so both buildings finish soonest"
-    >
-      <CalendarRange size={15} />
-      <span className="ui-btn-label">Factory plan</span>
-    </button>
+    <div className="ui-brand">
+      <Mark />
+      <b>{PRODUCT_NAME}</b>
+    </div>
   );
 }
 
-/** Opens the agent chat. */
-function AskButton() {
-  const open = useAgent((s) => s.open);
+/** Projects (the owner's screen: projects and the map) and Factory plan; the 3D places when in 3D. */
+function MainTabs() {
+  const view = useTwinStore((s) => (s.planOpen ? 'plan' : s.mapOpen ? 'projects' : '3d'));
+  const drafts = useCompany((s) => s.state?.drafts.length ?? 0);
+  const { setMapOpen, setPlanOpen } = useTwinStore.getState();
   return (
-    <button
-      type="button"
-      className={clsx('ui-btn ui-ask-btn', open && 'is-active')}
-      onClick={() => useAgent.getState().setOpen(!open)}
-      aria-pressed={open}
-      title="Claude: tell it what happens, ask what if; it asks before it changes anything"
-      aria-label="Claude"
-    >
-      <MessageCircle size={15} />
-      <span>Claude</span>
-    </button>
+    <nav className="ui-tabs" aria-label="Screens">
+      <button type="button" className={clsx(view === 'projects' && 'is-on')} aria-current={view === 'projects' ? 'page' : undefined} onClick={() => setMapOpen(true)}>
+        <LayoutList size={14} />
+        Projects
+        {drafts > 0 && <em title={`${drafts} ${drafts === 1 ? 'draft waits' : 'drafts wait'} for you`}>{drafts}</em>}
+      </button>
+      <button type="button" className={clsx(view === 'plan' && 'is-on')} aria-current={view === 'plan' ? 'page' : undefined} onClick={() => setPlanOpen(true)}>
+        <CalendarRange size={14} />
+        Factory plan
+      </button>
+      <PlaceSwitch />
+    </nav>
   );
 }
 
@@ -95,7 +78,6 @@ function PlaceNumbers() {
 function PlaceSwitch() {
   const mapOpen = useTwinStore((s) => s.mapOpen && !s.planOpen);
   const place = useTwinStore((s) => (s.planOpen ? 'plan' : mapOpen ? 'map' : s.place));
-  const setMapOpen = useTwinStore((s) => s.setMapOpen);
   const allSites = useTwinStore((s) => s.factory.sites ?? []);
   // Only the sites whose project has come in.
   const openKey = useTwinStore((s) => allSites.filter((x) => s.snapshot.sites?.[x.id]?.opened !== false).map((x) => x.id).join(','));
@@ -110,10 +92,7 @@ function PlaceSwitch() {
     ),
   );
   return (
-    <div className="ui-places" role="tablist" aria-label="Place">
-      <button type="button" role="tab" aria-selected={mapOpen} className={clsx(mapOpen && 'is-on')} onClick={() => setMapOpen(true)} title="Map of the plant and its sites" aria-label="Map">
-        <MapIcon size={13} />
-      </button>
+    <div className="ui-places" role="tablist" aria-label="3D">
       <button type="button" role="tab" aria-selected={place === 'factory'} className={clsx(place === 'factory' && 'is-on')} onClick={() => setPlace('factory')}>
         <Factory size={12} />
         Factory
@@ -136,46 +115,6 @@ function PlaceSwitch() {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** Product mark, plant name and the place switcher. */
-function PlantMenu() {
-  const [open, setOpen] = useState(false);
-  const factory = useTwinStore((s) => s.factory);
-  const moldCount = useTwinStore((s) => Object.keys(s.snapshot.molds).length);
-  const shifts = useTwinStore((s) => s.scenario.shiftsPerDay);
-  const live = useTwinStore((s) => s.live);
-  const scenarioName = useTwinStore((s) => (s.world || s.scenario.id === baselineScenario.id ? null : s.scenario.name));
-  return (
-    <div className="ui-plant" onBlur={() => setTimeout(() => setOpen(false), 120)}>
-      <Mark />
-      <div className="ui-plant-col">
-        <button type="button" className="ui-plant-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <b>{PRODUCT_NAME}</b>
-          <span>
-            {live !== 'today' ? (
-              <em title="Both buildings from empty sites, only for these two projects">Playing: {live === 'plan' ? 'the plan' : 'the old way'}</em>
-            ) : scenarioName ? (
-              <em title="The live view runs a what-if scenario">What-if: {scenarioName}</em>
-            ) : (
-              <span title={`${factory.name} · ${moldCount} molds · ${shifts}×8 h`}>{factory.name}</span>
-            )}
-            <ChevronDown size={12} />
-          </span>
-        </button>
-        <PlaceSwitch />
-      </div>
-      {open && (
-        <div className="ui-menu ui-plant-menu" role="menu">
-          <div className="ui-menu-item is-on">
-            {factory.name}
-            <Check size={14} />
-          </div>
-          <div className="ui-menu-item is-disabled">More plants can be added later</div>
-        </div>
-      )}
     </div>
   );
 }
@@ -258,7 +197,7 @@ function Playback() {
   const playing = useTwinStore((s) => s.playing);
   const speed = useTwinStore((s) => s.speed);
   const speeds = useTwinStore((s) => speedsFor(s.demo));
-  const { togglePlay, setSpeed, reset } = useTwinStore.getState();
+  const { togglePlay, setSpeed } = useTwinStore.getState();
   return (
     <div className="ui-playback">
       <button
@@ -273,9 +212,6 @@ function Playback() {
       <span title="Sim minutes per real second">
         <Segmented label="Speed" options={speeds} value={speed} onChange={setSpeed} render={(s) => `${s}×`} />
       </span>
-      <button type="button" className="ui-icon-btn" onClick={() => reset()} title="Restart the simulation" aria-label="Restart">
-        <RotateCcw size={14} />
-      </button>
     </div>
   );
 }

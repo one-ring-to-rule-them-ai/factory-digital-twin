@@ -12,9 +12,8 @@ import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import maplibregl, { type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { CalendarRange, Factory, Move, Plus, RotateCcw, Undo2 } from 'lucide-react';
-import { useCompany } from '@/company/useCompany';
-import { useCompanyUi } from '@/company/useCompanyUi';
+import { Factory, Move, RotateCcw } from 'lucide-react';
+import { ProjectsPanel } from '@/company/ProjectsPanel';
 import { dayOf } from '@/lib/time';
 import { useShallow } from 'zustand/react/shallow';
 import type { ProjectDef, TruckState } from '@/types/factory';
@@ -81,7 +80,6 @@ export default function MapView() {
   const factory = useTwinStore((s) => s.factory);
   const moved = useGeo((s) => s.moved);
   // Only the two real projects: no other customers. A site shows once its project has come in.
-  const onlySites = true;
   const openKey = useTwinStore((s) => Object.values(s.snapshot.sites ?? {}).filter((x) => x.opened !== false).map((x) => x.id).join(','));
   const [editing, setEditing] = useState(false);
   const [ready, setReady] = useState(false);
@@ -246,38 +244,32 @@ export default function MapView() {
         pins
           .filter((p) => p.kind === 'plant' || (p.kind === 'site' && openKey.split(',').includes(p.place!)))
           .map((p) => <MapPin key={p.id} map={mapRef.current!} pin={p} editing={editing} onOpen={() => goTo(p)} />)}
-      <div className="map-card">
-        <div className="map-card-head">
-          <b>Plant &amp; sites</b>
-          <span className="ui-sample">Sample locations</span>
-        </div>
-        <p>
-          Click the plant or a building site to go in. The coloured roads lead to the two real buildings
-          {onlySites ? '' : '; grey ones to other customers'}.
-        </p>
+      <ProjectsPanel onOpen={(place) => {
+        const pin = pins.find((p) => p.place === place);
+        if (pin) goTo(pin);
+        else useTwinStore.getState().setPlace(place);
+      }} />
+      <div className="map-card map-card-mini">
         <div className="map-legend">
+          {openKey
+            .split(',')
+            .filter(Boolean)
+            .map((id) => (
+              <span key={id}>
+                <i style={{ background: siteColor(id) }} /> To {factory.sites?.find((x) => x.id === id)?.name ?? id}
+              </span>
+            ))}
           <span>
-            <i style={{ background: siteColor('maxima') }} /> To Maxima
-          </span>
-          <span>
-            <i style={{ background: siteColor('movie-studio') }} /> To Movie Studio
-          </span>
-          {!onlySites && (
-            <span>
-              <i style={{ background: '#47433d' }} /> To other customers
-            </span>
-          )}
-          <span>
-            <i style={{ background: '#bfb8ac' }} /> Going back empty
+            <i style={{ background: '#bfb8ac' }} /> Back empty
           </span>
         </div>
-        <DemoControl />
         <div className="map-card-actions">
           <button
             type="button"
             className={clsx('ui-btn', editing && 'is-active')}
             onClick={() => setEditing((e) => !e)}
             aria-pressed={editing}
+            title="Drag the pins to their real places (kept in this browser)"
           >
             <Move size={14} />
             {editing ? 'Done' : 'Move pins'}
@@ -293,6 +285,7 @@ export default function MapView() {
               Reset
             </button>
           )}
+          <span className="ui-sample">Sample locations</span>
         </div>
         {editing && <p className="map-hint">Drag a pin to its real place. Kept in this browser; defaults are in src/data/geo.ts.</p>}
       </div>
@@ -300,69 +293,6 @@ export default function MapView() {
   );
 }
 
-/**
- * The plan, from the map: open the production plan, and while the plan (or the old way) plays
- * live from empty sites, how far it has got, and the way back to today's state.
- */
-function DemoControl() {
-  const live = useTwinStore((s) => s.live);
-  const demo = useTwinStore((s) => s.demo);
-  const day = useTwinStore((s) => dayOf(s.snapshot.t));
-  const sites = useTwinStore(
-    useShallow((s) => Object.values(s.snapshot.sites ?? {}).map((x) => `${x.complete >= 1 ? 1 : 0}|${x.finishedAt ?? ''}`)),
-  );
-  const { setDemo, setLive, setPlanOpen } = useTwinStore.getState();
-  const done = sites.filter((x) => x.startsWith('1')).length;
-  const projects = useCompany((s) => s.state?.projects.length ?? 0);
-  if (!demo && !projects)
-    return (
-      <div className="map-demo">
-        <button type="button" className="ui-btn ui-btn-primary" onClick={() => useCompanyUi.getState().setOpen('new')}>
-          <Plus size={14} />
-          Project
-        </button>
-        <span>The factory is empty. Add a project from Buildable to plan it.</span>
-      </div>
-    );
-  if (!demo)
-    return (
-      <div className="map-demo">
-        <button type="button" className="ui-btn ui-btn-primary" onClick={() => setPlanOpen(true)}>
-          <CalendarRange size={14} />
-          See the plan
-        </button>
-        <span>What the plant casts each day, in which mold, for every project.</span>
-      </div>
-    );
-  const lastFinish = done === sites.length && sites.length ? Math.max(...sites.map((x) => Number(x.split('|')[1]) || 0)) : 0;
-  const what = live === 'plan' ? 'The plan' : live === 'old' ? 'The old way' : 'Building from zero';
-  return (
-    <div className="map-demo is-on">
-      <span>
-        <b>{what}</b> · {lastFinish ? `both done on day ${dayOf(lastFinish)}` : `day ${day} · ${done}/${sites.length} finished`}
-      </span>
-      <div className="map-demo-actions">
-        {live !== 'today' && (
-          <button type="button" className="ui-btn" onClick={() => setPlanOpen(true)}>
-            <CalendarRange size={14} />
-            Plan
-          </button>
-        )}
-        <button
-          type="button"
-          className="ui-btn"
-          onClick={() => (live === 'today' ? setDemo(false) : setLive('today'))}
-          title="Restart from today's state of both sites"
-        >
-          <Undo2 size={14} />
-          Back to today
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A pin on the map: an HTML marker whose content React renders through a portal. */
 function MapPin({ map, pin, editing, onOpen }: { map: maplibregl.Map; pin: Pin; editing: boolean; onOpen(): void }) {
   const el = useMemo(() => {
     const d = document.createElement('div');
@@ -497,7 +427,7 @@ function boundsOf(points: LatLng[]): [[number, number], [number, number]] {
 /** Room for the top bar and the info card, and for the pin labels above each point. */
 function framePadding() {
   if (document.documentElement.classList.contains('is-mobile')) return { top: 170, bottom: 190, left: 30, right: 30 };
-  return { top: 150, bottom: 90, left: 360, right: 80 };
+  return { top: 150, bottom: 110, left: 420, right: 80 };
 }
 
 const emptyFc = (): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: [] });

@@ -279,3 +279,25 @@ html.is-mobile .map-pin.is-customer .map-pin-body b {
   display: flex;
   gap: 8px;
 }
+
+/* The legend and "Move pins": small, top right (the Projects panel has the left). */
+.map-card.map-card-mini {
+  left: auto;
+  right: 12px;
+  width: auto;
+  max-width: 360px;
+  padding: 8px 10px;
+}
+.map-card-mini .map-legend {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.map-card-mini .map-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.map-card-mini .map-card-actions .ui-btn {
+  height: 28px;
+}

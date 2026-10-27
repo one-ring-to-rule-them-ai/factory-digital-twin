@@ -689,3 +689,9 @@ html.is-mobile .plan-sugg .ui-btn {
 .plan-cranes {
   margin-top: 10px;
 }
+.plan-cal-ghost {
+  fill: none;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}

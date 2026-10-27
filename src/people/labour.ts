@@ -115,7 +115,8 @@ export interface Bill {
 export function labourBill(o: PlanOutcome, f: FactoryDef, plant: RoleDef[], sites: Record<string, RoleDef[]>, h: Hours): Bill {
   const plantDays = Math.ceil(o.days);
   const plantCost = plantDays * sum(plant, (r) => costPerDay(r, h));
-  const defs = f.sites ?? [];
+  // Only the projects in this outcome share the plant (a project not in yet costs nothing).
+  const defs = (f.sites ?? []).filter((d) => o.sites.some((s) => s.id === d.id));
   const concrete = Object.fromEntries(defs.map((d) => [d.id, sum(d.pieces.filter((p) => p.source === 'factory'), (p) => p.concreteM3)]));
   const allConcrete = sum(defs, (d) => concrete[d.id]!) || 1;
   const siteH: Hours = { shifts: 1, shiftHours: DAY_JOB_HOURS };

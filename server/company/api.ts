@@ -15,6 +15,7 @@
  *   POST /api/company/drafts  { kind: project|mold|replan, project?, customerDate?, location?, mold?, why? }
  *   POST /api/company/drafts/:id/discard         Not now
  *   POST /api/company/doors   { argv: [door, ...args] }   Claude's doors (bin/pourline); see doors.ts
+ *   GET  /api/company/feed?day=&days=            what happened up to that day, in plain words, newest first
  */
 import type http from 'node:http';
 import type { NewEvent, Who } from '@/company/types';
@@ -24,7 +25,7 @@ import type { CompanyStore } from './store';
 import { CompanyError, availableProjects, type CompanyWorld } from './companyWorld';
 import type { StoredPlan } from '@/company/plans';
 import { worldDay } from '@/company/model';
-import { parseArgv, runDoor } from './doors';
+import { feed, parseArgv, runDoor } from './doors';
 
 const PEOPLE: readonly Who[] = ['owner', 'planner'];
 
@@ -146,6 +147,12 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
       case 'POST /plans/:id/apply': {
         const body = (await readJson(req)) as { who?: unknown; why?: unknown };
         send(res, 200, { state: await world.applyPlan(planMatch![1]!, who(body), why(body)) });
+        return true;
+      }
+      case 'GET /feed': {
+        const day = Number(url.searchParams.get('day') ?? worldDay(store.state().now));
+        const days = Math.max(1, Math.min(14, Number(url.searchParams.get('days') ?? 2) || 2));
+        send(res, 200, feed(store, Math.round(day), days));
         return true;
       }
       case 'POST /doors': {

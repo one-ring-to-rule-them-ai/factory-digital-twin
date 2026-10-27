@@ -127,6 +127,23 @@ that change the company (apply, discard, simulate) send an `approve` card to the
 the user's Yes / No (`POST /api/agent/answer`). Changes are events with who `claude` and the
 `--why`. A door's answer with a new draft opens it in the app; `show` opens a screen.
 
+**Screens** (laptop first; screenshots in `docs/screenshots/company/`):
+- Top bar (`src/ui/TopBar.tsx`): Pourline, tabs **Projects** (the map; a badge counts drafts) and
+  **Factory plan**, the 3D places, the date with ‹ › and Today (`TimeNav`: `worldSync.showAt` moves
+  the app's world to any time: past days are replayed (what happened), later days run on with the
+  plan in use; everything on screen follows), SIMULATED with Next day, play / speed, + Project.
+- Projects (`src/company/ProjectsPanel.tsx`, on the map): Needs you (drafts with Not now / Use this
+  plan), each project (planned finish as the big number, on time or N days late against the
+  customer's date, status, progress, pieces cast and installed, labour so far vs planned,
+  `money.ts`), the plant, Since yesterday (`GET /feed`; a later day lists what the plan has).
+  Click a project or the plant: the map flies in to its 3D view.
+- Factory plan: drafts banner on top (`DraftBanner.tsx`: what Claude or the planner changed and
+  why, the effect on each project, whether it goes to the owner; Use this plan / Compare /
+  Discard). Compare shows the draft with the plan in use dashed (big plan bars and the mold
+  calendar). Then the big plan (one bar per project over the weeks, customer dates flagged).
+- The Claude box (`src/agent/ClaudeBox.tsx`): small, at the bottom of every screen, questions
+  that fit the screen; using it opens the chat panel.
+
 The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
 `company.started` event starts an empty company (the state is built from the newest one).

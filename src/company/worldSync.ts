@@ -70,6 +70,28 @@ export async function syncWorld(rebuild = false): Promise<void> {
   if (useTwinStore.getState().live === 'today') useTwinStore.getState().setWorld(fresh);
 }
 
+/**
+ * Show the world at sim minute `t`: later than where the app's world is, it runs on (past now that
+ * is the plan in use); earlier, it is played again from Day 1. The live view pauses there.
+ */
+export async function showAt(t: number): Promise<void> {
+  if (!current) return;
+  const my = ++gen;
+  const twin = useTwinStore.getState();
+  twin.pause();
+  const target = Math.max(0, Math.round(t));
+  let w = twin.world === current.world ? current.world : null;
+  if (!w || target < w.t) {
+    w = new World(current.spec);
+  }
+  useTwinStore.getState().setSyncing(true);
+  if (!(await catchUp(w, target, my))) return;
+  current = { spec: current.spec, world: w };
+  useTwinStore.getState().setSyncing(false);
+  useTwinStore.getState().setWorld(w);
+  useTwinStore.getState().pause();
+}
+
 const stateKey = (s: CompanyState | null) =>
   s ? [s.started?.eventId, s.now, s.plan?.id, s.projects.map((p) => p.id).join(','), s.broken.join(',')].join('|') : '';
 

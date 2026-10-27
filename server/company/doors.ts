@@ -264,19 +264,12 @@ export const DOORS: Record<string, Door> = {
     help: 'What happened lately (default: since yesterday): decisions with who and why, and what the plant and sites did, per day.',
     run: ({ store }, i) => {
       const days = Math.max(1, Math.min(30, Number(i.flags.days ?? 1) || 1));
-      const today = worldDay(store.state().now);
       const { date } = dates(store);
-      const evs = store.events().filter((e) => worldDay(e.t) >= today - days);
-      const facts = new Map<string, number>();
-      const decisions: object[] = [];
-      for (const e of evs) {
-        if (e.type.startsWith('piece.')) {
-          const d = e.data as { site: string };
-          const k = `${date(worldDay(e.t))} · ${siteName(d.site)} · ${e.type.slice(6)}`;
-          facts.set(k, (facts.get(k) ?? 0) + 1);
-        } else if (e.type !== 'clock.advanced') decisions.push({ on: date(worldDay(e.t)), what: e.type, who: e.who, why: e.why ?? null, data: e.type === 'draft.made' ? { label: (e.data as { label: string }).label } : e.data });
-      }
-      return { decisions, whatHappened: [...facts].map(([k, n]) => `${k}: ${n}`) };
+      const f = feed(store, worldDay(store.state().now), days);
+      return {
+        decisions: f.filter((x) => x.kind === 'decision').map((x) => ({ on: date(x.day), what: x.text, who: x.who, why: x.why ?? null })),
+        whatHappened: f.filter((x) => x.kind === 'fact').map((x) => `${date(x.day)} · ${x.text}`),
+      };
     },
   },
 
@@ -378,6 +371,50 @@ export const DOORS: Record<string, Door> = {
     run: (_c, i) => ({ shown: i.args[0] ?? 'map' }),
   },
 };
+
+export interface FeedItem {
+  /** Newest first: day, then the order it happened. */
+  day: number;
+  t: number;
+  kind: 'decision' | 'fact';
+  /** Plain words: "Movie Studio came in", "Maxima: 14 pieces installed". */
+  text: string;
+  who?: string;
+  why?: string;
+  project?: string;
+}
+
+const PIECE_WORD: Record<string, string> = { 'piece.cast': 'cast', 'piece.made': 'made', 'piece.delivered': 'delivered', 'piece.installed': 'installed' };
+
+/** What happened on the `days` days up to `toDay` (inclusive), in plain words, newest first. */
+export function feed(store: CompanyStore, toDay: number, days = 1): FeedItem[] {
+  const from = toDay - days + 1;
+  const out: FeedItem[] = [];
+  const facts = new Map<string, FeedItem & { n: number }>();
+  const moldName = (id: string) => moldCode(id);
+  for (const e of store.events()) {
+    const day = worldDay(e.t);
+    if (day < from || day > toDay) continue;
+    const base = { day, t: e.t, who: e.who, ...(e.why ? { why: e.why } : {}) };
+    const d = e.data as Record<string, unknown>;
+    if (e.type in PIECE_WORD) {
+      const site = String(d.site);
+      const k = `${day}|${site}|${e.type}`;
+      const f = facts.get(k) ?? { ...base, kind: 'fact' as const, text: '', project: site, n: 0 };
+      f.n++;
+      f.t = Math.max(f.t, e.t);
+      f.text = `${siteName(site)}: ${f.n} ${f.n === 1 ? 'piece' : 'pieces'} ${PIECE_WORD[e.type]}`;
+      facts.set(k, f);
+    } else if (e.type === 'project.added') out.push({ ...base, kind: 'decision', text: `${String(d.name)} came in`, project: String(d.project) });
+    else if (e.type === 'project.finished') out.push({ ...base, kind: 'fact', text: `${siteName(String(d.project))}: every piece installed`, project: String(d.project) });
+    else if (e.type === 'plan.applied') out.push({ ...base, kind: 'decision', text: `Plan in use: ${String(d.label)}` });
+    else if (e.type === 'draft.made') out.push({ ...base, kind: 'decision', text: `Draft made: ${String(d.label)}` });
+    else if (e.type === 'draft.discarded') out.push({ ...base, kind: 'decision', text: 'A draft was dropped' });
+    else if (e.type === 'mold.broken') out.push({ ...base, kind: 'decision', text: `${moldName(String(d.mold))} broke: out of service` });
+    else if (e.type === 'mold.fixed') out.push({ ...base, kind: 'decision', text: `${moldName(String(d.mold))} back in service` });
+  }
+  return [...out, ...[...facts.values()].map(({ n: _n, ...f }) => f)].sort((a, b) => b.t - a.t);
+}
 
 function draftOut(store: CompanyStore, d: { planId: string; label: string; why: string; reason?: { text: string }; projects: { name: string; before: number | null; after: number | null; customerDate: string | null }[] }) {
   const { date, start } = dates(store);

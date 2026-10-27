@@ -22,7 +22,9 @@ import { PLAN_KIND_LABEL, PLAN_KINDS, siteColor } from './planLook';
 import PeopleView from '@/people/PeopleView';
 import { useCompany } from '@/company/useCompany';
 import { useCompanyUi } from '@/company/useCompanyUi';
-import { useCurrentPlan } from '@/company/usePlans';
+import { useCurrentPlan, usePlanById } from '@/company/usePlans';
+import { DraftBanner } from '@/company/DraftBanner';
+import { Weeks } from '@/company/NewProject';
 import type { StoredPlan } from '@/company/plans';
 import { dateOfDay, dayOfDate, dayStart, formatDate, worldDay } from '@/company/model';
 import { castsOf, liftsOf, perDay, tripsOf, type Cast, type Trip } from '@/company/schedule';
@@ -44,7 +46,13 @@ export default function PlanView() {
   const open = useTwinStore((s) => s.planOpen);
   const tab = usePlan((s) => s.tab);
   const planRef = useCompany((s) => s.state?.plan ?? null);
-  const plan = useCurrentPlan();
+  const current = useCurrentPlan();
+  // Compare: the draft is drawn solid over the plan in use (dashed).
+  const [compare, setCompare] = useState<string | null>(null);
+  const drafts = useCompany((s) => s.state?.drafts ?? []);
+  const comparing = compare && drafts.some((d) => d.planId === compare) ? compare : null;
+  const draftPlan = usePlanById(comparing);
+  const plan = comparing && draftPlan ? draftPlan : current;
   const { date } = useDates();
   useLayoutEffect(() => {
     if (!open) return;
@@ -74,6 +82,7 @@ export default function PlanView() {
             <X size={18} />
           </button>
         </header>
+        {drafts.length > 0 && <DraftBanner compare={comparing} onCompare={setCompare} />}
         {!planRef ? (
           <NoPlan />
         ) : !plan ? (
@@ -86,7 +95,11 @@ export default function PlanView() {
         ) : (
           <>
             <PlanTabs />
-            {tab === 'people' ? <PeopleView best={plan.outcome} old={plan.old} /> : <PlanReady plan={plan} />}
+            {tab === 'people' ? (
+              <PeopleView best={plan.outcome} old={plan.old} />
+            ) : (
+              <PlanReady plan={plan} ghost={comparing && current && plan !== current ? current : null} />
+            )}
           </>
         )}
       </div>
@@ -127,7 +140,7 @@ function PlanTabs() {
   );
 }
 
-function PlanReady({ plan }: { plan: StoredPlan }) {
+function PlanReady({ plan, ghost }: { plan: StoredPlan; ghost: StoredPlan | null }) {
   const factory = useTwinStore((s) => s.factory);
   const { today } = useDates();
   const best = plan.outcome;
@@ -136,12 +149,22 @@ function PlanReady({ plan }: { plan: StoredPlan }) {
   const [day, setDay] = useState<number | null>(null);
   const casts = useMemo(() => castsOf(best, factory), [best, factory]);
   const trips = useMemo(() => tripsOf(best, factory), [best, factory]);
+  // Comparing: the casts of the plan in use that the draft moves, drawn dashed.
+  const ghosts = useMemo(() => {
+    if (!ghost) return [];
+    const now = new Map(casts.map((c) => [`${c.site}:${c.i}`, c]));
+    return castsOf(ghost.outcome, factory).filter((c) => {
+      const d = now.get(`${c.site}:${c.i}`);
+      return !d || d.mold !== c.mold || d.from !== c.from;
+    });
+  }, [ghost, casts, factory]);
   return (
     <>
+      <BigPlan plan={plan} ghost={ghost} />
       <Answer plan={plan} />
       <section className="plan-card">
         <SectionTitle title="Make" aside="each mold, each day: which piece (click a day for its list)" />
-        <MoldCalendar plan={best} casts={casts} last={last} day={day ?? today} onDay={setDay} />
+        <MoldCalendar plan={best} casts={casts} ghosts={ghosts} last={last} day={day ?? today} onDay={setDay} />
       </section>
       <section className="plan-card">
         <SectionTitle title="Deliver" aside="each truck's trips: which pieces to which site" />
@@ -170,6 +193,31 @@ function SectionTitle({ title, aside }: { title: string; aside?: string }) {
       <h2>{title}</h2>
       {aside && <span>{aside}</span>}
     </div>
+  );
+}
+
+// --- The big plan: one bar per project over the weeks --------------------------------------
+
+function BigPlan({ plan, ghost }: { plan: StoredPlan; ghost: StoredPlan | null }) {
+  const state = useCompany((s) => s.state);
+  if (!state?.started) return null;
+  const projects = plan.outcome.sites.map((s) => {
+    const p = state.projects.find((x) => x.id === s.id);
+    const g = ghost?.outcome.sites.find((x) => x.id === s.id);
+    return {
+      id: s.id,
+      name: s.name,
+      before: g?.finishAt != null ? worldDay(g.finishAt) : null,
+      after: s.finishAt != null ? worldDay(s.finishAt) : null,
+      customerDate: p?.customerDate ?? null,
+    };
+  });
+  const added = Object.fromEntries(state.projects.map((p) => [p.id, worldDay(p.addedAt)]));
+  return (
+    <section className="plan-card">
+      <SectionTitle title="Big plan" aside={ghost ? 'solid: the draft · dashed: the plan in use' : 'each project from the day it came in to its finish; flags: customer dates'} />
+      <Weeks draft={{ projects }} start={state.started.startDate} today={worldDay(state.now)} added={added} solidLabel={ghost ? 'the draft' : 'the plan'} />
+    </section>
   );
 }
 
@@ -526,7 +574,7 @@ function DayColumns({ W, H, last, day, onDay, top = 16 }: { W: number; H: number
           />
           {(d - START_DAY) % every === 0 && (
             <text x={LABEL_W + (d - START_DAY + 0.5) * dayW} y={11} textAnchor="middle" className="plan-axis">
-              {dayLabel(short(d), d === START_DAY || every === 7)}
+              {dayLabel(short(d), (d === START_DAY && dayW >= 34) || every === 7)}
             </text>
           )}
         </g>
@@ -538,7 +586,7 @@ function DayColumns({ W, H, last, day, onDay, top = 16 }: { W: number; H: number
 
 // --- Make: the mold calendar -----------------------------------------------------------------
 
-function MoldCalendar({ plan, casts, last, day, onDay }: { plan: PlanOutcome; casts: Cast[]; last: number; day: number; onDay(d: number): void }) {
+function MoldCalendar({ plan, casts, ghosts, last, day, onDay }: { plan: PlanOutcome; casts: Cast[]; ghosts: Cast[]; last: number; day: number; onDay(d: number): void }) {
   const [box, W] = useWidth<HTMLDivElement>();
   const broken = useCompany((s) => s.state?.broken ?? []);
   const molds = useMemo(() => {
@@ -568,7 +616,10 @@ function MoldCalendar({ plan, casts, last, day, onDay }: { plan: PlanOutcome; ca
     <div className="plan-cal" ref={box}>
       <div className="plan-legend">
         <SiteLegend sites={plan.sites} />
-        <span>Each block is one piece in its mold, from casting to demolding. Shaded days are past.</span>
+        <span>
+          Each block is one piece in its mold, from casting to demolding. Shaded days are past.
+          {ghosts.length > 0 && ` Dashed: where the plan in use has the ${ghosts.length} pieces the draft moves.`}
+        </span>
       </div>
       <svg width={W} height={H} role="img" aria-label="Castings per mold and day">
         <DayColumns W={W} H={H} last={last} day={day} onDay={onDay} />
@@ -585,6 +636,12 @@ function MoldCalendar({ plan, casts, last, day, onDay }: { plan: PlanOutcome; ca
             {broken.includes(r.id) ? ' ✕' : ''}
           </text>
         ))}
+        {ghosts.map((c) => {
+          const r = rowOf.get(c.mold);
+          if (!r) return null;
+          const a = x(c.from);
+          return <rect key={`g-${c.site}-${c.i}`} x={a} y={r.y + 1} width={Math.max(2, x(c.to) - 1 - a)} height={rowH - 3} rx={2} className="plan-cal-ghost" stroke={siteColor(c.site)} />;
+        })}
         {casts.map((c) => {
           const r = rowOf.get(c.mold);
           if (!r) return null;

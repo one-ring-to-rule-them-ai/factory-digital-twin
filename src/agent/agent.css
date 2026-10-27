@@ -264,3 +264,88 @@ html.is-mobile .agent .ui-icon-btn {
   gap: 8px;
   margin-top: 2px;
 }
+
+/* The Claude box: small, bottom centre, always there. */
+.cbox {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(540px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 30;
+  pointer-events: none;
+}
+.cbox > * {
+  pointer-events: auto;
+}
+.cbox.is-3d {
+  bottom: 52px;
+}
+.cbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 6px 0 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 21px;
+  box-shadow: var(--shadow);
+}
+.cbox-row:focus-within {
+  border-color: var(--orange);
+}
+.cbox-mark {
+  color: var(--orange-ink);
+  flex: none;
+}
+.cbox-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.cbox-row button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--ink);
+}
+.cbox-row button:disabled {
+  background: var(--paper-3);
+  color: var(--muted);
+}
+.cbox-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.cbox-chips button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 13px;
+  background: rgba(246, 244, 240, 0.94);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cbox-chips button:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.cbox-chips .cbox-open {
+  color: var(--orange-ink);
+}

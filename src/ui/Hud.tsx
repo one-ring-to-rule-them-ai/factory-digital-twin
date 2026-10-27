@@ -8,13 +8,12 @@
  *   [ 1 … 7,    ]                                                 [+-⌂i][  selection)       ]
  *   [ equipment ][ log ·························· followed / next-due piece ]
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import clsx from 'clsx';
 import { useTwinStore } from '@/store/useTwinStore';
 import { TopBar } from './TopBar';
 import { ProcessRail } from './ProcessRail';
 import { DetailsPanel } from './DetailsPanel';
-import { WhatIfPanel } from './WhatIfPanel';
 import { StatusBar } from './StatusBar';
 import { SceneControls } from './SceneControls';
 import './styles/base.css';
@@ -41,8 +40,7 @@ export default function Hud() {
 
 function DesktopHud() {
   const compact = useMediaQuery('(max-width: 1180px), (max-height: 760px)');
-  const [whatIf, setWhatIf] = useState(false);
-  const panelOpen = useTwinStore((s) => s.selection !== null) || whatIf;
+  const panelOpen = useTwinStore((s) => s.selection !== null);
   const place = useTwinStore((s) => s.place);
   // The map or the plan screen covers the 3D view: only the top bar shows.
   const mapOpen = useTwinStore((s) => s.mapOpen || s.planOpen);
@@ -54,7 +52,7 @@ function DesktopHud() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const s = useTwinStore.getState();
-      if (e.key === 'Escape' && !whatIf) s.select(null);
+      if (e.key === 'Escape') s.select(null);
       if (e.key === ' ' && tag !== 'BUTTON') {
         e.preventDefault();
         s.togglePlay();
@@ -62,18 +60,16 @@ function DesktopHud() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [whatIf]);
-
-  const closeWhatIf = useCallback(() => setWhatIf(false), []);
+  }, []);
 
   return (
-    <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', mapOpen && 'is-map', demo && 'is-demo', whatIf && 'is-whatif')}>
-      <TopBar whatIfOpen={whatIf} onWhatIf={() => setWhatIf((o) => !o)} />
+    <div className={clsx('hud ui-hud', compact && 'is-compact', panelOpen && 'has-panel', mapOpen && 'is-map', demo && 'is-demo')}>
+      <TopBar />
       {!mapOpen && (place === 'factory' ? <ProcessRail /> : <SiteRail key={place} siteId={place} />)}
       {!mapOpen && <StatusBar />}
       {!mapOpen && pieceTable && <PieceTable key={`table-${pieceTable}`} siteId={pieceTable} />}
       {!mapOpen && <SceneControls />}
-      {whatIf ? <WhatIfPanel onClose={closeWhatIf} /> : !mapOpen && <DetailsPanel />}
+      {!mapOpen && <DetailsPanel />}
       <AgentPanel />
     </div>
   );

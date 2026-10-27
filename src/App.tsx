@@ -3,6 +3,8 @@ import Hud from '@/ui/Hud';
 import MapView from '@/map/MapView';
 import PlanView from '@/plan/PlanView';
 import CompanyScreens from '@/company/NewProject';
+import ClaudeBox from '@/agent/ClaudeBox';
+import { useIsMobile } from '@/lib/device';
 import { useSimTicker } from '@/store/useTwinStore';
 import { useEffect } from 'react';
 import { pollCompany, useCompany } from '@/company/useCompany';
@@ -28,6 +30,7 @@ function useCompanySync() {
 export default function App() {
   useSimTicker();
   useCompanySync();
+  const mobile = useIsMobile();
   return (
     <div className="app">
       <div className="scene-layer">
@@ -37,6 +40,7 @@ export default function App() {
       <PlanView />
       <Hud />
       <CompanyScreens />
+      {!mobile && <ClaudeBox />}
     </div>
   );
 }

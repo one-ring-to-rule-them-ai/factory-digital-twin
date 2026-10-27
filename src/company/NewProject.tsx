@@ -211,7 +211,13 @@ function WhatIf({ planId }: { planId: string }) {
           })}
         </ul>
       )}
-      <Weeks draft={draft} start={start} today={worldDay(state.now)} added={Object.fromEntries(state.projects.map((p) => [p.id, worldDay(p.addedAt)]))} />
+      <Weeks
+        draft={draft}
+        start={start}
+        today={worldDay(state.now)}
+        added={Object.fromEntries(state.projects.map((p) => [p.id, worldDay(p.addedAt)]))}
+        solidLabel={draft.kind === 'project' ? 'if we take it' : 'with the draft'}
+      />
       <div className="co-why">
         <span className="co-kicker">Why</span>
         {draft.reason && (
@@ -248,7 +254,19 @@ function Verdict({ late, customerDate, small }: { late: number | null; customerD
 }
 
 /** One bar per project over the weeks: dashed = the plan in use now, solid = with the draft. Customer dates marked. */
-function Weeks({ draft, start, today, added }: { draft: DraftRef; start: string; today: number; added: Record<string, number> }) {
+export function Weeks({
+  draft,
+  start,
+  today,
+  added,
+  solidLabel = 'if we take it',
+}: {
+  draft: Pick<DraftRef, 'projects'>;
+  start: string;
+  today: number;
+  added: Record<string, number>;
+  solidLabel?: string;
+}) {
   const rows = draft.projects.map((p) => ({
     ...p,
     from: added[p.id] ?? today,
@@ -303,7 +321,7 @@ function Weeks({ draft, start, today, added }: { draft: DraftRef; start: string;
       </svg>
       <figcaption>
         <span>
-          <i className="co-key-solid" /> if we take it
+          <i className="co-key-solid" /> {solidLabel}
         </span>
         {draft.projects.some((p) => p.before != null) && (
           <span>
