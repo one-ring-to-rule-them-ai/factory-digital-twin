@@ -1,75 +1,107 @@
-POURLINE: PLANNER, PLAN SCREEN AND AGENT
-Agreed 2026-10-26. Demo-ready for a factory owner.
+POURLINE: THE CONSTRUCTION COMPANY OS
+Agreed 2026-10-28. Replaces the goal of 2026-10-26 (planner, plan screen and agent: done).
 
-THE WHOLE PROCESS
-  design -> plan -> make -> deliver -> build -> check -> re-plan
-  1. Design (Buildable): every piece of the building, its shape, weight and what it rests on.
-  2. Plan (planner): which piece is cast on which day, in which mold, and when it ships.
-  3. Factory: makes the pieces by the plan (rebar, mold, pour, cure, yard).
-  4. Trucks: take the pieces to the sites just in time (visible on the map).
-  5. Sites: the crane installs each piece in a valid order.
-  6. Check: real progress comes back in; on a delay or a broken mold, the planner re-plans.
-  7. Agent: at any step you ask "why?", "what if?" or "what is late?".
+THE IDEA
+  A digital twin of a whole construction company, connected to the real world.
+  Later it holds mail, chats and all of the company's intelligence.
+  First: the precast factory and the building sites.
+  Main focus: use AI and simulation to plan better and to see how we can improve.
 
-WHAT TO BUILD
-  1. Planner (a program, not AI)
-     - Plans day by day, per mold: what to cast for Maxima and Movie Studio.
-     - Goal: both buildings finish as soon as possible, planned together.
-     - Only the two real projects (no made-up customers).
-     - Decides from the active projects (pieces, erection order, what is installed) and the
-       factory's capabilities (molds per type, curing, shifts, cranes, yard, trucks).
-     - Factory numbers are sample values, clearly marked, easy to swap for real ones.
-       (Buildable has the pieces but no factory data: no molds, curing, shifts, trucks or deadlines.)
-     - Also suggests factory changes, e.g. "one more column mold = 6 days sooner".
-  2. Plan screen
-     - Day by day: piece, mold, site.
-     - When each site gets its pieces.
-     - The plan next to the old way: days saved, site waiting, mold use.
-  3. Trucks on the map follow the plan.
-  4. Agent (chat in the app)
-     - Uses this box's Claude login (like Buildable's agent web UI).
-     - Explains the plan, runs what-ifs, and can apply a new plan when asked.
+THE PROCESS
+  design (Buildable) -> plan -> make in the factory -> deliver -> assemble on site -> check -> re-plan
+  Projects come in one after another (one today, one tomorrow, one the day after). Each time,
+  the plan is made again with all of them. We must be able to simulate this from an empty system.
 
-DEMO (5 minutes)
-  1. Map: the factory and the two real buildings.
-  2. Plan: what is made each day, in which mold, when it is delivered.
-  3. Compare: the old way vs the plan (days saved, less waiting).
-  4. Watch: both buildings go up piece by piece, following the plan.
-  5. Ask the agent: "why this order?", "what if a mold breaks?"
+HOW THE SYSTEM WORKS
+  1. Events: everything that happens is a record (project came in, piece cast, truck left,
+     report received).
+  2. Company model: the state of everything (projects, pieces, molds, trucks, cranes, people),
+     built from the events and stored on the server. One source of truth; every screen reads it.
+  3. Brains:
+     - Claude Code (headless, like Buildable's Project Studio agent): the head. Knows the state
+       and what the factory can do, sets goals, runs the tools, explains, asks for approval.
+     - Planner: a program, the calculator. Works out the exact day-by-day plan. Claude runs it
+       and may improve it.
+     - Simulator: tests plans and what-ifs. Until real data comes in it also plays the real
+       world: it sends the same events the real world will.
+  4. Doors: the commands Claude Code uses to read and change the company model (state, add a
+     project, plan, simulate, apply). Claude may read anything; it changes the company only
+     through doors, and every change is an event with who and why.
+  5. Screens: all read from the company model.
+  Three ways to run: test (all simulated), real (real reports), mixed (real up to today,
+  simulated after it).
+
+USERS
+  - Owner and planner first (one person or two).
+  - Later: factory and site leads (through WhatsApp), then workers and customers.
+  - Roles are settings, not code: what you see, what you can change, what you approve.
+  - Rule for the whole system: ready-made defaults, everything can be changed without code
+    (in settings, or by asking Claude).
+
+UI: LAPTOP, ENGLISH, STRATEGY-GAME LOOK
+  Owner's screen
+  - Projects on the left, map on the right (the same projects).
+  - Each project: "on time" or "N days late" against the customer's date; when there is no
+    date, "moved N days later" than yesterday's plan.
+  - Decisions waiting. Which ones reach the owner is a setting (default: a promised date
+    moves, money, a customer).
+  - Money per project: planned cost vs real so far.
+  - Click a project: zoom into its site or the factory in 3D.
+  Planner's screen
+  - Factory calendar: a row per mold, a column per day, what is cast; problems in red.
+  - Change it by dragging or by telling Claude; the effect shows at once ("Maxima moves 2 days").
+  - Every change is a draft first. "Use this plan" makes it real (via the owner if the rules
+    say so).
+  New project
+  - Comes from Buildable in one click (or ask Claude).
+  - First "what if we take it": its delivery date and how the others move. Then Accept.
+  Everywhere
+  - Claude box: always there, small, grows when used.
+  - Date at the top: yesterday shows what happened, next week shows the plan. Everything follows.
+
+REAL WORLD
+  - For now the simulator plays it.
+  - Later the factory and site leads report in WhatsApp (in words or a photo of the paper).
+    Claude answers "Got it: C1-C6 cast today. Right?" and the lead confirms. Later still: cameras.
+  - When the day differs from the plan ("only C1-C3 today, a mold broke"): Claude makes a new
+    draft plan, shows the planner "Maxima is now 2 days late", and the planner approves.
+
+FIRST VERSION
+  1. Company model and events on the server; the current demo moved onto it.
+  2. Doors for Claude Code; the agent runs like Buildable's (claude-agent-web-ui).
+  3. Projects from Buildable; "what if we take it"; an empty system with projects coming in
+     on day 1, 2 and 3, simulated.
+  4. Owner's screen (projects + map), planner's calendar, drafts, date at the top, Claude box.
+
+LATER
+  WhatsApp reports, money, notifications, Claude's own ideas to improve (nightly runs and on
+  request), workers, a progress link for customers, phone, Georgian, mail and chats, cameras.
 
 UI / UX (very important)
   - Clear, smooth, simple. A factory owner understands every screen without help.
   - One main thing per screen; plain words, no jargon; the important number is the biggest.
   - Smooth: no freezes, no jumps; transitions (like the map zoom) feel calm.
-  - Same look as the rest of Pourline; works on a laptop and a phone.
+  - Same look as the rest of Pourline.
   - Check every new screen with screenshots before pushing.
 
 RULES
   - Plant numbers stay marked as sample data.
+  - Only two real projects (Maxima, Movie Studio). Any extra test project is a marked sample.
   - Test every step; push to main and deploy after each working step.
   - Write a short morning report: what changed, what is next.
 
 OPEN
-  - The box also turns off every night (probably an Azure auto-shutdown schedule).
-    Turn it off in Azure (VM -> Auto-shutdown) to let the work run all night.
-  - Real factory numbers (from Elcrete or another plant) later.
+  - Which real factory and sites use it first; real factory numbers (Elcrete or another plant).
+  - Where the company model is stored (which database).
+  - The box turns off every night (Azure auto-shutdown). Turn it off in Azure (VM ->
+    Auto-shutdown) to let work run all night.
 
-STATUS (2026-10-27, morning)
-  Done, on main and on the test site:
-  - Planner: src/plan/. Sites build the whole building step by step (foundations, columns,
-    beams, roof); each kind of mold makes its own pieces in that order, as late as it can and
-    still be on time; the slowest (purlin beds) start on day 1. Tries 15 plans, keeps the
-    soonest, then the one with the fewest pieces waiting. Sample factory: both buildings in
-    about 35 days vs 49 the old way; Maxima day 35 instead of 50.
-  - Plan screen ("Plan" in the top bar): the answer, progress by day (plan vs old way), what
-    limits it, factory changes tried in the simulation (third shift, more purlin beds, steam
-    curing...), and a day-by-day mold calendar with each day's casts, deliveries and installs.
-  - Trucks follow the plan: "Watch the plan" plays it live on the map and in 3D and finishes on
-    the planned days (checked: day 28 and day 35). Roads and trucks in each building's colour.
-  - Agent ("Ask"): Claude via the Agent SDK on the box's Claude login, Pourline tools only.
-    Explains, runs what-ifs, finds pieces, applies changes, opens screens, plays the plan.
-    Runs as pourline-agent.service; Caddy sends /api to it behind the same password.
-  Next:
-  - Real factory numbers (molds, curing, shifts, trucks) from a real plant.
-  - Real progress from site and plant each day, then re-plan from where things really are.
-  - Plan around real delivery dates per building, if the factory has them.
+WHERE WE ARE (2026-10-28)
+  Built, on main and on the test site (a demo):
+  - Map, 3D factory and the two real sites; trucks; cranes install in a valid order.
+  - Planner and plan screen: with the sample factory, both buildings in about 35 days vs 49 the
+    old way. "Watch the plan" plays it live.
+  - "Ask": Claude via the Agent SDK, Pourline's tools only.
+  - People & cost; people one by one; a table of every piece.
+  Missing: stored state (it all lives in the browser), events, projects coming in over time,
+  Claude Code with doors, real data.
