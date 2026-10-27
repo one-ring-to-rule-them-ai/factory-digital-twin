@@ -1,13 +1,19 @@
 /**
  * Little worker figures around the piece each busy crew is working on. Instanced (4 parts per
  * figure); they walk (glide) to the next piece and bob slightly while working.
+ *
+ * Each figure is a person of the roster (src/people/roster.ts): the crew's members on the shift
+ * that is on now. Clicking one opens that person; the selected or hovered one wears an accent vest.
  */
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { liveSnapshot, useTwinStore } from '@/store/useTwinStore';
-import { peekDisplayed } from './registry';
-import { damp, dampAngle, selectHandlers } from './util';
+import { palette } from '@/lib/theme';
+import { onShift, type Person } from '@/people/roster';
+import { useRoster } from '@/people/useRoster';
+import { displayed, peekDisplayed, pruneDisplayedWithin } from './registry';
+import { damp, dampAngle, pickHandlers } from './util';
 
 const MAX = 120;
 const SCALE = 1.3;
@@ -22,6 +28,8 @@ interface W {
 const tmp = new THREE.Object3D();
 /** Hi-vis vests: orange, yellow and lime by station, so neighbouring crews read apart. */
 const vestColors = [new THREE.Color('#f07a2a'), new THREE.Color('#e8c21c'), new THREE.Color('#b5cf3a')];
+const pickedVest = new THREE.Color(palette.orange).lerp(new THREE.Color('#ffffff'), 0.15);
+const hoverVest = new THREE.Color('#ffffff');
 
 export default function Workers() {
   const factory = useTwinStore((s) => s.factory);
@@ -45,7 +53,14 @@ export default function Workers() {
   );
   const refs = useRef<Record<keyof typeof parts, THREE.InstancedMesh | null>>({ legs: null, body: null, head: null, hat: null });
   const disp = useRef(new Map<string, W>());
-  const stationIds = useRef<string[]>([]);
+  const personIds = useRef<(string | undefined)[]>([]);
+  const roster = useRoster();
+  /** Each crew's people, in crew order (all shifts; the ones on shift are picked each frame). */
+  const crewPeople = useMemo(() => {
+    const m = new Map<string, Person[]>();
+    for (const p of roster) if (p.crewId) (m.get(p.crewId) ?? m.set(p.crewId, []).get(p.crewId)!).push(p);
+    return m;
+  }, [roster]);
 
   const workersOf = useMemo(() => {
     const m = new Map<string, number>();
@@ -56,15 +71,20 @@ export default function Workers() {
 
   useFrame(({ clock }, dt) => {
     const snap = liveSnapshot();
+    const st0 = useTwinStore.getState();
+    const sel = st0.selection?.kind === 'person' ? st0.selection.id : undefined;
+    const hov = st0.hover?.kind === 'person' ? st0.hover.id : undefined;
     const f = damp(3.5, dt);
     let n = 0;
     const seen = new Set<string>();
+    const shown = new Set<string>();
     for (const crew of Object.values(snap.crews)) {
       if (!crew.busy || !crew.onShift || !crew.pieceId) continue;
       const pd = peekDisplayed('piece', crew.pieceId);
       if (!pd) continue;
       const st = factory.stations.find((s) => s.id === crew.stationId);
       const count = Math.min(MAX_PER_CREW, workersOf.get(crew.id) ?? st?.workersPerCrew ?? 2);
+      const people = (crewPeople.get(crew.id) ?? []).filter((p) => onShift(factory, p, snap.t));
       const c = Math.cos(pd.rotY);
       const s = Math.sin(pd.rotY);
       for (let k = 0; k < count && n < MAX; k++) {
@@ -96,8 +116,14 @@ export default function Workers() {
         tmp.updateMatrix();
         for (const part of ['legs', 'body', 'head', 'hat'] as const) refs.current[part]?.setMatrixAt(n, tmp.matrix);
         const si = stationIndex.get(crew.stationId) ?? 0;
-        refs.current.body?.setColorAt(n, vestColors[si % vestColors.length]!);
-        stationIds.current[n] = crew.stationId;
+        const person = people[k];
+        refs.current.body?.setColorAt(n, person && person.id === sel ? pickedVest : person && person.id === hov ? hoverVest : vestColors[si % vestColors.length]!);
+        personIds.current[n] = person?.id;
+        if (person) {
+          shown.add(person.id);
+          const reg = displayed('person', person.id);
+          Object.assign(reg, { x: w.x, y: 0, z: w.z, w: 1.1, d: 1.1, rotY: w.r, top: 2.9, visible: true });
+        }
         n++;
       }
     }
@@ -110,20 +136,16 @@ export default function Workers() {
       m.boundingSphere = null;
     }
     for (const k of disp.current.keys()) if (!seen.has(k)) disp.current.delete(k);
+    pruneDisplayedWithin('person', 'p:plant:', shown);
   });
 
-  // Clicking a worker selects their station.
-  const pick = (e: { instanceId?: number; stopPropagation: () => void }) => {
-    const id = e.instanceId !== undefined ? stationIds.current[e.instanceId] : undefined;
-    return id;
-  };
-
+  // Clicking a worker opens that person.
   return (
     <group
-      onClick={(e) => {
-        const id = pick(e);
-        if (id) selectHandlers({ kind: 'station', id }).onClick(e);
-      }}
+      {...pickHandlers((e) => {
+        const id = e.instanceId !== undefined ? personIds.current[e.instanceId] : undefined;
+        return id ? { kind: 'person', id } : null;
+      })}
     >
       {(Object.keys(parts) as (keyof typeof parts)[]).map((k) => (
         <instancedMesh

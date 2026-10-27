@@ -2,6 +2,7 @@
 import type { FactoryDef, Selection, SimSnapshot } from '@/types/factory';
 import { craneName, crewName, moldName, projectName, stationName, truckName } from './lookup';
 import { sitePieceLabel } from '@/data/sites';
+import { currentRoster } from '@/people/useRoster';
 
 export interface SearchHit {
   sel: Selection;
@@ -19,11 +20,13 @@ const kindLabel: Record<Selection['kind'], string> = {
   piece: 'Piece',
   sitePiece: 'Site piece',
   siteCrane: 'Site crane',
+  person: 'Person',
 };
 
 export const searchKindLabel = (k: Selection['kind']) => kindLabel[k];
 
 function allItems(f: FactoryDef, snap: SimSnapshot): (SearchHit & { text: string })[] {
+  const roster = currentRoster();
   const items: (SearchHit & { text: string })[] = [];
   const add = (sel: Selection, title: string, sub: string, extra = '') =>
     items.push({ sel, title, sub, text: `${title} ${sub} ${extra} ${sel.id}`.toLowerCase() });
@@ -50,6 +53,10 @@ function allItems(f: FactoryDef, snap: SimSnapshot): (SearchHit & { text: string
       add({ kind: 'sitePiece', id: `${site.id}:${i}` }, p.mark, `${sitePieceLabel[p.kind]} · ${site.name}`, `${p.id} ${site.name}`),
     );
   }
+  for (const p of roster) {
+    const where = p.place === 'plant' ? (p.shift === 'day' ? 'plant, day job' : `plant, shift ${p.shift}`) : (f.sites?.find((s) => s.id === p.place)?.name ?? p.place);
+    add({ kind: 'person', id: p.id }, p.name, `${p.role} · ${where}`, p.group);
+  }
   return items;
 }
 
@@ -65,7 +72,12 @@ export function search(f: FactoryDef, snap: SimSnapshot, query: string, limit = 
     else if (title.includes(q)) score = 2;
     else if (it.text.includes(q)) score = 3;
     // What is in the place on screen comes first (a site piece and its factory twin share a mark).
-    const here = place === 'factory' ? !it.sel.kind.startsWith('site') : it.sel.id.startsWith(`${place}:`) || it.sel.id === place;
+    const here =
+      it.sel.kind === 'person'
+        ? it.sel.id.split(':')[1] === (place === 'factory' ? 'plant' : place)
+        : place === 'factory'
+          ? !it.sel.kind.startsWith('site')
+          : it.sel.id.startsWith(`${place}:`) || it.sel.id === place;
     if (score >= 0) scored.push({ hit: { sel: it.sel, title: it.title, sub: it.sub }, score: score + (here ? 0 : 0.5) });
   }
   scored.sort((a, b) => a.score - b.score || a.hit.title.localeCompare(b.hit.title));

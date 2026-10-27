@@ -15,6 +15,7 @@ import type {
 import { MOLD_KINDS, STAGE_ORDER } from '@/types/factory';
 import { makeMolds, moldKindLabel } from '@/data/samplePlant';
 import { CURING_COLOR, moldStatusColor, statusColor, stationStatusColor, truckStatusColor } from '@/lib/theme';
+import { currentRoster, personById } from '@/people/useRoster';
 
 /** A status pill: short label plus the theme colour it is drawn in. */
 export interface PillSpec {
@@ -154,6 +155,8 @@ export function selectionTitle(f: FactoryDef, snap: SimSnapshot, sel: Selection)
     }
     case 'siteCrane':
       return `${f.sites?.find((s) => s.id === sel.id)?.name ?? sel.id} crane`;
+    case 'person':
+      return personById(currentRoster(), sel.id)?.name ?? 'Person';
   }
 }
 

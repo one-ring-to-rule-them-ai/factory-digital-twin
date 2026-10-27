@@ -108,6 +108,8 @@ export interface StageRecord {
   /** Work started (left the queue). */
   startedAt?: number;
   finishedAt?: number;
+  /** The crew that did the work (CrewState id), at manned steps. */
+  crewId?: string;
 }
 
 export interface Piece {
@@ -866,7 +868,9 @@ export type SelectionKind =
   /** A piece of a building site: id is `${siteId}:${index}`. */
   | 'sitePiece'
   /** A building site's crane: id is the site id. */
-  | 'siteCrane';
+  | 'siteCrane'
+  /** One person (sample people, src/people/roster.ts): id is `p:<plant | site id>:...`. */
+  | 'person';
 
 export interface Selection {
   kind: SelectionKind;

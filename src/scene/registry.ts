@@ -54,6 +54,14 @@ export function pruneDisplayed(kind: SelectionKind, keep: Set<string>) {
   }
 }
 
+/** Like pruneDisplayed, but only for ids starting with `idPrefix` (two scenes can share a kind). */
+export function pruneDisplayedWithin(kind: SelectionKind, idPrefix: string, keep: Set<string>) {
+  const prefix = `${kind}:${idPrefix}`;
+  for (const k of entries.keys()) {
+    if (k.startsWith(prefix) && !keep.has(k.slice(kind.length + 1))) entries.delete(k);
+  }
+}
+
 /** Current hook position of each crane (smoothed), for pieces hanging from it. */
 export const hookPos = new Map<string, { x: number; y: number; z: number }>();
 

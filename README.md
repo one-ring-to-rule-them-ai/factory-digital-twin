@@ -38,6 +38,13 @@ how many people, their hourly rate in lari (sample numbers), hours and cost per 
 building and per m³, plan vs old way (the plan takes fewer days, so it costs less). People and rates
 are editable; edits stay in your browser.
 
+**People, one by one.** Every worker is a (sample) person with a name, role, crew, shift and rate:
+the **People** tab under the process line lists the plant's people (at work first), the little
+workers in 3D (plant and sites) are clickable, and a person's card shows what they are doing now,
+hours and pay today, the pieces they worked on and their crew. Each piece's card says who made it,
+step by step, and who installed it. In a real plant this would come from people checking in to a
+task (badge or QR code), not from tracking them.
+
 **Ask.** "Ask" in the top bar opens a chat with Pourline's agent (Claude, through the Claude Agent
 SDK on the test server's Claude login). It answers from the planner's numbers ("why is the plan
 faster?", "what if a footing mold breaks?", "when is C1 installed?"), and when asked it changes the

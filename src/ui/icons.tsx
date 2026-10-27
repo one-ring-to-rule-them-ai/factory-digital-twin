@@ -1,20 +1,6 @@
 /** One icon per step and per selectable thing, so lists, cards and search agree. */
 import type { ReactNode } from 'react';
-import {
-  Anchor,
-  ArrowUpFromLine,
-  Box,
-  Cylinder,
-  Droplets,
-  Grid3x3,
-  LayoutGrid,
-  PackageOpen,
-  Scissors,
-  Thermometer,
-  Truck,
-  UsersRound,
-  Warehouse,
-} from 'lucide-react';
+import { Anchor, ArrowUpFromLine, Box, Cylinder, Droplets, Grid3x3, LayoutGrid, PackageOpen, Scissors, Thermometer, Truck, UserRound, UsersRound, Warehouse } from 'lucide-react';
 import type { PieceStage, SelectionKind } from '@/types/factory';
 import { CraneIcon } from './primitives';
 
@@ -63,5 +49,7 @@ export function kindIcon(kind: SelectionKind, size = 16): ReactNode {
       return <Box size={size} />;
     case 'siteCrane':
       return <CraneIcon size={size} />;
+    case 'person':
+      return <UserRound size={size} />;
   }
 }

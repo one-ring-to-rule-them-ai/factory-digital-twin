@@ -7,6 +7,7 @@ import { StationDetails } from './details/StationDetails';
 import { BatchingDetails, CraneDetails, CrewDetails, MoldDetails, TruckDetails } from './details/ResourceDetails';
 import { PieceDetails } from './details/PieceDetails';
 import { SiteCraneDetails, SitePieceDetails } from './site/SiteDetails';
+import { PersonDetails } from '@/people/PersonDetails';
 
 export function DetailsPanel() {
   const selection = useTwinStore((s) => s.selection);
@@ -38,6 +39,8 @@ function DetailsBody({ sel }: { sel: Selection }) {
       return <SitePieceDetails id={sel.id} />;
     case 'siteCrane':
       return <SiteCraneDetails id={sel.id} />;
+    case 'person':
+      return <PersonDetails id={sel.id} />;
   }
 }
 

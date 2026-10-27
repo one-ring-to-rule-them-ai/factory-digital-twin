@@ -55,6 +55,10 @@ export type Place = 'factory' | (string & {});
 
 /** The place a selection lives in. */
 export function placeOf(sel: Selection): Place {
+  if (sel.kind === 'person') {
+    const place = sel.id.split(':')[1]!;
+    return place === 'plant' ? 'factory' : place;
+  }
   return sel.kind === 'sitePiece' || sel.kind === 'siteCrane' ? sel.id.split(':')[0]! : 'factory';
 }
 

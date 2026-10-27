@@ -1,4 +1,4 @@
-/** Equipment under the process line: cranes, molds and trucks in tabs. Click a row to open it. */
+/** Equipment and people under the process line: cranes, molds, trucks and people in tabs. Click a row to open it. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import type { FactoryDef, Selection, SimSnapshot } from '@/types/factory';
@@ -7,8 +7,12 @@ import { formatDuration } from '@/lib/time';
 import { CURING_COLOR } from '@/lib/theme';
 import { cranePill, moldCode, moldKindName, moldPill, projectName, stageShortLabel, truckPill, type PillSpec } from './lookup';
 import { Bar, Tag } from './primitives';
+import { statusColor } from '@/lib/theme';
+import { useRoster } from '@/people/useRoster';
+import { hoursToday, onShift, personNow, type Now, type Person } from '@/people/roster';
+import { DAY_JOB_HOURS } from '@/people/labour';
 
-export type ResourceTab = 'cranes' | 'molds' | 'trucks';
+export type ResourceTab = 'cranes' | 'molds' | 'trucks' | 'people';
 
 interface Row {
   sel: Selection;
@@ -22,7 +26,7 @@ interface Row {
   barLabel: string;
 }
 
-const TAB_LABEL: Record<ResourceTab, string> = { cranes: 'Cranes', molds: 'Molds', trucks: 'Trucks' };
+const TAB_LABEL: Record<ResourceTab, string> = { cranes: 'Cranes', molds: 'Molds', trucks: 'Trucks', people: 'People' };
 
 export function ResourceList({ tab, onTab }: { tab: ResourceTab; onTab(t: ResourceTab): void }) {
   const snap = useTwinStore((s) => s.snapshot);
@@ -31,14 +35,18 @@ export function ResourceList({ tab, onTab }: { tab: ResourceTab; onTab(t: Resour
   const select = useTwinStore((s) => s.select);
   const setHover = useTwinStore((s) => s.setHover);
   const pieceMark = (id?: string) => (id ? (snap.pieces.find((p) => p.id === id)?.mark ?? id) : undefined);
+  const roster = useRoster();
+  const plantPeople = roster.filter((p) => p.place === 'plant');
+  const nows = tab === 'people' ? plantPeople.map((p) => personNow(factory, snap, p)) : [];
 
   const counts: Record<ResourceTab, string> = {
     cranes: `${Object.values(snap.cranes).filter((c) => c.status === 'moving' || c.status === 'lifting').length}/${Object.keys(snap.cranes).length}`,
     molds: `${Object.values(snap.molds).filter((m) => m.status !== 'free').length}/${Object.keys(snap.molds).length}`,
     trucks: `${Object.values(snap.trucks).filter((t) => t.status !== 'parked').length}/${Object.keys(snap.trucks).length}`,
+    people: String(plantPeople.filter((p) => onShift(factory, p, snap.t)).length),
   };
 
-  const rows = buildRows(tab, snap, factory, pieceMark);
+  const rows = tab === 'people' ? peopleRows(factory, snap, plantPeople, nows) : buildRows(tab, snap, factory, pieceMark);
   const body = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   // Fade the bottom edge while there are rows below the fold.
@@ -102,6 +110,32 @@ export function ResourceList({ tab, onTab }: { tab: ResourceTab; onTab(t: Resour
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+const PERSON_PILL = {
+  working: { label: 'Working', color: statusColor.ok },
+  idle: { label: 'Waiting', color: statusColor.warn },
+  off: { label: 'Off shift', color: statusColor.off },
+} as const;
+
+/** Plant people: at work first (working, then waiting), then the other shifts. */
+function peopleRows(f: FactoryDef, snap: SimSnapshot, people: Person[], nows: Now[]): Row[] {
+  const order = { working: 0, idle: 1, off: 2 };
+  return people
+    .map((p, i) => ({ p, now: nows[i]! }))
+    .sort((a, b) => order[a.now.state] - order[b.now.state])
+    .map(({ p, now }) => {
+      const h = hoursToday(f, p, snap.t);
+      const shiftH = p.shift === 'day' ? DAY_JOB_HOURS : f.shifts.shiftHours;
+      return {
+        sel: { kind: 'person', id: p.id },
+        name: p.name,
+        info: `${p.role} · ${now.state === 'off' ? (p.shift === 'day' ? 'day job' : `shift ${p.shift}`) : now.text}`,
+        pill: PERSON_PILL[now.state],
+        bar: now.state === 'off' ? 0 : h / shiftH,
+        barLabel: now.state === 'off' ? '' : `${h.toFixed(1)} h`,
+      };
+    });
+}
+
 function buildRows(tab: ResourceTab, snap: SimSnapshot, factory: FactoryDef, pieceMark: (id?: string) => string | undefined): Row[] {
   switch (tab) {
     case 'cranes':
@@ -158,5 +192,7 @@ function buildRows(tab: ResourceTab, snap: SimSnapshot, factory: FactoryDef, pie
             barLabel: moving ? pct(t.progress) : `${t.loadT.toFixed(0)}/${def.capacityT} t`,
           };
         });
+    case 'people':
+      return [];
   }
 }

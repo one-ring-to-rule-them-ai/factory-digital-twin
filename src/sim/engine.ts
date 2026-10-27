@@ -858,10 +858,13 @@ export class PrecastSim implements Sim {
     if (st.def.needsCrane || st.kind === 'intoMold' || st.kind === 'pouring')
       (this.craneQueueWaitsAt[st.def.id] ??= new RollingMean(C.waitWindow)).push(pr.waitCrane ?? 0);
     if (st.kind === 'pouring') this.concreteQueueWaits.push(pr.waitConcrete ?? 0);
+    const crew = this.freeCrew(st);
+    // Who did it: the piece's record names the crew (people are mapped to crews in src/people).
+    if (rec && st.manual && crew >= 0) rec.crewId = `crew-${st.def.id}-${crew + 1}`;
     const job: Job = {
       pr,
       slot: this.freeSlot(st),
-      crew: this.freeCrew(st),
+      crew,
       phase,
       arriveAt,
       progressed: false,

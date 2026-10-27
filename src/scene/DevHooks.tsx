@@ -7,12 +7,14 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTwinStore } from '@/store/useTwinStore';
 import { cameraFocus, cameraState } from './registry';
+import { peekDisplayed } from './registry';
 
 declare global {
   interface Window {
     __twin?: typeof useTwinStore;
     __twinCamera?: { setZoom(z: number): void; focus(x: number, z: number): void };
     __twinThree?: unknown;
+    __twinPeek?: typeof peekDisplayed;
   }
 }
 
@@ -23,6 +25,7 @@ export default function DevHooks() {
     if (!import.meta.env.DEV && !new URLSearchParams(window.location.search).has('debug')) return;
     window.__twin = useTwinStore;
     window.__twinThree = three;
+    window.__twinPeek = peekDisplayed;
     window.__twinCamera = {
       setZoom: (z) => {
         cameraState.userMoved = true;

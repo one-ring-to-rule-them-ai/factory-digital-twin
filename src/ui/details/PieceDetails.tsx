@@ -7,6 +7,7 @@ import { stageIcon } from '../icons';
 import { craneCode, moldCode, piecePill, projectName, stageLabel, stationName, truckName } from '../lookup';
 import { Bar, KV, Link, Tag } from '../primitives';
 import { PieceJourney } from './PieceJourney';
+import { MadeBy } from '@/people/MadeBy';
 import { SITE_MOLD_WORDS } from '@/data/sites';
 import { projectData } from '@/data/projectData';
 
@@ -46,6 +47,7 @@ export function PieceDetails({ id }: { id: string }) {
       <Section title="Journey">
         <PieceJourney piece={p} />
       </Section>
+      <MadeBy history={p.history} />
       <Section title="Where">
         <KV k="Step">
           {p.stationId ? (

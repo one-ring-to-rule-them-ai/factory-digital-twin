@@ -14,6 +14,7 @@ import { moldCode, moldKindName } from '../lookup';
 import { stamp } from '../journey';
 import { Bar, CraneIcon, KV, Link, Tag } from '../primitives';
 import { dayClock, parseSitePiece, siteDef, sitePiecePill, weightWords } from './siteLookup';
+import { MadeBy } from '@/people/MadeBy';
 
 interface Stop {
   key: string;
@@ -152,6 +153,10 @@ export function SitePieceDetails({ id }: { id: string }) {
         </KV>
         <KV k="Carries">{carries ? `${carries} piece${carries === 1 ? '' : 's'}` : 'Nothing'}</KV>
       </Section>
+      <MadeBy
+        history={factoryPiece?.history}
+        installed={stage === 'installed' && !before && site.installedAt[index] !== null ? { siteId, at: site.installedAt[index]! } : undefined}
+      />
       <Section title="Element">
         <KV k="Type">
           {sitePieceLabel[p.kind]}
