@@ -77,12 +77,19 @@ REAL WORLD
   - When the day differs from the plan ("only C1-C3 today, a mold broke"): Claude makes a new
     draft plan, shows the planner "Maxima is now 2 days late", and the planner approves.
 
-FIRST VERSION
+PHASES
+  Phase 1 (now): test the system and see what we can do. The sample factory (marked) and the two
+  real projects, all simulated. No real data yet.
+  Phase 2 (later): collect real data from a real factory and its sites, then real projects.
+
+FIRST VERSION (phase 1)
   1. Company model and events on the server; the current demo moved onto it.
   2. Doors for Claude Code; the agent runs like Buildable's (claude-agent-web-ui).
-  3. Projects from Buildable; "what if we take it"; an empty system with projects coming in
-     on day 1, 2 and 3, simulated.
+  3. Projects from Buildable; "what if we take it"; plans start from where the factory is now.
   4. Owner's screen (projects + map), planner's calendar, drafts, date at the top, Claude box.
+  Demo: the factory is empty -> Maxima comes in, is planned, the factory starts -> a few days
+  later Movie Studio comes in -> "what if we take it" -> Accept -> re-plan from that day ->
+  watch both buildings go up; break a mold and Claude makes a new draft.
 
 LATER
   WhatsApp reports, money, notifications, Claude's own ideas to improve (nightly runs and on
@@ -97,7 +104,7 @@ UI / UX (very important)
 
 RULES
   - Plant numbers stay marked as sample data.
-  - Only two real projects (Maxima, Movie Studio). Any extra test project is a marked sample.
+  - Only the two real projects (Maxima, Movie Studio); no made-up projects.
   - Test every step; push to main and deploy after each working step.
   - Write a short morning report: what changed, what is next.
 
