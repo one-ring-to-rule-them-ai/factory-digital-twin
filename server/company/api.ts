@@ -14,6 +14,7 @@
  *   GET  /api/company/projects/available         the projects that can come in (with sample dates)
  *   POST /api/company/drafts  { kind: project|mold|replan, project?, customerDate?, location?, mold?, why? }
  *   POST /api/company/drafts/:id/discard         Not now
+ *   POST /api/company/doors   { argv: [door, ...args] }   Claude's doors (bin/pourline); see doors.ts
  */
 import type http from 'node:http';
 import type { NewEvent, Who } from '@/company/types';
@@ -23,6 +24,7 @@ import type { CompanyStore } from './store';
 import { CompanyError, availableProjects, type CompanyWorld } from './companyWorld';
 import type { StoredPlan } from '@/company/plans';
 import { worldDay } from '@/company/model';
+import { parseArgv, runDoor } from './doors';
 
 const PEOPLE: readonly Who[] = ['owner', 'planner'];
 
@@ -146,11 +148,18 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
         send(res, 200, { state: await world.applyPlan(planMatch![1]!, who(body), why(body)) });
         return true;
       }
+      case 'POST /doors': {
+        const body = (await readJson(req)) as { argv?: unknown };
+        const argv = Array.isArray(body.argv) ? body.argv.map(String) : [];
+        const { door, input } = parseArgv(argv);
+        send(res, 200, await runDoor({ store, world }, door, input));
+        return true;
+      }
       case 'GET /projects/available':
         send(res, 200, availableProjects(store.state()));
         return true;
       case 'POST /drafts': {
-        const body = (await readJson(req)) as { kind?: unknown; project?: unknown; customerDate?: unknown; location?: unknown; mold?: unknown; who?: unknown; why?: unknown };
+        const body = (await readJson(req)) as { kind?: unknown; project?: unknown; customerDate?: unknown; location?: unknown; mold?: unknown; fixed?: unknown; who?: unknown; why?: unknown };
         const kind = body.kind === 'project' || body.kind === 'mold' || body.kind === 'replan' ? body.kind : null;
         if (!kind) throw new HttpError(400, 'kind must be project, mold or replan');
         const date = typeof body.customerDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.customerDate) ? body.customerDate : null;
@@ -159,7 +168,7 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
           who: who(body),
           why: why(body),
           ...(kind === 'project' ? { project: { id: String(body.project ?? ''), customerDate: date, ...(loc ? { location: loc } : {}) } } : {}),
-          ...(kind === 'mold' ? { mold: String(body.mold ?? '') } : {}),
+          ...(kind === 'mold' ? { mold: String(body.mold ?? ''), fixed: body.fixed === true } : {}),
         });
         send(res, 200, { draft, plan: planSummary(plan), state: store.state() });
         return true;

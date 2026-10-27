@@ -1,21 +1,21 @@
 /**
- * The agent chat: a panel on the right, over everything, opened from the top bar ("Ask").
- * The answers come from the agent server (Claude, on the box's login) using the planner's numbers;
- * when it changes the plan or moves the screen, the app follows (useAgent.runAction).
+ * The chat with Claude: a panel on the right, over everything, opened from the top bar.
+ * Claude works through Pourline's doors on the server; when it wants to change the company it
+ * asks here first (an approval card: Yes / No). When it opens a screen or a draft, the app follows.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
-import { useAgent } from './useAgent';
+import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X } from 'lucide-react';
+import { useAgent, type ChatMessage } from './useAgent';
 import './agent.css';
 
 const STARTERS = [
+  'How is the company today?',
+  'Maxima comes in, the customer wants it by 10 December. Can we take it?',
+  'Run the factory 5 days',
+  'What does the plant cast tomorrow?',
+  'Column mold CM-02 broke this morning',
   'Why is the plan faster than the old way?',
-  'What limits the plan?',
-  'What if one footing mold breaks?',
-  'Would a third shift be worth it?',
-  'When is column C1 installed at Movie Studio?',
-  'Play the plan on the map',
 ];
 
 export default function AgentPanel() {
@@ -53,8 +53,8 @@ export default function AgentPanel() {
       <header className="agent-head">
         <Sparkles size={16} />
         <div>
-          <b>Ask Pourline</b>
-          <span>Answers from the planner's numbers. The plant's numbers are sample data.</span>
+          <b>Claude</b>
+          <span>Plans with the calculator, asks before it changes anything. The plant's numbers are sample data.</span>
         </div>
         {messages.length > 0 && (
           <button type="button" className="ui-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
@@ -68,7 +68,7 @@ export default function AgentPanel() {
       <div className="agent-list" ref={list} aria-live="polite">
         {messages.length === 0 && (
           <div className="agent-empty">
-            <p>Ask about the plan for Maxima and Movie Studio: why it works, what limits it, what a change would do. Ask it to change the plan or play it, and the app follows.</p>
+            <p>Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.</p>
             <div className="agent-starters">
               {STARTERS.map((s) => (
                 <button key={s} type="button" onClick={() => submit(s)}>
@@ -79,7 +79,9 @@ export default function AgentPanel() {
           </div>
         )}
         {messages.map((m) =>
-          m.role === 'user' ? (
+          m.role === 'approval' ? (
+            <Approval key={m.id} m={m} />
+          ) : m.role === 'user' ? (
             <div key={m.id} className="agent-msg is-user">
               {m.text}
             </div>
@@ -108,7 +110,7 @@ export default function AgentPanel() {
           ref={input}
           rows={1}
           value={draft}
-          placeholder="Ask about the plan…"
+          placeholder="Tell Claude or ask…"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -123,6 +125,33 @@ export default function AgentPanel() {
         </button>
       </form>
     </aside>
+  );
+}
+
+/** Claude wants to change the company: the user says yes or no. */
+function Approval({ m }: { m: ChatMessage }) {
+  const a = m.approval!;
+  const { answer } = useAgent.getState();
+  return (
+    <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="Approval">
+      <span className="agent-approve-k">
+        <ShieldQuestion size={14} />
+        {a.answer === 'yes' ? 'Approved' : a.answer === 'no' ? 'Not done' : 'Claude asks'}
+      </span>
+      <b>{a.title}</b>
+      {a.detail && <p>{a.detail}</p>}
+      {(a.answer === 'ask' || a.answer === 'sending') && (
+        <div className="agent-approve-btns">
+          <button type="button" className="ui-btn" onClick={() => void answer(a.id, false)} disabled={a.answer === 'sending'}>
+            No
+          </button>
+          <button type="button" className="ui-btn ui-btn-primary" onClick={() => void answer(a.id, true)} disabled={a.answer === 'sending'}>
+            <Check size={15} />
+            Yes, do it
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

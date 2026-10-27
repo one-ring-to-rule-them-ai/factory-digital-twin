@@ -116,6 +116,17 @@ old way and pieces per crane per day), the Day plan (one day's list per lead: pl
 site; today by default) and mold use; People & cost as before. Past days are shaded, today is the
 orange line.
 
+**Claude with doors** (`server/agent.ts`, `server/company/doors.ts`, `bin/pourline`): the chat runs
+full Claude Code (the `claude_code` system prompt with Pourline's context appended, like Buildable's
+Project Studio agent) on the box's Claude login, in the repo (it may Read / Grep / Glob there).
+Bash runs only doors: `pourline <door> [args] [--flags]`, one plain command (`parseDoorCommand`,
+`plainCommand`: no pipes, chains, redirects or substitutions). The CLI posts to
+`/api/company/doors` and prints JSON. Reading doors (state, projects, plan, day, find, molds,
+events) and draft doors (add-project, replan [--first], break-mold, fix-mold) run freely; doors
+that change the company (apply, discard, simulate) send an `approve` card to the chat and wait for
+the user's Yes / No (`POST /api/agent/answer`). Changes are events with who `claude` and the
+`--why`. A door's answer with a new draft opens it in the app; `show` opens a screen.
+
 The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
 `company.started` event starts an empty company (the state is built from the newest one).

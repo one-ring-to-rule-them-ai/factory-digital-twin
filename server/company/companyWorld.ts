@@ -176,7 +176,7 @@ export class CompanyWorld {
    * Work out the best plan from now (with the what-if's events on top, if any) and keep it. It is
    * not in use until it is applied.
    */
-  makePlan(opts: { who: Who; why?: string; label?: string; with?: NewEvent[] } = { who: 'planner' }) {
+  makePlan(opts: { who: Who; why?: string; label?: string; with?: NewEvent[]; first?: string } = { who: 'planner' }) {
     return this.exclusive(async () => {
       const now = this.state.now;
       const extraEvents = this.whatIfEvents(opts.with ?? []);
@@ -189,7 +189,8 @@ export class CompanyWorld {
         from,
         (p) => this.simulate(from, p),
         () => this.simulate(oldFrom, null),
-        this.dueDates(extraEvents),
+        // "Put this one first": as if its customer needed it today, so the plans that finish it soonest win.
+        { ...this.dueDates(extraEvents), ...(opts.first ? { [opts.first]: now } : {}) },
       );
       const { plans, ...outcome } = res.best;
       const day = worldDay(now);
@@ -199,7 +200,7 @@ export class CompanyWorld {
         madeAt: now,
         who: opts.who,
         ...(opts.why ? { why: opts.why } : {}),
-        label: opts.label ?? `Plan of ${date}`,
+        label: opts.label ?? `Plan of ${this.state.started ? formatDate(date) : date}`,
         setup: spec.setup,
         policy: outcome.policy,
         plans,
@@ -247,27 +248,35 @@ export class CompanyWorld {
    * A draft: the best plan from now for a what-if (a project comes in, a mold breaks) or just
    * planned again; it waits for approval ("Use this plan" / Accept) or Not now.
    */
-  async makeDraft(kind: DraftKind, opts: { who: Who; why?: string; project?: { id: string; customerDate?: string | null; location?: LatLng }; mold?: string }) {
+  async makeDraft(
+    kind: DraftKind,
+    opts: { who: Who; why?: string; project?: { id: string; customerDate?: string | null; location?: LatLng }; mold?: string; fixed?: boolean; first?: string },
+  ) {
     const withEvents: NewEvent[] = [];
     if (kind === 'project') {
       if (!opts.project) throw new CompanyError('Which project?');
       withEvents.push(this.projectEvent(opts.project.id, opts.project, opts.who));
     } else if (kind === 'mold') {
       if (!opts.mold) throw new CompanyError('Which mold?');
-      if (this.state.broken.includes(opts.mold)) throw new CompanyError('That mold is already out of service');
-      withEvents.push({ type: 'mold.broken', data: { mold: opts.mold }, who: opts.who });
+      const broken = this.state.broken.includes(opts.mold);
+      if (!opts.fixed && broken) throw new CompanyError('That mold is already out of service');
+      if (opts.fixed && !broken) throw new CompanyError('That mold is in service');
+      withEvents.push({ type: opts.fixed ? 'mold.fixed' : 'mold.broken', data: { mold: opts.mold }, who: opts.who });
     }
     const name = kind === 'project' ? siteDef(opts.project!.id)!.name : '';
     const moldName = kind === 'mold' ? this.world().sim.molds.find((m) => m.def.id === opts.mold)?.def.name ?? opts.mold : '';
-    const label = kind === 'project' ? `If we take ${name}` : kind === 'mold' ? `${moldName} out of service` : 'Planned again';
-    const plan = await this.makePlan({ who: opts.who, why: opts.why, label, with: withEvents });
-    const ref = this.draftRef(plan, kind, opts.project?.id, opts.mold, opts.why);
+    if (opts.first && !this.state.projects.some((p) => p.id === opts.first)) throw new CompanyError(`${opts.first} is not one of the projects`);
+    const firstName = opts.first ? siteDef(opts.first)?.name : null;
+    const label =
+      kind === 'project' ? `If we take ${name}` : kind === 'mold' ? `${moldName} ${opts.fixed ? 'back in service' : 'out of service'}` : firstName ? `${firstName} first` : 'Planned again';
+    const plan = await this.makePlan({ who: opts.who, why: opts.why, label, with: withEvents, first: opts.first });
+    const ref = this.draftRef(plan, kind, opts.project?.id, opts.mold, opts.why ? { who: opts.who, text: opts.why } : undefined);
     this.store.add([{ type: 'draft.made', data: ref, who: opts.who, ...(opts.why ? { why: opts.why } : {}) }]);
     return { plan, draft: ref };
   }
 
   /** What a draft changes for each project, against the plan in use. */
-  private draftRef(plan: StoredPlan, kind: DraftKind, project: string | undefined, mold: string | undefined, why: string | undefined): DraftRef {
+  private draftRef(plan: StoredPlan, kind: DraftKind, project: string | undefined, mold: string | undefined, reason: DraftRef['reason']): DraftRef {
     const current = this.state.plan ? this.store.plan(this.state.plan.id) : null;
     const finishDay = (t: number | null | undefined) => (t == null ? null : worldDay(t));
     const projects = plan.outcome.sites.map((s) => {
@@ -290,7 +299,8 @@ export class CompanyWorld {
       ...(mold ? { mold } : {}),
       madeAt: plan.madeAt,
       projects,
-      why: why ?? this.explain(plan, projects, project),
+      why: this.explain(plan, projects, project),
+      ...(reason ? { reason } : {}),
     };
   }
 

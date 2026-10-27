@@ -218,3 +218,49 @@ html.is-mobile .agent .ui-icon-btn {
 .ui-hud.has-panel:not(.is-mobile) .agent {
   right: var(--panel-w);
 }
+
+/* Claude asks before it changes the company. */
+.agent-approve {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+  padding: 10px 12px;
+  border: 1px solid var(--orange);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--orange-soft);
+}
+.agent-approve.is-yes {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+.agent-approve.is-no {
+  border-color: var(--rule-strong);
+  background: var(--paper-2);
+  opacity: 0.85;
+}
+.agent-approve-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.agent-approve b {
+  font-size: 13.5px;
+}
+.agent-approve p {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.agent-approve-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}

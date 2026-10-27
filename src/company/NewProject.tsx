@@ -214,6 +214,11 @@ function WhatIf({ planId }: { planId: string }) {
       <Weeks draft={draft} start={start} today={worldDay(state.now)} added={Object.fromEntries(state.projects.map((p) => [p.id, worldDay(p.addedAt)]))} />
       <div className="co-why">
         <span className="co-kicker">Why</span>
+        {draft.reason && (
+          <p className="co-reason">
+            <b>{draft.reason.who === 'claude' ? 'Claude' : draft.reason.who === 'planner' ? 'Planner' : 'Owner'}:</b> {draft.reason.text}
+          </p>
+        )}
         <p>{draft.why}</p>
       </div>
       {error && <p className="co-error">{error}</p>}

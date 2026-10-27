@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// Pourline's doors for Claude Code: `pourline <door> [args] [--flag value]`. Posts to the company
+// API on this machine (POURLINE_API, default http://127.0.0.1:8787/api/company) and prints JSON.
+// `pourline help` lists the doors. See server/company/doors.ts.
+const api = process.env.POURLINE_API ?? `http://127.0.0.1:${process.env.AGENT_PORT ?? 8787}/api/company`;
+const argv = process.argv.slice(2);
+try {
+  const r = await fetch(`${api}/doors`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ argv }) });
+  const text = await r.text();
+  let out = text;
+  try {
+    out = JSON.stringify(JSON.parse(text), null, 1);
+  } catch {}
+  if (!r.ok) {
+    console.error(out);
+    process.exit(1);
+  }
+  console.log(out);
+} catch (err) {
+  console.error(`Pourline is not reachable at ${api}: ${err.message}`);
+  process.exit(1);
+}

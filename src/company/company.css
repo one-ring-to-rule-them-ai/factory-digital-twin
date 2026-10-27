@@ -429,3 +429,9 @@
   font-weight: 800;
   color: var(--red);
 }
+.co-reason {
+  color: var(--ink);
+}
+.co-reason + p {
+  color: var(--ink-2);
+}

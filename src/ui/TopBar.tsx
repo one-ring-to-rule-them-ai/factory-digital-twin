@@ -72,10 +72,11 @@ function AskButton() {
       className={clsx('ui-btn ui-ask-btn', open && 'is-active')}
       onClick={() => useAgent.getState().setOpen(!open)}
       aria-pressed={open}
-      title="Ask about the plan: why, what if, change it"
+      title="Claude: tell it what happens, ask what if; it asks before it changes anything"
+      aria-label="Claude"
     >
       <MessageCircle size={15} />
-      <span>Ask</span>
+      <span>Claude</span>
     </button>
   );
 }

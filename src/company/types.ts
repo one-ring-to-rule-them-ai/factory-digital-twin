@@ -52,8 +52,10 @@ export interface DraftRef {
   madeAt: number;
   /** Per project: finish day with the plan in use now ("before", null for a new project) and with the draft. */
   projects: { id: string; name: string; before: number | null; after: number | null; customerDate: string | null }[];
-  /** A plain-language why (the calculator's, or Claude's). */
+  /** The calculator's why, in plain words. */
   why: string;
+  /** Who asked for it and their reason ("Claude: the customer called"), if they gave one. */
+  reason?: { who: Who; text: string };
 }
 
 export type LatLng = readonly [lat: number, lng: number];
