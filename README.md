@@ -2,6 +2,12 @@
 
 A clickable prototype of a "digital twin" for a precast concrete factory, styled like a strategy game.
 
+**See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is
+the latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
+
+Demo in a minute: open **Plan** (top bar) → **Watch the plan** → click **Factory**, **Maxima** or
+**Movie Studio** → **Ask** a question.
+
 ## What this is
 
 A 3D view of a sample precast plant running in the browser (working name **Pourline**). Pieces move
