@@ -93,6 +93,12 @@ a second while the map shows. While the map covers the scene the canvas stops re
 
 ## Building sites
 
+**Real pieces in the plant.** Plant pieces of the building sites (`Piece.site`) are drawn as their
+real castings at real size (`src/scene/realPieces.ts`: the site's lofted shapes, laid as on the
+laydown; one instanced mesh per casting in `Pieces.tsx`); molds stretch to the piece they hold, the
+yard has two long lanes (12 m pieces fit one stack), and stacks use real heights
+(`SitePieceDef.dims`, `PrecastSim.dimsOf`).
+
 `src/ui/site/PieceTable.tsx`: the full piece table of one site (store `pieceTable`, opened from the
 site rail). Rows are rebuilt only when `SiteState.version` changes; sizes come from the design's shapes.
 

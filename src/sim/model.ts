@@ -65,7 +65,7 @@ export const C = {
   /** Bottleneck: recomputed every N sim minutes. */
   bottleneckEvery: 10,
   /** Stack height in the yard. */
-  yardStackMax: 4,
+  yardStackMax: 7,
 } as const;
 
 export type JobPhase = 'arrive' | 'crane' | 'work';

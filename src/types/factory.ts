@@ -397,6 +397,8 @@ export interface SitePieceDef {
   restsOn: number[];
   /** Erection zone (bay along the building's long side), index into SiteDef.zones. */
   zone: number;
+  /** Size as it lies in the yard and on trucks (footings stand as cast), metres. */
+  dims?: { length: number; width: number; height: number };
 }
 
 export interface SiteDef {

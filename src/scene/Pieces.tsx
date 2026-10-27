@@ -7,6 +7,9 @@
  * the aisle, then in the mold); 5 pouring -> cage with concrete rising; curing onward -> solid concrete.
  * Positions glide toward the snapshot (with a small lift when travelling far, like a crane move);
  * pieces on trucks or crane hooks are glued to them.
+ *
+ * Pieces of the real building sites are drawn as their real castings, at their real size (one
+ * instanced mesh per casting, src/scene/realPieces.ts); their rebar is the type's, stretched to fit.
  */
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -16,6 +19,7 @@ import { PIECE_TYPES, type Piece, type PieceType, type SimSnapshot } from '@/typ
 import { CURING_COLOR, palette, pieceColor, rebarColor, statusColor } from '@/lib/theme';
 import { speckleTexture } from './materials';
 import { barBundleGeometry, buildPieceGeometries, visualHeight } from './pieceGeometry';
+import { pieceDims, realKeyOf, realShapes } from './realPieces';
 import { displayed, hookPos, peekDisplayed, pruneDisplayed } from './registry';
 import { ringQueue } from './ProgressRings';
 import { damp, dampAngle, pickHandlers } from './util';
@@ -47,8 +51,7 @@ function lookOf(p: Piece): Look {
 }
 
 /** Length of the bar bundle drawn for a piece: stock bars at receiving, shorter cut bars after. */
-const barLength = (p: Piece, spec: { dims: { length: number } }) =>
-  Math.max(2.4, spec.dims.length * (p.stage === 'receiving' ? 0.55 : 0.42));
+const barLength = (p: Piece, length: number) => Math.max(2.4, length * (p.stage === 'receiving' ? 0.55 : 0.42));
 
 const IN_MOLD = new Set(['intoMold', 'pouring', 'curing', 'stacking']);
 /** In a mold: from the moment the cage is lifted in (mold phase 'rebar') until it is lifted out. */
@@ -82,14 +85,14 @@ const tmpCol = new THREE.Color();
 const target = new THREE.Vector3();
 
 /** Where each truck-borne piece sits, in truck-local coordinates. */
-function truckSlots(snap: SimSnapshot, heights: Record<PieceType, number>) {
+function truckSlots(snap: SimSnapshot, heightOf: (p: Piece) => number) {
   const out = new Map<string, { truckId: string; y: number; i: number }>();
   for (const tr of Object.values(snap.trucks)) {
     let y = TRUCK_BED.y;
     tr.pieceIds.forEach((id, i) => {
       const p = snap.pieces.find((q) => q.id === id);
       out.set(id, { truckId: tr.id, y, i });
-      y += (p ? heights[p.type] : 0.3) + 0.08;
+      y += (p ? heightOf(p) : 0.3) + 0.08;
     });
   }
   return out;
@@ -106,6 +109,10 @@ export default function Pieces() {
     () => Object.fromEntries(PIECE_TYPES.map((t) => [t, visualHeight(factory.pieceTypes[t])])) as Record<PieceType, number>,
     [factory],
   );
+  // The real castings of the building sites (built once per factory).
+  const real = useMemo(() => realShapes(factory), [factory]);
+  /** Drawn height of a piece: its real height for site pieces. */
+  const heightOf = (p: Piece) => (p.site ? Math.max(0.3, pieceDims(factory, p).height) : heights[p.type]);
 
   // Cast concrete: flat shading with a speckle map (piece UVs are in metres, so one tile is ~1.4 m).
   const solidMat = useMemo(() => {
@@ -121,6 +128,8 @@ export default function Pieces() {
   const barsRef = useRef<THREE.InstancedMesh | null>(null);
   const barsIds = useRef<string[]>([]);
   const solidRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
+  const realRefs = useRef<Record<string, THREE.InstancedMesh>>({});
+  const realIds = useRef<Record<string, string[]>>({});
   const cageRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});
   /** instanceId -> piece id, per mesh. */
   const solidIds = useRef<Record<PieceType, string[]>>(Object.fromEntries(PIECE_TYPES.map((t) => [t, []])) as never);
@@ -134,7 +143,7 @@ export default function Pieces() {
     const sel = st.selection;
     const hov = st.hover;
     const f = damp(5, dt);
-    const slots = truckSlots(snap, heights);
+    const slots = truckSlots(snap, heightOf);
     const carried = new Map<string, string>();
     for (const c of Object.values(snap.cranes)) if (c.carryingPieceId) carried.set(c.carryingPieceId, c.id);
 
@@ -145,10 +154,15 @@ export default function Pieces() {
       nSolid[t] = 0;
       nCage[t] = 0;
     }
+    const nReal: Record<string, number> = {};
+    for (const r of real.shapes) nReal[r.key] = 0;
     const seen = new Set<string>();
 
     for (const p of snap.pieces) {
       const spec = factory.pieceTypes[p.type];
+      const dims = pieceDims(factory, p);
+      const realKey = realKeyOf(factory, p);
+      const hp = heightOf(p);
       let look = lookOf(p);
       let attached = false;
       let rotY = p.rotY ?? 0;
@@ -168,7 +182,7 @@ export default function Pieces() {
         }
       } else if (craneId && hookPos.has(craneId)) {
         const h = hookPos.get(craneId)!;
-        target.set(h.x, Math.max(0, h.y - 0.9 - heights[p.type]), h.z);
+        target.set(h.x, Math.max(0, h.y - 0.9 - hp), h.z);
         attached = true;
       } else {
         target.set(p.pos.x, p.pos.y + (isInMold(p, snap) ? MOLD_H : 0), p.pos.z);
@@ -192,13 +206,13 @@ export default function Pieces() {
       seen.add(p.id);
 
       const bars = look === 'bars';
-      const h = bars ? 0.3 : look === 'solid' || look === 'cast' ? heights[p.type] : heights[p.type] * 0.8;
+      const h = bars ? 0.3 : look === 'solid' || look === 'cast' ? hp : hp * 0.8;
       const reg = displayed('piece', p.id);
       reg.x = d.pos.x;
       reg.y = d.pos.y + lift;
       reg.z = d.pos.z;
-      reg.w = (bars ? barLength(p, spec) : spec.dims.length) + 0.6;
-      reg.d = (bars ? 0.5 : spec.dims.width) + 0.6;
+      reg.w = (bars ? barLength(p, dims.length) : dims.length) + 0.6;
+      reg.d = (bars ? 0.5 : dims.width) + 0.6;
       reg.rotY = d.rotY;
       reg.top = reg.y + h + 0.4;
       reg.visible = look !== 'hidden';
@@ -220,7 +234,7 @@ export default function Pieces() {
       if (bars) {
         const mesh = barsRef.current;
         if (mesh && nBars < MAX_BARS) {
-          tmpObj.scale.set(barLength(p, spec), 1, 1);
+          tmpObj.scale.set(barLength(p, dims.length), 1, 1);
           tmpObj.updateMatrix();
           mesh.setMatrixAt(nBars, tmpObj.matrix);
           mesh.setColorAt(nBars, tint(colors.rebar));
@@ -234,7 +248,9 @@ export default function Pieces() {
         const mesh = cageRefs.current[p.type];
         const i = nCage[p.type]!;
         if (mesh && i < MAX_PER_TYPE) {
-          tmpObj.scale.set(1, 1, 1);
+          // A site piece's cage: the type's cage stretched to the real size.
+          if (realKey) tmpObj.scale.set(dims.length / spec.dims.length, hp / heights[p.type], dims.width / spec.dims.width);
+          else tmpObj.scale.set(1, 1, 1);
           tmpObj.updateMatrix();
           mesh.setMatrixAt(i, tmpObj.matrix);
           mesh.setColorAt(i, tint(colors.rebar));
@@ -242,7 +258,19 @@ export default function Pieces() {
           nCage[p.type] = i + 1;
         }
       }
-      if (look === 'solid' || look === 'cast') {
+      if ((look === 'solid' || look === 'cast') && realKey) {
+        const mesh = realRefs.current[realKey];
+        const i = nReal[realKey]!;
+        if (mesh && i < mesh.instanceMatrix.count) {
+          const fill = look === 'cast' ? Math.max(0.08, Math.min(1, p.progress)) : 1;
+          tmpObj.scale.set(1, fill, 1);
+          tmpObj.updateMatrix();
+          mesh.setMatrixAt(i, tmpObj.matrix);
+          mesh.setColorAt(i, tint(typeColor[p.type]));
+          realIds.current[realKey]![i] = p.id;
+          nReal[realKey] = i + 1;
+        }
+      } else if (look === 'solid' || look === 'cast') {
         const mesh = solidRefs.current[p.type];
         const i = nSolid[p.type]!;
         if (mesh && i < MAX_PER_TYPE) {
@@ -283,6 +311,14 @@ export default function Pieces() {
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         mesh.boundingSphere = null; // recomputed lazily for raycasting
       }
+    }
+    for (const r of real.shapes) {
+      const mesh = realRefs.current[r.key];
+      if (!mesh) continue;
+      mesh.count = nReal[r.key]!;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.boundingSphere = null;
     }
     const bm = barsRef.current;
     if (bm) {
@@ -340,6 +376,24 @@ export default function Pieces() {
             {...handlers(cageIds, t)}
           />
         </group>
+      ))}
+      {real.shapes.map((r) => (
+        <instancedMesh
+          key={r.key}
+          ref={(m) => {
+            if (m) {
+              realRefs.current[r.key] = m;
+              realIds.current[r.key] ??= [];
+              if (!m.instanceColor) m.setColorAt(0, colors.rebar);
+            }
+          }}
+          args={[r.geometry, solidMat, r.count]}
+          frustumCulled={false}
+          {...pickHandlers((e) => {
+            const id = e.instanceId !== undefined ? realIds.current[r.key]?.[e.instanceId] : undefined;
+            return id ? { kind: 'piece', id } : null;
+          })}
+        />
       ))}
     </group>
   );

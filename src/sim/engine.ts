@@ -657,7 +657,8 @@ export class PrecastSim implements Sim {
           orderId: `${project?.name ?? site.def.name} call-off`,
           projectId: site.def.projectId,
           releasedAt: this.t,
-          dueAt: this.t + lead,
+          // Due when the crane needs it (under a plan, pieces are called off well ahead of that).
+          dueAt: Math.max(this.t + lead, plan?.needAt[i] ?? 0),
           stage: 'planned',
           status: 'waiting',
           progress: 0,
@@ -696,6 +697,12 @@ export class PrecastSim implements Sim {
 
   private siteOf(pr: PieceRt): SiteRt | undefined {
     return pr.p.site ? this.siteById.get(pr.p.site.siteId) : undefined;
+  }
+
+  /** Real size of a piece (site pieces: as it lies in the yard), else its type's. */
+  dimsOf(p: Piece): { length: number; width: number; height: number } {
+    const s = p.site ? this.siteById.get(p.site.siteId)?.def.pieces[p.site.index]?.dims : undefined;
+    return s ?? this.factory.pieceTypes[p.type].dims;
   }
 
   /** Real weight of a piece (site pieces), else its type's. */
@@ -2045,7 +2052,7 @@ export class PrecastSim implements Sim {
     let y = 0;
     for (const o of stack) {
       if (o === pr) break;
-      y += this.factory.pieceTypes[o.p.type].dims.height + 0.12;
+      y += this.dimsOf(o.p).height + 0.12;
     }
     return { x: slot.x, y, z: slot.z };
   }

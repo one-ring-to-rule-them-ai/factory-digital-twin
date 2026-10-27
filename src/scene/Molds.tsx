@@ -97,9 +97,11 @@ export default function Molds() {
 
     for (const m of Object.values(snap.molds)) {
       if (n >= MAX) break;
-      const { length: L, width: W } = dims[m.kind];
       const piece = m.pieceId ? pieceById.get(m.pieceId) : undefined;
       const pd = m.pieceId ? peekDisplayed('piece', m.pieceId) : undefined;
+      // A mold holding a real site piece is set up to that piece's size (side forms moved out).
+      const L = Math.max(dims[m.kind].length, piece?.site && pd ? pd.w : 0);
+      const W = Math.max(dims[m.kind].width, piece?.site && pd ? pd.d : 0);
       let rotY = 0;
       let follow = false;
       if (piece && pd) {

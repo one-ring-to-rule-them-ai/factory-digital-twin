@@ -170,6 +170,9 @@ export function buildSite(slug: string, opts: { name?: string; projectId: string
   const pieces: SitePieceDef[] = d.pieces.map((p) => {
     const source = sourceOf(p);
     const vol = shapes.get(p.shape)?.volumeM3 ?? p.weightT / 2.5;
+    const s = shapes.get(p.shape)?.size ?? [1, 1, 1];
+    // Footings stand as cast; everything else lies along its length (as on the site's laydown).
+    const dims = p.kind === 'footing' ? { length: s[1], width: s[2], height: s[0] } : { length: s[0], width: s[1], height: s[2] };
     return {
       id: p.id,
       mark: p.mark,
@@ -180,6 +183,7 @@ export function buildSite(slug: string, opts: { name?: string; projectId: string
       concreteM3: p.material === 'concrete' ? Math.round(vol * 100) / 100 : 0,
       restsOn: p.restsOn.map((id) => index.get(id)).filter((i): i is number => i !== undefined),
       zone: zoneOf(p.centre),
+      dims,
     };
   });
   return {
