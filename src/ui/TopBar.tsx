@@ -58,7 +58,7 @@ function PlanButton() {
       title="What the plant should cast each day so both buildings finish soonest"
     >
       <CalendarRange size={15} />
-      <span className="ui-btn-label">Plan</span>
+      <span className="ui-btn-label">Factory plan</span>
     </button>
   );
 }

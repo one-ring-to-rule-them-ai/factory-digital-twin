@@ -1420,11 +1420,15 @@ export class PrecastSim implements Sim {
       groups.set(pr.p.projectId, g);
     }
     const next = this.nextWindowStart();
+    // A site with a plan gets planned loads: its pieces wait for a fuller truck until the crane
+    // would soon need them (or the window closes), instead of going one by one.
+    const hold = this.windowLeft() > C.planHoldMin ? this.t + C.planHoldMin : next;
     let best: string | undefined;
     let bestDue = Infinity;
     for (const [pid, g] of groups) {
       const travel = this.factory.projects.find((p) => p.id === pid)?.travelMinutes ?? 30;
-      const lastChance = g.due <= next + travel + C.lastChanceMarginMin;
+      const planned = this.sites.some((s) => s.def.projectId === pid && s.plan);
+      const lastChance = g.due <= (planned ? Math.min(hold, next) : next) + travel + C.lastChanceMarginMin;
       const ok = g.t >= C.minLoadShare * capT || lastChance;
       if (ok && g.due < bestDue) {
         best = pid;
@@ -1477,7 +1481,7 @@ export class PrecastSim implements Sim {
     }
     next.reserved = true;
     truck.loadT += this.weightOf(next.p);
-    if (next.p.site) this.siteOf(next)?.onLoaded(next.p.site.index);
+    if (next.p.site) this.siteOf(next)?.onLoaded(next.p.site.index, this.t);
     // Leaves the free stock now; it stays on its yard stack until the gantry lifts it.
     this.yardStock.splice(this.yardStock.indexOf(next), 1);
     this.pushStage(next, 'shipping');

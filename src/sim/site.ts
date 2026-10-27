@@ -63,8 +63,9 @@ export class SiteRt {
   /** When the lift / cast that installed it started. */
   readonly startedAt: (number | null)[];
   readonly mold: (string | null)[];
-  /** The truck that brought each plant piece. */
+  /** The truck that brought each plant piece, and when it was loaded onto it. */
   readonly truck: (string | null)[];
+  readonly shippedAt: (number | null)[];
   readonly factoryId: (string | null)[];
   readonly before: boolean[];
   /** How many times each piece was made, delivered and installed (for the conservation test). */
@@ -110,6 +111,7 @@ export class SiteRt {
     this.startedAt = fill<number | null>(null);
     this.mold = fill<string | null>(null);
     this.truck = fill<string | null>(null);
+    this.shippedAt = fill<number | null>(null);
     this.factoryId = fill<string | null>(null);
     this.before = fill(false);
     this.made = fill(0);
@@ -308,7 +310,8 @@ export class SiteRt {
     return this.room() > 0 || this.posInOrder[i]! < this.head + SITE_WINDOW + 20;
   }
 
-  onLoaded(i: number) {
+  onLoaded(i: number, t?: number) {
+    if (t !== undefined) this.shippedAt[i] = t;
     this.inbound++;
     this.set(i, 'onTruck');
   }
@@ -525,7 +528,7 @@ export class SiteRt {
 
   private cache?: {
     version: number;
-    arrays: Pick<SiteState, 'stage' | 'castAt' | 'stackedAt' | 'deliveredAt' | 'installedAt' | 'mold' | 'truck' | 'factoryId' | 'before' | 'laydown'>;
+    arrays: Pick<SiteState, 'stage' | 'castAt' | 'stackedAt' | 'deliveredAt' | 'installedAt' | 'mold' | 'truck' | 'shippedAt' | 'factoryId' | 'before' | 'laydown'>;
     counts: Record<SitePieceStage, number>;
     zones: SiteState['zones'];
     byKind: SiteState['byKind'];
@@ -563,6 +566,7 @@ export class SiteRt {
           installedAt: this.installedAt.slice(),
           mold: this.mold.slice(),
           truck: this.truck.slice(),
+          shippedAt: this.shippedAt.slice(),
           factoryId: this.factoryId.slice(),
           before: this.before.slice(),
           laydown: this.laydown.slice(),

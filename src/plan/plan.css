@@ -614,3 +614,78 @@ html.is-mobile .plan-actions .ui-btn,
 html.is-mobile .plan-sugg .ui-btn {
   height: 40px;
 }
+
+/* ---------------------------------------------------------------- the company's plan */
+
+.plan-cal-col.is-past {
+  fill: rgba(31, 29, 26, 0.05);
+}
+.plan-cal-col.is-past.is-even {
+  fill: rgba(31, 29, 26, 0.08);
+}
+.plan-today {
+  stroke: var(--orange);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.plan-cal-mold.is-broken {
+  fill: var(--red);
+  font-weight: 800;
+}
+.plan-trip {
+  cursor: pointer;
+}
+.plan-trip:hover rect:first-child {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.plan-late,
+.plan-ontime {
+  font-weight: 800;
+  font-size: 11px;
+}
+.plan-late {
+  color: var(--red);
+}
+.plan-ontime {
+  color: var(--green);
+}
+.plan-sites th small {
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.plan-day:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.plan-day-head {
+  align-items: center;
+}
+.plan-day-head .ui-icon-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+  font-weight: 800;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.plan-day-head .ui-btn {
+  margin-left: auto;
+  height: 28px;
+}
+.plan-day-cols {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.plan-day-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.plan-cranes {
+  margin-top: 10px;
+}

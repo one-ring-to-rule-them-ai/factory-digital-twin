@@ -6,14 +6,6 @@ import type { PlanOutcome, PlanSetup, Policy } from '@/plan/planner';
 import type { NewEvent, Who } from './types';
 import type { SitePlan } from './world';
 
-/** The old way from the same moment, to compare against (no per-piece schedule). */
-export interface OldWay {
-  doneAt: number | null;
-  days: number;
-  sites: { id: string; name: string; finishAt: number | null; waitedHours: number }[];
-  stockDays: number;
-}
-
 export interface StoredPlan {
   id: string;
   /** World minute it was made from ("now" when it was made). */
@@ -30,14 +22,14 @@ export interface StoredPlan {
   with: NewEvent[];
   /** The whole schedule, from Day 1 to the end (history up to `madeAt`, the plan after it). */
   outcome: PlanOutcome;
-  old: OldWay;
+  /** The old way from the same world (no plan ever), to compare against. */
+  old: PlanOutcome;
   /** How many plans the calculator tried. */
   tried: number;
 }
 
-export const oldWayOf = (o: PlanOutcome): OldWay => ({
-  doneAt: o.doneAt,
-  days: o.days,
-  sites: o.sites.map((s) => ({ id: s.id, name: s.name, finishAt: s.finishAt, waitedHours: s.waitedHours })),
-  stockDays: o.stockDays,
-});
+/** A plan's outcome without the site plans the calculator returns with it. */
+export function bare<T extends PlanOutcome>(o: T): PlanOutcome {
+  const { plans: _plans, ...rest } = o as T & { plans?: unknown };
+  return rest;
+}

@@ -13,7 +13,7 @@ import { FACT_EVENTS, dateOfDay, dayOfDate, dayStart, formatDate, worldDay } fro
 import { PLAN_KIND_LABEL } from '@/plan/planLook';
 import type { MoldKind } from '@/types/factory';
 import { World, WORLD_SITES, oldWaySpec, worldFactory, type Decision, type WorldSpec } from '@/company/world';
-import { oldWayOf, type StoredPlan } from '@/company/plans';
+import { bare, type StoredPlan } from '@/company/plans';
 import { planFromNow, type PlanFrom } from '@/plan/fromNow';
 import { baseSetup } from '@/plan/planner';
 import { DEFAULT_LOCATIONS } from '@/data/geo';
@@ -205,7 +205,7 @@ export class CompanyWorld {
         plans,
         with: extraEvents,
         outcome,
-        old: oldWayOf(res.old),
+        old: bare(res.old),
         tried: res.tried.length,
       };
       this.store.savePlan(plan);

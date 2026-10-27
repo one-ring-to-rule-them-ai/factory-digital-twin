@@ -1,52 +1,52 @@
 /**
- * The plan screen: what the planner decided for Maxima and Movie Studio, and why it is better.
+ * The factory plan: the plan the company has in use, as the calculator made it from the moment it
+ * was made (history before that, the plan after it), next to the old way.
  *
- *   1. The answer: both buildings done in N days, M days sooner than the old way; watch either live.
- *   2. Progress: how much of each building is up, day by day, plan vs old way.
- *   3. What limits it (mold use) and what would make it faster (suggested factory changes).
- *   4. Day by day: every mold's castings on a calendar; pick a day for its list of work.
+ *   1. The answer: when each project is done, against the old way and the customer's date.
+ *   2. Make: every mold's castings on a calendar (a row per mold, a column per day).
+ *   3. Deliver: every truck's trips on a timeline. Assemble: what each crane puts up each day.
+ *   4. The day plan: one day's list for each lead (plant, trucks, each site).
  *
- * Opens from the top bar ("Plan"); the planner starts working when the screen first opens.
+ * Opens from the top bar ("Factory plan"). The plan comes from the server (GET /api/company/plans/:id).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowRight, CalendarDays, Check, Clock, Loader2, Play, Plus, Undo2, X } from 'lucide-react';
-import type { MoldKind } from '@/types/factory';
+import { CalendarDays, Clock, Factory, Loader2, Play, Plus, Truck, X } from 'lucide-react';
+import type { FactoryDef, MoldKind } from '@/types/factory';
 import { useTwinStore } from '@/store/useTwinStore';
-import { dayOf, formatClock, MIN_PER_DAY } from '@/lib/time';
-import { sitePieceLabel } from '@/data/sites';
+import { formatClock, MIN_PER_DAY } from '@/lib/time';
 import { moldCode } from '@/ui/lookup';
-import { changeById, type PlanOutcome, type SiteOutcome } from './planner';
+import type { PlanOutcome, SiteOutcome } from './planner';
 import { usePlan } from './usePlan';
 import { PLAN_KIND_LABEL, PLAN_KINDS, siteColor } from './planLook';
 import PeopleView from '@/people/PeopleView';
+import { useCompany } from '@/company/useCompany';
+import { useCompanyUi } from '@/company/useCompanyUi';
+import { useCurrentPlan } from '@/company/usePlans';
+import type { StoredPlan } from '@/company/plans';
+import { dateOfDay, dayOfDate, dayStart, formatDate, worldDay } from '@/company/model';
+import { castsOf, liftsOf, perDay, tripsOf, type Cast, type Trip } from '@/company/schedule';
 import './plan.css';
 
 const START_DAY = 1;
 const days = (n: number) => `${Math.round(n)} ${Math.round(n) === 1 ? 'day' : 'days'}`;
+/** World day of a sim minute (days turn at 05:00, as in the company's world). */
+const dayOf = worldDay;
 
-/** Start planning quietly a few seconds after the app opens, so the plan is ready when asked for. */
-let warmed = false;
-function usePlanAhead() {
-  useEffect(() => {
-    if (warmed) return;
-    warmed = true;
-    const id = window.setTimeout(() => usePlan.getState().status === 'idle' && void usePlan.getState().make(), 4000);
-    return () => window.clearTimeout(id);
-  }, []);
+/** Dates for world days, from the company's start date. */
+function useDates() {
+  const start = useCompany((s) => s.state?.started?.startDate ?? '2026-01-01');
+  const today = useCompany((s) => (s.state ? worldDay(s.state.now) : 1));
+  return { start, today, date: (day: number) => formatDate(dateOfDay(start, day)), short: (day: number) => formatDate(dateOfDay(start, day)).slice(4) };
 }
 
 export default function PlanView() {
-  usePlanAhead();
   const open = useTwinStore((s) => s.planOpen);
-  const status = usePlan((s) => s.status);
-  const make = usePlan((s) => s.make);
   const tab = usePlan((s) => s.tab);
-  // The planner starts the first time the screen opens.
-  useEffect(() => {
-    if (open && status === 'idle') void make();
-  }, [open, status, make]);
-  useEffect(() => {
+  const planRef = useCompany((s) => s.state?.plan ?? null);
+  const plan = useCurrentPlan();
+  const { date } = useDates();
+  useLayoutEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useTwinStore.getState().setPlanOpen(false);
     window.addEventListener('keydown', onKey);
@@ -58,20 +58,57 @@ export default function PlanView() {
       <div className="plan-page">
         <header className="plan-head">
           <div>
-            <h1>Production plan</h1>
+            <h1>Factory plan</h1>
             <p>
-              What the plant should cast each day, in which mold, so Maxima and Movie Studio both finish as soon as possible.
-              Both buildings start from empty sites. <span className="ui-sample">Sample factory</span>
+              What the plant casts each day and in which mold, what the trucks take to each site, and what each crane puts up.
+              {plan && (
+                <>
+                  {' '}
+                  Made on {date(worldDay(plan.madeAt))} by {plan.who === 'claude' ? 'Claude' : `the ${plan.who}`}; {plan.tried} plans tried.
+                </>
+              )}{' '}
+              <span className="ui-sample">Sample factory</span>
             </p>
           </div>
           <button type="button" className="ui-icon-btn plan-close" onClick={() => useTwinStore.getState().setPlanOpen(false)} aria-label="Close the plan" title="Close (Esc)">
             <X size={18} />
           </button>
         </header>
-        <PlanTabs />
-        {status !== 'ready' ? <Planning /> : tab === 'people' ? <PeopleReady /> : <PlanReady />}
+        {!planRef ? (
+          <NoPlan />
+        ) : !plan ? (
+          <section className="plan-card plan-working" aria-live="polite">
+            <Loader2 size={22} className="plan-spin" />
+            <div>
+              <b>Loading the plan…</b>
+            </div>
+          </section>
+        ) : (
+          <>
+            <PlanTabs />
+            {tab === 'people' ? <PeopleView best={plan.outcome} old={plan.old} /> : <PlanReady plan={plan} />}
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+function NoPlan() {
+  return (
+    <section className="plan-card plan-working">
+      <Factory size={22} />
+      <div>
+        <b>No plan yet</b>
+        <span>The factory is empty. Add a project from Buildable and the calculator plans it.</span>
+        <div className="plan-actions">
+          <button type="button" className="ui-btn ui-btn-primary" onClick={() => useCompanyUi.getState().setOpen('new')}>
+            <Plus size={15} />
+            Project
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -90,55 +127,38 @@ function PlanTabs() {
   );
 }
 
-function PeopleReady() {
-  const best = usePlan((s) => s.best)!;
-  const old = usePlan((s) => s.old)!;
-  return <PeopleView best={best} old={old} />;
-}
-
-function Planning() {
-  const { done, total } = usePlan((s) => s.progress);
-  return (
-    <section className="plan-card plan-working" aria-live="polite">
-      <Loader2 size={22} className="plan-spin" />
-      <div>
-        <b>Planning…</b>
-        <span>
-          Trying {total - 1} plans and the old way in the simulation: {done} of {total} done.
-        </span>
-        <i className="plan-progress">
-          <i style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
-        </i>
-      </div>
-    </section>
-  );
-}
-
-function PlanReady() {
-  const best = usePlan((s) => s.best)!;
-  const old = usePlan((s) => s.old)!;
+function PlanReady({ plan }: { plan: StoredPlan }) {
+  const factory = useTwinStore((s) => s.factory);
+  const { today } = useDates();
+  const best = plan.outcome;
+  const old = plan.old;
+  const last = Math.max(today, best.doneAt ? dayOf(best.doneAt) : dayOf(best.days * MIN_PER_DAY));
   const [day, setDay] = useState<number | null>(null);
+  const casts = useMemo(() => castsOf(best, factory), [best, factory]);
+  const trips = useMemo(() => tripsOf(best, factory), [best, factory]);
   return (
     <>
-      <Answer best={best} old={old} />
+      <Answer plan={plan} />
       <section className="plan-card">
-        <SectionTitle title="Progress" aside="share of each building installed, by day" />
-        <ProgressChart best={best} old={old} />
+        <SectionTitle title="Make" aside="each mold, each day: which piece (click a day for its list)" />
+        <MoldCalendar plan={best} casts={casts} last={last} day={day ?? today} onDay={setDay} />
       </section>
-      <div className="plan-two">
-        <section className="plan-card">
-          <SectionTitle title="What limits it" aside="how busy each kind of mold is" />
-          <MoldUse best={best} old={old} />
-        </section>
-        <section className="plan-card">
-          <SectionTitle title="Make it faster" aside="changes to the factory, tried in the simulation" />
-          <Suggestions />
-        </section>
-      </div>
       <section className="plan-card">
-        <SectionTitle title="Day by day" aside="every mold's castings; click a day to see its work" />
-        <MoldCalendar plan={best} day={day} onDay={setDay} />
-        <DayWork plan={best} day={day ?? firstBusyDay(best)} />
+        <SectionTitle title="Deliver" aside="each truck's trips: which pieces to which site" />
+        <TruckTimeline trips={trips} last={last} day={day ?? today} onDay={setDay} factory={factory} />
+      </section>
+      <section className="plan-card">
+        <SectionTitle title="Assemble" aside="share of each building installed, by day: plan and the old way" />
+        <ProgressChart best={best} old={old} />
+        <CraneDays plan={best} last={last} day={day ?? today} onDay={setDay} factory={factory} />
+      </section>
+      <section className="plan-card" id="plan-day">
+        <SectionTitle title="Day plan" aside="the list for each lead" />
+        <DayPlan plan={best} casts={casts} trips={trips} day={day ?? today} onDay={setDay} last={last} />
+      </section>
+      <section className="plan-card">
+        <SectionTitle title="What limits it" aside="how busy each kind of mold is, from the day the plan was made" />
+        <MoldUse best={best} old={old} />
       </section>
     </>
   );
@@ -155,47 +175,44 @@ function SectionTitle({ title, aside }: { title: string; aside?: string }) {
 
 // --- 1. The answer ---------------------------------------------------------------------------
 
-function Answer({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
-  const applied = usePlan((s) => s.applied);
-  const saved = old.days - best.days;
-  const watch = (way: 'plan' | 'old') => {
+function Answer({ plan }: { plan: StoredPlan }) {
+  const best = plan.outcome;
+  const old = plan.old;
+  const projects = useCompany((s) => s.state?.projects ?? []);
+  const { start, date } = useDates();
+  const saved = old.doneAt !== null && best.doneAt !== null ? (old.doneAt - best.doneAt) / MIN_PER_DAY : 0;
+  const watch = () => {
     const s = useTwinStore.getState();
-    s.setLive(way, { setup: best.setup, policy: way === 'plan' ? best.policy : null });
     s.setPlanOpen(false);
     s.setMapOpen(true);
+    s.setSpeed(300);
+    s.play();
   };
+  const fin = (s?: SiteOutcome) => (s?.finishAt == null ? 'not done' : date(dayOf(s.finishAt)));
   return (
     <section className="plan-card plan-answer">
       <div className="plan-answer-main">
-        <span className="plan-eyebrow">Both buildings done in</span>
-        <b className="plan-big">{days(best.days)}</b>
+        <span className="plan-eyebrow">{best.sites.length > 1 ? 'Every project done on' : `${best.sites[0]?.name ?? 'The project'} done on`}</span>
+        <b className="plan-big">{best.doneAt ? date(dayOf(best.doneAt)) : 'not done'}</b>
         <span className="plan-vs">
-          The old way takes {days(old.days)}.{' '}
+          The old way: {old.doneAt ? date(dayOf(old.doneAt)) : 'not done'}.{' '}
           {saved >= 0.5 ? <em className="plan-good">{days(saved)} sooner</em> : <em>about the same</em>}
         </span>
         <ol className="plan-how">
           <li>
-            <b>Sites:</b> the whole building, step by step: foundations, columns, beams, roof.
+            <b>Sites:</b> each building goes up step by step: foundations, columns, beams, roof.
           </li>
           <li>
-            <b>Plant:</b> each kind of mold makes its own pieces in that order, as late as it can and still be on time.
+            <b>Plant:</b> each kind of mold makes its own pieces in the order the cranes need them, as late as it can and still be on time.
           </li>
           <li>
-            <b>{limitLabel(best)}</b> are the slowest, so they start on day 1; otherwise the last step would wait.
+            <b>Projects already in</b> keep their plan; a new one is fitted in around them. <b>{limitLabel(best)}</b> are the busiest.
           </li>
         </ol>
-        {applied.length > 0 && (
-          <span className="plan-applied-note">
-            With {applied.map((id) => changeById(id)?.label.toLowerCase()).join(' and ')}.
-          </span>
-        )}
         <div className="plan-actions">
-          <button type="button" className="ui-btn ui-btn-primary" onClick={() => watch('plan')}>
+          <button type="button" className="ui-btn ui-btn-primary" onClick={watch}>
             <Play size={15} />
             Watch the plan
-          </button>
-          <button type="button" className="ui-btn" onClick={() => watch('old')}>
-            Watch the old way
           </button>
         </div>
       </div>
@@ -208,10 +225,21 @@ function Answer({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
           </tr>
         </thead>
         <tbody>
-          {best.sites.map((s, k) => {
-            const o = old.sites[k]!;
+          {best.sites.map((s) => {
+            const o = old.sites.find((x) => x.id === s.id);
+            const p = projects.find((x) => x.id === s.id);
+            const due = p?.customerDate ? dayOfDate(start, p.customerDate) : null;
+            const late = due !== null && s.finishAt !== null ? dayOf(s.finishAt) - due : null;
             return (
-              <SiteRows key={s.id} plan={s} old={o} />
+              <SiteRows
+                key={s.id}
+                plan={s}
+                old={o}
+                fin={fin}
+                due={p?.customerDate ? formatDate(p.customerDate) : null}
+                late={late}
+                oldLate={due !== null && o?.finishAt != null ? dayOf(o.finishAt) - due : null}
+              />
             );
           })}
           <tr className="plan-site-name">
@@ -244,35 +272,53 @@ function limitLabel(o: PlanOutcome): string {
   return PLAN_KIND_LABEL[k] ?? 'The busiest molds';
 }
 
-function SiteRows({ plan, old }: { plan: SiteOutcome; old: SiteOutcome }) {
-  const fin = (s: SiteOutcome) => (s.finishAt === null ? 'not done' : `Day ${dayOf(s.finishAt)}`);
+function SiteRows({
+  plan,
+  old,
+  fin,
+  due,
+  late,
+  oldLate,
+}: {
+  plan: SiteOutcome;
+  old?: SiteOutcome;
+  fin(s?: SiteOutcome): string;
+  due: string | null;
+  late: number | null;
+  oldLate: number | null;
+}) {
+  const verdict = (n: number | null) =>
+    n === null ? null : n > 0 ? <small className="plan-late">{days(n)} late</small> : <small className="plan-ontime">on time</small>;
   return (
     <>
       <tr className="plan-site-name">
         <th colSpan={3}>
           <i style={{ background: siteColor(plan.id) }} />
           {plan.name}
+          {due && <small> · customer's date {due}</small>}
         </th>
       </tr>
       <tr>
         <td>Finished</td>
         <td>
-          <b>{fin(plan)}</b>
+          <b>{fin(plan)}</b> {verdict(late)}
         </td>
-        <td>{fin(old)}</td>
+        <td>
+          {fin(old)} {verdict(oldLate)}
+        </td>
       </tr>
       <tr>
         <td title="Hours the site crane stood idle because its next pieces were still at the plant">Crane waiting for pieces</td>
         <td>
           <b>{Math.round(plan.waitedHours)} h</b>
         </td>
-        <td>{Math.round(old.waitedHours)} h</td>
+        <td>{old ? Math.round(old.waitedHours) : '—'} h</td>
       </tr>
     </>
   );
 }
 
-// --- 2. Progress chart -----------------------------------------------------------------------
+// --- Charts ----------------------------------------------------------------------------------
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
   const ref = useRef<T>(null);
@@ -313,12 +359,13 @@ function SiteLegend({ sites }: { sites: { id: string; name: string }[] }) {
 function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
   const [box, W] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
+  const { date, short } = useDates();
   const lastDay = Math.max(...[best, old].flatMap((o) => o.sites.map((s) => (s.finishAt ? dayOf(s.finishAt) : dayOf(o.days * MIN_PER_DAY)))));
   const series = useMemo(
     () =>
-      best.sites.flatMap((s, k) => [
+      best.sites.flatMap((s) => [
         { id: s.id, name: s.name, way: 'plan' as const, v: progressByDay(s, lastDay) },
-        { id: s.id, name: s.name, way: 'old' as const, v: progressByDay(old.sites[k]!, lastDay) },
+        { id: s.id, name: s.name, way: 'old' as const, v: progressByDay(old.sites.find((o) => o.id === s.id) ?? s, lastDay) },
       ]),
     [best, old, lastDay],
   );
@@ -328,7 +375,7 @@ function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
   const x = (i: number) => m.l + (i / n) * (W - m.l - m.r);
   const y = (v: number) => m.t + (1 - v) * (H - m.t - m.b);
   const path = (v: number[]) => v.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join('');
-  const ticks = Array.from({ length: n + 1 }, (_, i) => i).filter((i) => i % (n > 30 ? 5 : 2) === 0);
+  const ticks = Array.from({ length: n + 1 }, (_, i) => i).filter((i) => i % (n > 30 ? 7 : 3) === 0);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const i = Math.round(((e.clientX - r.left - m.l) / (W - m.l - m.r)) * n);
@@ -362,7 +409,7 @@ function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
         ))}
         {ticks.map((i) => (
           <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="plan-axis">
-            {i === 0 ? 'Start' : `Day ${START_DAY + i - 1}`}
+            {i === 0 ? 'Start' : short(START_DAY + i - 1)}
           </text>
         ))}
         {series.map((s) => (
@@ -388,7 +435,7 @@ function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
       </svg>
       {hover !== null && (
         <div className="plan-tip" style={{ left: Math.min(W - 190, Math.max(0, x(hover) + 12)) }}>
-          <b>{hover === 0 ? 'At the start' : `End of day ${START_DAY + hover - 1}`}</b>
+          <b>{hover === 0 ? 'At the start' : `End of ${date(START_DAY + hover - 1)}`}</b>
           {best.sites.map((s) => {
             const p = series.find((q) => q.id === s.id && q.way === 'plan')!.v[hover] ?? 1;
             const o = series.find((q) => q.id === s.id && q.way === 'old')!.v[hover] ?? 1;
@@ -405,7 +452,7 @@ function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
   );
 }
 
-// --- 3. Limits and suggestions ---------------------------------------------------------------
+// --- Limits ---------------------------------------------------------------------------------
 
 function MoldUse({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
   const kinds = PLAN_KINDS.filter((k) => best.moldUse[k] !== undefined);
@@ -443,107 +490,63 @@ function MoldUse({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
   );
 }
 
-function Suggestions() {
-  const suggestions = usePlan((s) => s.suggestions);
-  const applied = usePlan((s) => s.applied);
-  const { apply, remove } = usePlan.getState();
-  const sorted = [...suggestions].sort((a, b) => (b.days ?? -99) - (a.days ?? -99));
+// --- Day columns shared by the calendars -----------------------------------------------------
+
+const LABEL_W = 52;
+
+/** Day columns from Day 1 to `last`: x of a sim minute, the day under the pointer, today shaded. */
+function useDays(W: number, last: number) {
+  const n = Math.max(1, last - START_DAY + 1);
+  const dayW = Math.max(6, (W - LABEL_W - 4) / n);
+  const x0 = dayStart(START_DAY);
+  const x = (t: number) => LABEL_W + ((t - x0) / MIN_PER_DAY) * dayW;
+  return { n, dayW, x };
+}
+
+/** "12" for a day of the month; "1 Dec" on the first of a month (or with `month`). */
+function dayLabel(short: string, month: boolean): string {
+  const [dm] = short.split(' ');
+  return month || dm === '1' ? short : dm!;
+}
+
+function DayColumns({ W, H, last, day, onDay, top = 16 }: { W: number; H: number; last: number; day: number; onDay(d: number): void; top?: number }) {
+  const { n, dayW } = useDays(W, last);
+  const { today, short } = useDates();
+  const every = dayW >= 22 ? 1 : dayW >= 11 ? 2 : 7;
   return (
-    <div className="plan-sugg">
-      {applied.length > 0 && (
-        <div className="plan-applied">
-          {applied.map((id) => (
-            <span key={id} className="plan-chip">
-              <Check size={13} />
-              {changeById(id)?.label}
-              <button type="button" onClick={() => remove(id)} aria-label={`Undo: ${changeById(id)?.label}`} title="Undo">
-                <Undo2 size={13} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <ul>
-        {sorted.map((s) => (
-          <li key={s.id}>
-            <span className="plan-sugg-label">{s.label}</span>
-            <span className={clsx('plan-sugg-days', s.days !== null && s.days >= 0.5 && 'is-good')}>
-              {s.days === null ? (
-                <Loader2 size={14} className="plan-spin" />
-              ) : s.days >= 0.5 ? (
-                `${days(s.days)} sooner`
-              ) : (
-                'no faster'
-              )}
-            </span>
-            <button type="button" className="ui-btn" disabled={s.days === null || s.days < 0.5} onClick={() => apply(s.id)}>
-              <Plus size={14} />
-              Add
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="plan-note">Each change is tried on top of the current plan. Adding one plans again with it.</p>
-    </div>
+    <>
+      {Array.from({ length: n }, (_, i) => START_DAY + i).map((d) => (
+        <g key={d} onClick={() => onDay(d)} className="plan-cal-day">
+          <rect
+            x={LABEL_W + (d - START_DAY) * dayW}
+            y={0}
+            width={dayW}
+            height={H}
+            className={clsx('plan-cal-col', d === day && 'is-sel', d % 2 === 0 && 'is-even', d < today && 'is-past')}
+          />
+          {(d - START_DAY) % every === 0 && (
+            <text x={LABEL_W + (d - START_DAY + 0.5) * dayW} y={11} textAnchor="middle" className="plan-axis">
+              {dayLabel(short(d), d === START_DAY || every === 7)}
+            </text>
+          )}
+        </g>
+      ))}
+      <line x1={LABEL_W + (today - START_DAY) * dayW} x2={LABEL_W + (today - START_DAY) * dayW} y1={top - 2} y2={H} className="plan-today" />
+    </>
   );
 }
 
-// --- 4. Day by day ---------------------------------------------------------------------------
+// --- Make: the mold calendar -----------------------------------------------------------------
 
-interface Cast {
-  site: string;
-  siteName: string;
-  i: number;
-  mark: string;
-  kind: string;
-  mold: string;
-  from: number;
-  to: number;
-}
-
-function castsOf(plan: PlanOutcome): Cast[] {
-  const sites = useTwinStore.getState().factory.sites ?? [];
-  const out: Cast[] = [];
-  for (const s of plan.sites) {
-    const def = sites.find((d) => d.id === s.id);
-    s.mold.forEach((m, i) => {
-      const a = s.castAt[i];
-      if (!m || a == null) return;
-      const p = def?.pieces[i];
-      out.push({
-        site: s.id,
-        siteName: s.name,
-        i,
-        mark: p?.mark ?? `#${i}`,
-        kind: p ? sitePieceLabel[p.kind] : '',
-        mold: m,
-        from: a,
-        to: s.stackedAt[i] ?? a + 12 * 60,
-      });
-    });
-  }
-  return out;
-}
-
-/** The first day anything is cast (the day the day list opens on). */
-function firstBusyDay(plan: PlanOutcome): number {
-  let first = Infinity;
-  for (const s of plan.sites) for (const t of s.castAt) if (t !== null && t < first) first = t;
-  return Number.isFinite(first) ? dayOf(first) : START_DAY;
-}
-
-function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | null; onDay(d: number): void }) {
+function MoldCalendar({ plan, casts, last, day, onDay }: { plan: PlanOutcome; casts: Cast[]; last: number; day: number; onDay(d: number): void }) {
   const [box, W] = useWidth<HTMLDivElement>();
-  const casts = useMemo(() => castsOf(plan), [plan]);
+  const broken = useCompany((s) => s.state?.broken ?? []);
   const molds = useMemo(() => {
     const used = new Set(casts.map((c) => c.mold));
     return PLAN_KINDS.flatMap((k) =>
       Array.from({ length: plan.moldCount[k] }, (_, i) => `${k}-${i + 1}`).filter((id) => used.has(id) || plan.moldUse[k] !== undefined),
     );
   }, [casts, plan]);
-  const last = plan.doneAt ? dayOf(plan.doneAt) : dayOf(plan.days * MIN_PER_DAY);
-  const n = last - START_DAY + 1;
-  const L = 46;
   const rowH = 13;
   const groupHead = 20;
   const kindOf = (id: string) => PLAN_KINDS.find((k) => id.startsWith(`${k}-`))!;
@@ -551,7 +554,6 @@ function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | n
   let prevKind: MoldKind | null = null;
   const rows = molds.map((id) => {
     const k = kindOf(id);
-    // Each kind of mold gets a heading line of its own.
     if (k !== prevKind) yy += groupHead;
     const row = { id, kind: k, y: yy, first: k !== prevKind };
     prevKind = k;
@@ -559,27 +561,17 @@ function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | n
     return row;
   });
   const H = yy + 6;
-  const dayW = Math.max(6, (W - L - 4) / n);
-  const x = (t: number) => L + ((t - (START_DAY - 1) * MIN_PER_DAY) / MIN_PER_DAY) * dayW;
+  const { x } = useDays(W, last);
+  const { date } = useDates();
   const rowOf = new Map(rows.map((r) => [r.id, r]));
-  const sel = day ?? firstBusyDay(plan);
   return (
     <div className="plan-cal" ref={box}>
       <div className="plan-legend">
         <SiteLegend sites={plan.sites} />
-        <span>Each block is one piece in its mold, from casting to demolding.</span>
+        <span>Each block is one piece in its mold, from casting to demolding. Shaded days are past.</span>
       </div>
       <svg width={W} height={H} role="img" aria-label="Castings per mold and day">
-        {Array.from({ length: n }, (_, i) => START_DAY + i).map((d) => (
-          <g key={d} onClick={() => onDay(d)} className="plan-cal-day">
-            <rect x={L + (d - START_DAY) * dayW} y={0} width={dayW} height={H} className={clsx('plan-cal-col', d === sel && 'is-sel', d % 2 === 0 && 'is-even')} />
-            {(n <= 40 || d % 2 === 0) && (
-              <text x={L + (d - START_DAY + 0.5) * dayW} y={11} textAnchor="middle" className="plan-axis">
-                {d}
-              </text>
-            )}
-          </g>
-        ))}
+        <DayColumns W={W} H={H} last={last} day={day} onDay={onDay} />
         {rows
           .filter((r) => r.first)
           .map((r) => (
@@ -588,8 +580,9 @@ function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | n
             </text>
           ))}
         {rows.map((r) => (
-          <text key={r.id} x={0} y={r.y + 9} className="plan-cal-mold">
+          <text key={r.id} x={0} y={r.y + 9} className={clsx('plan-cal-mold', broken.includes(r.id) && 'is-broken')}>
             {moldCode(r.id)}
+            {broken.includes(r.id) ? ' ✕' : ''}
           </text>
         ))}
         {casts.map((c) => {
@@ -598,21 +591,11 @@ function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | n
           const a = x(c.from);
           const b = Math.max(a + 2, x(c.to) - 1);
           return (
-            <rect
-              key={`${c.site}-${c.i}`}
-              x={a}
-              y={r.y + 1}
-              width={b - a}
-              height={rowH - 3}
-              rx={2}
-              fill={siteColor(c.site)}
-              className="plan-cal-cast"
-              onClick={() => onDay(dayOf(c.from))}
-            >
+            <rect key={`${c.site}-${c.i}`} x={a} y={r.y + 1} width={b - a} height={rowH - 3} rx={2} fill={siteColor(c.site)} className="plan-cal-cast" onClick={() => onDay(dayOf(c.from))}>
               <title>
-                {c.mark} · {c.kind} for {c.siteName}
+                {c.mark} · {c.kind}
                 {'\n'}
-                {moldCode(c.mold)} · cast day {dayOf(c.from)} {formatClock(c.from)}, out day {dayOf(c.to)} {formatClock(c.to)}
+                {moldCode(c.mold)} · cast {date(dayOf(c.from))} {formatClock(c.from)}, out {date(dayOf(c.to))} {formatClock(c.to)}
               </title>
             </rect>
           );
@@ -622,66 +605,199 @@ function MoldCalendar({ plan, day, onDay }: { plan: PlanOutcome; day: number | n
   );
 }
 
-function DayWork({ plan, day }: { plan: PlanOutcome; day: number }) {
-  const sites = useTwinStore((s) => s.factory.sites ?? []);
-  const inDay = (t: number | null) => t !== null && dayOf(t) === day;
-  const lists = plan.sites.map((s) => {
-    const def = sites.find((d) => d.id === s.id);
-    const items = (arr: (number | null)[]) =>
-      arr.flatMap((t, i) => (inDay(t) ? [{ i, t: t!, mark: def?.pieces[i]?.mark ?? `#${i}`, kind: def ? sitePieceLabel[def.pieces[i]!.kind] : '', mold: s.mold[i] }] : []));
-    const fromPlant = (x: { i: number }) => def?.pieces[x.i]?.source === 'factory';
-    const delivered = items(s.deliveredAt);
-    return {
-      s,
-      cast: items(s.castAt).filter((x) => x.mold),
-      delivered: delivered.filter(fromPlant),
-      steel: delivered.filter((x) => !fromPlant(x)).length,
-      installed: items(s.installedAt),
-    };
-  });
-  const total = (k: 'cast' | 'delivered' | 'installed') => lists.reduce((n, l) => n + l[k].length, 0);
-  const steel = lists.reduce((n, l) => n + l.steel, 0);
-  const cols: { key: 'cast' | 'delivered' | 'installed'; title: string; icon: React.ReactNode }[] = [
-    { key: 'cast', title: 'Cast at the plant', icon: <CalendarDays size={14} /> },
-    { key: 'delivered', title: 'Delivered from the plant', icon: <ArrowRight size={14} /> },
-    { key: 'installed', title: 'Installed', icon: <Check size={14} /> },
-  ];
+// --- Deliver: the truck timeline -------------------------------------------------------------
+
+function TruckTimeline({ trips, last, day, onDay, factory }: { trips: Trip[]; last: number; day: number; onDay(d: number): void; factory: FactoryDef }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const { x } = useDays(W, last);
+  const { date } = useDates();
+  const trucks = useMemo(() => [...new Set(trips.map((t) => t.truck))].sort(), [trips]);
+  const name = (id: string) => factory.trucks.find((t) => t.id === id)?.name ?? id;
+  const rowH = 18;
+  const H = 22 + trucks.length * rowH + 4;
+  const siteName = (id: string) => factory.sites?.find((s) => s.id === id)?.name ?? id;
+  if (!trips.length) return <p className="plan-note">No trips yet.</p>;
+  return (
+    <div className="plan-cal" ref={box}>
+      <div className="plan-legend">
+        <span>Each block is one trip: loaded and out to the site (solid), back to the plant (pale). {trips.length} trips.</span>
+      </div>
+      <svg width={W} height={H} role="img" aria-label="Truck trips per day">
+        <DayColumns W={W} H={H} last={last} day={day} onDay={onDay} />
+        {trucks.map((tr, k) => (
+          <text key={tr} x={0} y={22 + k * rowH + 12} className="plan-cal-mold">
+            {name(tr)}
+          </text>
+        ))}
+        {trips.map((t) => {
+          const k = trucks.indexOf(t.truck);
+          const y = 22 + k * rowH + 2;
+          const a = x(t.leave);
+          const b = Math.max(a + 2, x(t.arrive));
+          const c = Math.max(b + 1, x(t.back));
+          return (
+            <g key={`${t.truck}-${t.arrive}`} onClick={() => onDay(dayOf(t.leave))} className="plan-trip">
+              <rect x={a} y={y} width={b - a} height={rowH - 5} rx={2} fill={siteColor(t.site)} />
+              <rect x={b} y={y} width={c - b} height={rowH - 5} rx={2} fill={siteColor(t.site)} opacity={0.3} />
+              <title>
+                {name(t.truck)} to {siteName(t.site)} · {t.pieces.length} pieces, {t.tonnes.toFixed(1)} t{'\n'}
+                leaves {date(dayOf(t.leave))} {formatClock(t.leave)}, arrives {formatClock(t.arrive)}{'\n'}
+                {t.pieces.map((p) => p.mark).join(', ')}
+              </title>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// --- Assemble: what each crane puts up each day ----------------------------------------------
+
+function CraneDays({ plan, last, day, onDay, factory }: { plan: PlanOutcome; last: number; day: number; onDay(d: number): void; factory: FactoryDef }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const { x, dayW } = useDays(W, last);
+  const lifts = useMemo(() => liftsOf(plan, factory), [plan, factory]);
+  const rows = plan.sites.map((s) => ({ s, days: perDay(lifts.filter((l) => l.site === s.id), (l) => l.at, last) }));
+  const max = Math.max(1, ...rows.flatMap((r) => r.days.map((d) => d.length)));
+  const rowH = 34;
+  const H = 22 + rows.length * (rowH + 6);
+  return (
+    <div className="plan-cal plan-cranes" ref={box}>
+      <div className="plan-legend">
+        <span>Pieces each site's crane (and in-situ crew) puts in, per day. Taller = more.</span>
+      </div>
+      <svg width={W} height={H} role="img" aria-label="Pieces installed per site and day">
+        <DayColumns W={W} H={H} last={last} day={day} onDay={onDay} />
+        {rows.map((r, k) => {
+          const y0 = 22 + k * (rowH + 6);
+          return (
+            <g key={r.s.id}>
+              <text x={0} y={y0 + rowH / 2 + 4} className="plan-cal-mold">
+                {r.s.name.split(' ')[0]}
+              </text>
+              {r.days.map((list, d) => {
+                if (!list.length) return null;
+                const h = Math.max(2, (list.length / max) * rowH);
+                return (
+                  <rect key={d} x={x(dayStart(d + 1)) + 1} y={y0 + rowH - h} width={Math.max(2, dayW - 2)} height={h} fill={siteColor(r.s.id)} rx={1}>
+                    <title>
+                      {r.s.name}: {list.length} pieces installed
+                    </title>
+                  </rect>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// --- The day plan ----------------------------------------------------------------------------
+
+function DayPlan({ plan, casts, trips, day, onDay, last }: { plan: PlanOutcome; casts: Cast[]; trips: Trip[]; day: number; onDay(d: number): void; last: number }) {
+  const factory = useTwinStore((s) => s.factory);
+  const { date, today } = useDates();
+  const inDay = (t: number | null | undefined) => t != null && dayOf(t) === day;
+  const dayCasts = casts.filter((c) => inDay(c.from));
+  const dayTrips = trips.filter((t) => inDay(t.leave));
+  const lifts = liftsOf(plan, factory).filter((l) => inDay(l.at));
+  const truckName = (id: string) => factory.trucks.find((t) => t.id === id)?.name ?? id;
+  const siteName = (id: string) => factory.sites?.find((s) => s.id === id)?.name ?? id;
+  const when = day < today ? 'what happened' : day === today ? 'today' : 'planned';
   return (
     <div className="plan-day">
       <div className="plan-day-head">
-        <b>Day {day}</b>
+        <button type="button" className="ui-icon-btn" onClick={() => onDay(Math.max(START_DAY, day - 1))} aria-label="Day before" disabled={day <= START_DAY}>
+          ‹
+        </button>
+        <b>{date(day)}</b>
+        <button type="button" className="ui-icon-btn" onClick={() => onDay(Math.min(last, day + 1))} aria-label="Day after" disabled={day >= last}>
+          ›
+        </button>
         <span>
-          {total('cast')} cast · {total('delivered')} delivered · {total('installed')} installed
+          {when} · {dayCasts.length} cast · {dayTrips.length} trips · {lifts.length} installed
         </span>
+        {day !== today && (
+          <button type="button" className="ui-btn" onClick={() => onDay(today)}>
+            Today
+          </button>
+        )}
       </div>
       <div className="plan-day-cols">
-        {cols.map((c) => (
-          <div key={c.key} className="plan-day-col">
-            <h3>
-              {c.icon}
-              {c.title} <small>{total(c.key)}</small>
-            </h3>
-            <ul>
-              {lists
-                .flatMap((l) => l[c.key].map((x) => ({ ...x, site: l.s })))
-                .sort((a, b) => a.t - b.t)
-                .map((x) => (
-                  <li key={`${x.site.id}-${x.i}`}>
-                    <i style={{ background: siteColor(x.site.id) }} title={x.site.name} />
-                    <b>{x.mark}</b>
-                    <span>{x.kind}</span>
-                    {c.key === 'cast' && x.mold && <code>{moldCode(x.mold)}</code>}
+        <div className="plan-day-col">
+          <h3>
+            <CalendarDays size={14} />
+            Plant lead: cast <small>{dayCasts.length}</small>
+          </h3>
+          <ul>
+            {dayCasts.map((c) => (
+              <li key={`${c.site}-${c.i}`}>
+                <i style={{ background: siteColor(c.site) }} title={siteName(c.site)} />
+                <b>{c.mark}</b>
+                <span>{c.kind}</span>
+                <code>{moldCode(c.mold)}</code>
+                <time>
+                  <Clock size={11} />
+                  {formatClock(c.from)}
+                </time>
+              </li>
+            ))}
+            {!dayCasts.length && <li className="plan-empty">Nothing to cast</li>}
+          </ul>
+        </div>
+        <div className="plan-day-col">
+          <h3>
+            <Truck size={14} />
+            Transport: trips <small>{dayTrips.length}</small>
+          </h3>
+          <ul>
+            {dayTrips.map((t) => (
+              <li key={`${t.truck}-${t.arrive}`} title={t.pieces.map((p) => p.mark).join(', ')}>
+                <i style={{ background: siteColor(t.site) }} title={siteName(t.site)} />
+                <b>{truckName(t.truck)}</b>
+                <span>
+                  {t.pieces.length} to {siteName(t.site)}
+                </span>
+                <time>
+                  <Clock size={11} />
+                  {formatClock(t.leave)}
+                </time>
+              </li>
+            ))}
+            {!dayTrips.length && <li className="plan-empty">No trips</li>}
+          </ul>
+        </div>
+        {plan.sites.map((s) => {
+          const list = lifts.filter((l) => l.site === s.id);
+          return (
+            <div key={s.id} className="plan-day-col">
+              <h3>
+                <i className="plan-day-dot" style={{ background: siteColor(s.id) }} />
+                {s.name} lead: install <small>{list.length}</small>
+              </h3>
+              <ul>
+                {list.map((l) => (
+                  <li key={l.i}>
+                    <i style={{ background: siteColor(s.id) }} />
+                    <b>{l.mark}</b>
+                    <span>
+                      {l.kind}
+                      {l.source === 'supplier' ? ' (steel)' : l.source === 'site' ? ' (cast on site)' : ''}
+                    </span>
                     <time>
                       <Clock size={11} />
-                      {formatClock(x.t)}
+                      {formatClock(l.at)}
                     </time>
                   </li>
                 ))}
-              {total(c.key) === 0 && <li className="plan-empty">Nothing this day</li>}
-            </ul>
-            {c.key === 'delivered' && steel > 0 && <p className="plan-day-more">+ {steel} steel items from the steel supplier</p>}
-          </div>
-        ))}
+                {!list.length && <li className="plan-empty">Nothing to install</li>}
+              </ul>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

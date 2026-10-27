@@ -77,8 +77,9 @@ export interface SiteOutcome {
   stackedAt: (number | null)[];
   deliveredAt: (number | null)[];
   installedAt: (number | null)[];
-  /** The truck that brought each plant piece. */
+  /** The truck that brought each plant piece, and when it was loaded. */
   truck?: (string | null)[];
+  shippedAt?: (number | null)[];
 }
 
 export interface PlanOutcome {
@@ -234,6 +235,7 @@ export function outcomeOf(snap: SimSnapshot, defs: readonly SiteDef[], setup: Pl
       deliveredAt: [...st.deliveredAt],
       installedAt: [...st.installedAt],
       truck: st.truck ? [...st.truck] : undefined,
+      shippedAt: st.shippedAt ? [...st.shippedAt] : undefined,
     };
   });
   const done = sites.every((s) => s.finishAt !== null) ? Math.max(...sites.map((s) => s.finishAt!)) : null;

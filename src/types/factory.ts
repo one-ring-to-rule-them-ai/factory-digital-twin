@@ -461,6 +461,8 @@ export interface SiteState {
   mold: readonly (string | null)[];
   /** The truck that brought each plant piece (optional: older snapshots). */
   truck?: readonly (string | null)[];
+  /** When each plant piece was loaded onto its truck. */
+  shippedAt?: readonly (number | null)[];
   factoryId: readonly (string | null)[];
   /** True for pieces made / delivered / installed before the twin started. */
   before: readonly boolean[];

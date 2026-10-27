@@ -52,6 +52,8 @@ export const C = {
   minLoadShare: 0.7,
   /** ...or when the next delivery window would be too late for the earliest piece (plus this margin). */
   lastChanceMarginMin: 45,
+  /** Planned sites: hold a part load at most this long before the crane needs its first piece. */
+  planHoldMin: 3 * 60,
   /** On-time delivery is measured over pieces that came due in this window. */
   onTimeWindowMin: 5 * 1440,
   /** No casting starts this close to the end of a shift (a pour is never left half done). */

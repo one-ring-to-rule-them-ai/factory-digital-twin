@@ -101,6 +101,21 @@ app's world is are added to it; otherwise it is played again from Day 1. The map
 switch show only the sites whose project has come in. "Next day" (the SIMULATED tag) has the
 simulator run the world one day on. The state is re-read every 3 s (`pollCompany`).
 
+**The three plans** (`src/company/schedule.ts`, from a `StoredPlan`'s outcome): make (`castsOf`:
+each mold, each day, which piece), deliver (`tripsOf`: each truck's trips, pieces and tonnes to which
+site; from `SiteRt.truck` / `shippedAt`), assemble (`liftsOf`: each crane's pieces in order). The
+calculator times all three in the simulation; the world follows them exactly (the app's world is
+checked against the plan piece by piece). Trucks to a site with a plan wait up to `C.planHoldMin`
+for a fuller load unless the crane needs the pieces sooner. Each plan keeps the full old-way
+outcome from the same world (`StoredPlan.old`) to compare against.
+
+**Factory plan screen** (`src/plan/PlanView.tsx`, top bar "Factory plan"): the plan in use
+(`useCurrentPlan`, GET /plans/:id): the answer (each project's date vs the old way and the
+customer's date), Make (the mold calendar), Deliver (the truck timeline), Assemble (progress plan vs
+old way and pieces per crane per day), the Day plan (one day's list per lead: plant, transport, each
+site; today by default) and mold use; People & cost as before. Past days are shaded, today is the
+orange line.
+
 The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
 `company.started` event starts an empty company (the state is built from the newest one).
