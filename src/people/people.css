@@ -1,0 +1,258 @@
+/* People & cost tab. Builds on plan.css (cards, section titles). */
+
+.plan-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.plan-tabs button {
+  padding: 8px 14px 9px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.plan-tabs button:hover {
+  color: var(--ink);
+}
+.plan-tabs button.is-on {
+  color: var(--ink);
+  border-bottom-color: var(--orange);
+}
+
+.ppl-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.ppl-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ppl-stat b {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ppl-stat.is-big b {
+  font-size: 32px;
+}
+.ppl-stat small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.ppl-good {
+  font-style: normal;
+  font-weight: 800;
+  color: #2d6b42;
+}
+
+.ppl-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: 1px;
+}
+
+.ppl-bill,
+.ppl-roles {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.ppl-bill th,
+.ppl-bill td {
+  padding: 7px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.ppl-bill thead th,
+.ppl-roles thead th {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule-strong);
+}
+.ppl-bill tbody th {
+  text-align: left;
+  font-weight: 800;
+}
+.ppl-bill tbody th i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+.ppl-bill td {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.ppl-bill td small,
+.ppl-old {
+  color: var(--muted);
+}
+.ppl-bill td b {
+  font-size: 14px;
+}
+
+.ppl-roles th,
+.ppl-roles td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+.ppl-roles .is-num {
+  text-align: right;
+  white-space: nowrap;
+}
+.ppl-roles td:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ppl-roles td:first-child small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ppl-roles td.is-num {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.ppl-dim {
+  color: var(--muted);
+}
+.ppl-group th,
+.ppl-group td {
+  padding-top: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--paper-2);
+}
+.ppl-roles tfoot th,
+.ppl-roles tfoot td {
+  padding-top: 10px;
+  border-bottom: 0;
+  font-size: 13px;
+}
+.ppl-roles tfoot td b {
+  font-size: 15px;
+}
+.ppl-roles tr.is-changed td:first-child b::after {
+  content: ' · changed';
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--orange-ink);
+}
+
+/* People: − n + */
+.ppl-step {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.ppl-step button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ppl-step button:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.ppl-step b {
+  min-width: 26px;
+  text-align: center;
+  font-size: 13px;
+}
+/* Rate: ₾ [ 12 ] */
+.ppl-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.ppl-rate input {
+  width: 64px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--mono);
+  text-align: right;
+}
+.ppl-rate input:focus {
+  outline: 2px solid var(--orange);
+  outline-offset: -1px;
+}
+
+.ppl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+@media (max-width: 900px) {
+  .ppl-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ppl-bill {
+    display: block;
+    overflow-x: auto;
+  }
+}
+html.is-mobile .ppl-step button {
+  width: 40px;
+  height: 40px;
+}
+html.is-mobile .ppl-rate input {
+  height: 40px;
+  font-size: 15px;
+}
+html.is-mobile .ppl-roles td:first-child small,
+html.is-mobile .ppl-stat small {
+  font-size: 12px;
+}
+html.is-mobile .plan-card:has(.ppl-roles) {
+  overflow-x: auto;
+}
+
+/* Money uses the text face (the monospace face has no ₾ sign), with even-width digits. */
+.ppl-bill td,
+.ppl-roles td.is-num,
+.ppl-rate,
+.ppl-rate input {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}

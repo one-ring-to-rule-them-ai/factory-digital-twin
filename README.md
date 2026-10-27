@@ -33,6 +33,11 @@ which molds limit it, factory changes that would make it faster (each tried in t
 plans again with it), and a day-by-day calendar of every mold. "Watch the plan" plays it live on the
 map and in 3D, and finishes on the days the plan says.
 
+**People & cost.** A tab of the plan screen: every role in the plant (per shift) and on each site,
+how many people, their hourly rate in lari (sample numbers), hours and cost per day, and labour per
+building and per m³, plan vs old way (the plan takes fewer days, so it costs less). People and rates
+are editable; edits stay in your browser.
+
 **Ask.** "Ask" in the top bar opens a chat with Pourline's agent (Claude, through the Claude Agent
 SDK on the test server's Claude login). It answers from the planner's numbers ("why is the plan
 faster?", "what if a footing mold breaks?", "when is C1 installed?"), and when asked it changes the

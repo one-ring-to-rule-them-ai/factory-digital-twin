@@ -19,6 +19,7 @@ import { moldCode } from '@/ui/lookup';
 import { changeById, type PlanOutcome, type SiteOutcome } from './planner';
 import { usePlan } from './usePlan';
 import { PLAN_KIND_LABEL, PLAN_KINDS, siteColor } from './planLook';
+import PeopleView from '@/people/PeopleView';
 import './plan.css';
 
 const START_DAY = 1;
@@ -40,6 +41,7 @@ export default function PlanView() {
   const open = useTwinStore((s) => s.planOpen);
   const status = usePlan((s) => s.status);
   const make = usePlan((s) => s.make);
+  const tab = usePlan((s) => s.tab);
   // The planner starts the first time the screen opens.
   useEffect(() => {
     if (open && status === 'idle') void make();
@@ -66,10 +68,32 @@ export default function PlanView() {
             <X size={18} />
           </button>
         </header>
-        {status === 'ready' ? <PlanReady /> : <Planning />}
+        <PlanTabs />
+        {status !== 'ready' ? <Planning /> : tab === 'people' ? <PeopleReady /> : <PlanReady />}
       </div>
     </div>
   );
+}
+
+function PlanTabs() {
+  const tab = usePlan((s) => s.tab);
+  const setTab = usePlan((s) => s.setTab);
+  return (
+    <div className="plan-tabs" role="tablist" aria-label="Plan">
+      <button type="button" role="tab" aria-selected={tab === 'plan'} className={clsx(tab === 'plan' && 'is-on')} onClick={() => setTab('plan')}>
+        Plan
+      </button>
+      <button type="button" role="tab" aria-selected={tab === 'people'} className={clsx(tab === 'people' && 'is-on')} onClick={() => setTab('people')}>
+        People &amp; cost
+      </button>
+    </div>
+  );
+}
+
+function PeopleReady() {
+  const best = usePlan((s) => s.best)!;
+  const old = usePlan((s) => s.old)!;
+  return <PeopleView best={best} old={old} />;
 }
 
 function Planning() {

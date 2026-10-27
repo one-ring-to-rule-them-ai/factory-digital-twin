@@ -30,7 +30,7 @@ interface AgentState {
 
 type AgentAction =
   | { type: 'setApplied'; ids: string[] }
-  | { type: 'show'; view: 'plan' | 'map' | 'factory' | 'maxima' | 'movie-studio'; piece?: { site: string; mark: string } }
+  | { type: 'show'; view: 'plan' | 'people' | 'map' | 'factory' | 'maxima' | 'movie-studio'; piece?: { site: string; mark: string } }
   | { type: 'watch'; way: 'plan' | 'old' | 'today' };
 
 let seq = 0;
@@ -64,7 +64,10 @@ export async function runAction(a: AgentAction) {
     usePlan.getState().setApplied(a.ids);
     twin.setPlanOpen(true);
   } else if (a.type === 'show') {
-    if (a.view === 'plan') twin.setPlanOpen(true);
+    if (a.view === 'plan' || a.view === 'people') {
+      usePlan.getState().setTab(a.view);
+      twin.setPlanOpen(true);
+    }
     else if (a.view === 'map') {
       twin.setPlanOpen(false);
       twin.setMapOpen(true);

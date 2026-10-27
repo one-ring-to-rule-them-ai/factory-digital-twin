@@ -37,7 +37,7 @@ export interface AgentContext {
 
 export type AgentAction =
   | { type: 'setApplied'; ids: string[] }
-  | { type: 'show'; view: 'plan' | 'map' | 'factory' | 'maxima' | 'movie-studio'; piece?: { site: string; mark: string } }
+  | { type: 'show'; view: 'plan' | 'people' | 'map' | 'factory' | 'maxima' | 'movie-studio'; piece?: { site: string; mark: string } }
   | { type: 'watch'; way: 'plan' | 'old' | 'today' };
 
 const SYSTEM = `You are the planning assistant inside Pourline, a digital twin of a precast concrete plant and two building sites.
@@ -55,6 +55,7 @@ Rules:
 - How the plan works: sites build the whole building step by step (foundations, columns, beams, roof); each kind of mold makes only its own pieces, in that order, as late as it can while still on time; the slowest molds start on day 1. get_plan gives the details and the stock (days pieces wait).
 - To test a change, call what_if. Only call apply_changes when the user asks to change the plan (e.g. "do it", "add it", "apply").
 - Changes are ids: "molds:<kind>:+N" or "molds:<kind>:-N" (kind = stairMold for footing molds, columnMold, beamMold, slabBed for purlin beds; -N means molds out of service, e.g. broken), "shifts:1|2|3", "steam:on", "trucks:<n>".
+- Labour cost (people, roles, hourly rates in lari) is in get_plan (labourGEL) and on the plan screen's "People & cost" tab (show view "people").
 - Use show to bring the right screen up when it helps the user see what you mean (the plan, the map, the plant, a building or one piece). Use watch only when asked to play or watch it.
 - If the user asks something the tools cannot answer, say so briefly.`;
 
@@ -109,9 +110,9 @@ export async function runTurn(
       ),
       tool(
         'show',
-        'Bring a screen up in the app: the plan, the map, the plant in 3D, a building site in 3D, or one piece (site + mark) in its building.',
+        'Bring a screen up in the app: the plan, people & cost (labour), the map, the plant in 3D, a building site in 3D, or one piece (site + mark) in its building.',
         {
-          view: z.enum(['plan', 'map', 'factory', 'maxima', 'movie-studio']),
+          view: z.enum(['plan', 'people', 'map', 'factory', 'maxima', 'movie-studio']),
           site: z.enum(['maxima', 'movie-studio']).optional(),
           mark: z.string().optional(),
         },

@@ -39,6 +39,9 @@ export interface PlanState {
   tried: { policy: Policy; days: number }[];
   suggestions: Suggestion[];
   suggesting: boolean;
+  /** Which tab of the plan screen shows. */
+  tab: 'plan' | 'people';
+  setTab(tab: 'plan' | 'people'): void;
   /** Work out the old way and the best plan for the current setup. */
   make(): Promise<void>;
   /** Apply a suggested change to the factory and plan again. */
@@ -61,6 +64,8 @@ export const usePlan = create<PlanState>()((set, get) => ({
   tried: [],
   suggestions: [],
   suggesting: false,
+  tab: 'plan',
+  setTab: (tab) => set({ tab }),
 
   make: async () => {
     const my = ++gen;

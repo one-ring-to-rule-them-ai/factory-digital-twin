@@ -6,6 +6,7 @@ import type { SiteDef } from '@/types/factory';
 import { dayOf, formatClock } from '@/lib/time';
 import { plantFromZero, sitePieceLabel } from '@/data/sites';
 import { PLAN_KIND_LABEL, PLAN_KINDS } from '@/plan/planLook';
+import { labourBill, plantRoles, siteRoles } from '@/people/labour';
 import {
   CHANGES,
   PLAN_RUNS,
@@ -78,6 +79,7 @@ export function summary(p: Planned) {
     })),
     limitedBy: limit?.label,
     piecesWaitDays: { plan: r1(best.stockDays), oldWay: r1(old.stockDays) },
+    labourGEL: labour(best, old),
     mostPiecesWaitingAtOnce: { plan: best.peakStock, oldWay: old.peakStock },
     howThePlanWorks:
       'Each site builds the whole building step by step: all foundations, then columns, then beams, then the roof. ' +
@@ -86,6 +88,22 @@ export function summary(p: Planned) {
       'or the last step would wait for them. The planner tried ' +
       `${PLAN_RUNS - 1} plans and kept the one that finishes soonest, and among those the one with the fewest pieces waiting.`,
     theOldWay: 'Each site orders its next 36 plant pieces in erection order; the plant makes them first come, first served.',
+  };
+}
+
+/** Labour for both buildings, plan vs old way, at the sample rates (the user may have changed theirs in the app). */
+function labour(best: PlanOutcome, old: PlanOutcome) {
+  const f = plantFromZero;
+  const plant = plantRoles(f);
+  const sitesR = Object.fromEntries((f.sites ?? []).map((d) => [d.id, siteRoles(d)]));
+  const h = { shifts: best.setup.shiftsPerDay, shiftHours: f.shifts.shiftHours };
+  const b = labourBill(best, f, plant, sitesR, h);
+  const o = labourBill(old, f, plant, sitesR, h);
+  return {
+    note: 'Sample hourly rates in lari; the People & cost tab on the plan screen has the details and can change them.',
+    plan: Math.round(b.total),
+    oldWay: Math.round(o.total),
+    perBuilding: b.sites.map((s, i) => ({ name: s.name, plan: Math.round(s.total), oldWay: Math.round(o.sites[i]!.total), daysOnSite: s.days })),
   };
 }
 
