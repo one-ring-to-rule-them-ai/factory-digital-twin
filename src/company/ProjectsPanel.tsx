@@ -49,6 +49,7 @@ export function ProjectsPanel({ onOpen }: { onOpen(place: string): void }) {
         <ProjectList onOpen={onOpen} />
         <PlantCard onOpen={onOpen} />
         <SinceYesterday />
+        <StartOver />
       </div>
     </aside>
   );
@@ -340,5 +341,25 @@ function PlannedDay({ day }: { day: number }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Start again from an empty factory today (for a new demo). The old company stays in the history. */
+function StartOver() {
+  const busy = useCompany((s) => s.busy);
+  return (
+    <section className="pj-sec pj-start">
+      <button
+        type="button"
+        className="pj-link"
+        disabled={!!busy}
+        onClick={() => {
+          if (window.confirm('Start again with an empty factory today? Projects, plans and drafts start from nothing (the old ones stay in the history).'))
+            void useCompany.getState().startOver();
+        }}
+      >
+        Start over with an empty factory
+      </button>
+    </section>
   );
 }

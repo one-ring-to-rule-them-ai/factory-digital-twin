@@ -339,3 +339,16 @@
   bottom: auto;
   max-height: calc(100% - 140px);
 }
+.pj-start {
+  text-align: center;
+}
+.pj-link {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-decoration: underline;
+}
+.pj-link:hover {
+  color: var(--ink);
+}
