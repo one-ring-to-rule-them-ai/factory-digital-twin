@@ -84,8 +84,15 @@ USERS
     (in settings, or by asking Claude).
 
 UI: LAPTOP, ENGLISH, STRATEGY-GAME LOOK
+  Top bar (every screen): Pourline, tabs "Projects" and "Factory plan", the date with back /
+  forward / Today, a "SIMULATED" tag while the simulator plays the real world, "+ Project".
   Owner's screen
   - Projects on the left, map on the right (the same projects).
+  - Left, top to bottom: "Needs you" (decision cards with one-tap answers), the projects (date
+    as the big number, status, progress bar, pieces cast / installed), "Since yesterday" (the
+    events, newest first).
+  - Map: factory and sites as pins with a small card, roads in each project's colour, trucks
+    moving, the Claude box at the bottom with a few suggested questions.
   - Each project: "on time" or "N days late" against the customer's date; when there is no
     date, "moved N days later" than yesterday's plan.
   - Decisions waiting. Which ones reach the owner is a setting (default: a promised date
@@ -97,9 +104,16 @@ UI: LAPTOP, ENGLISH, STRATEGY-GAME LOOK
   - Change it by dragging or by telling Claude; the effect shows at once ("Maxima moves 2 days").
   - Every change is a draft first. "Use this plan" makes it real (via the owner if the rules
     say so).
+  - A draft shows as a banner on top: what happened, what Claude changed, the effect on each
+    project, whether it goes to the owner; buttons Use this plan / Compare / Discard.
+  - Claude's panel on the right: the reports, Claude's answers, options it tried in the
+    simulator with their dates, buttons to draft or watch them.
   New project
   - Comes from Buildable in one click (or ask Claude).
   - First "what if we take it": its delivery date and how the others move. Then Accept.
+  - The screen: the new project's ready date as the biggest number; each other project's date
+    before -> after; one bar per project over the weeks (dashed = now, solid = if we take it,
+    customer dates marked); Claude's "why"; Accept / Not now.
   Everywhere
   - Claude box: always there, small, grows when used.
   - Date at the top: yesterday shows what happened, next week shows the plan. Everything follows.
@@ -153,6 +167,30 @@ DECISIONS FOR PHASE 1
     Buildable access in phase 1; nothing more is needed from it.
   - What Buildable does not have is entered when a project is added: the customer's date and
     the site location (sample values; locations in src/data/geo.ts).
+  - Agent: keep this repo's agent server (server/agent.ts, pourline-agent.service) and switch it
+    to full Claude Code (the claude_code preset, like Buildable's Project Studio) working
+    through doors: commands such as state, add-project, plan, simulate, apply, break-mold.
+    Reading is free; "apply" and anything that changes the company asks for approval in the chat.
+  - Work: one agent at a time, on main (launched with /goal). Push and deploy after each step
+    that works.
+  - Screens: the UI section above describes them; follow it (the mockup is private).
+
+ORDER OF WORK (phase 1; check each step before the next)
+  1. Store: SQLite + events + the current state on the server, with an API to read the state
+     and add events. Check: tests; reload the page and the state is still there.
+  2. Plan from now: the simulator writes its events (cast, delivered, installed) as days pass,
+     and the calculator plans from the current state, not from an empty factory.
+     Check: a plan made on day N keeps everything already made; tests.
+  3. Projects come in: add a project (from the two files) with its customer date and location;
+     "what if we take it" is a draft; Accept makes it real. Check: DONE WHEN steps 1-4.
+  4. The three plans: make, deliver, assemble; trucks and cranes planned too; current, drafts
+     and old way stored. Check: the mold calendar, truck timeline and 3D follow the plan.
+  5. Claude Code with doors: switch the agent; approvals in the chat. Check: DONE WHEN steps
+     1-5 done by talking to Claude.
+  6. Screens: owner's Projects screen, planner's calendar with drafts, the what-if screen, the
+     date at the top, the Claude box. Check: screenshots at 1280 and 1440.
+  7. Run all of DONE WHEN on the test site; write the report and the list of real data needed
+     for phase 2.
 
 LATER
   WhatsApp reports, money, notifications, Claude's own ideas to improve (nightly runs and on
