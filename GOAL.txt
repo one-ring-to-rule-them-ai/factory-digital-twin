@@ -145,6 +145,15 @@ FIRST VERSION (phase 1)
   later Movie Studio comes in -> "what if we take it" -> Accept -> re-plan from that day ->
   watch both buildings go up; break a mold and Claude makes a new draft.
 
+DECISIONS FOR PHASE 1
+  - Storage: SQLite on the server (one file). Events are stored; the current state is built
+    from them.
+  - Projects: "+ Project" picks from the two exported Buildable projects already in the repo
+    (src/data/projects/: Maxima, Movie Studio), as if they came from Buildable. No live
+    Buildable access in phase 1; nothing more is needed from it.
+  - What Buildable does not have is entered when a project is added: the customer's date and
+    the site location (sample values; locations in src/data/geo.ts).
+
 LATER
   WhatsApp reports, money, notifications, Claude's own ideas to improve (nightly runs and on
   request), workers, a progress link for customers, phone, Georgian, mail and chats, cameras.
@@ -164,7 +173,6 @@ RULES
 
 OPEN
   - Which real factory and sites use it first; real factory numbers (Elcrete or another plant).
-  - Where the company model is stored (which database).
   - The box turns off every night (Azure auto-shutdown). Turn it off in Azure (VM ->
     Auto-shutdown) to let work run all night.
 
