@@ -23,15 +23,38 @@ THE PROCESS
   Projects come in one after another (one today, one tomorrow, one the day after). Each time,
   the plan is made again with all of them. We must be able to simulate this from an empty system.
 
-WHAT "THE PLAN" MEANS
-  One plan for the three parts, linked together:
-  1. Make: which piece is cast on which day, in which mold.
-  2. Deliver: which truck takes which pieces to which site, and when.
-  3. Assemble: which piece the crane installs on which day, in a valid order.
-  It works backwards from the site: the assembly order decides when a piece must be delivered,
-  and that decides when it must be cast.
-  Today the planner optimizes the making; delivery and assembly follow from it. Phase 1 also
+THE PLANS
+  Who plans: Claude. You talk to Claude, Claude plans. Inside, Claude uses a calculator (a
+  program) for the heavy math, like a planner uses Excel: Claude knows the situation, sets the
+  goals, tries options, chooses and explains; the calculator checks thousands of pieces x molds
+  x days, fast and exactly. Claude may also improve the calculator.
+
+  By what they cover (linked; worked out backwards from the site: the assembly order decides
+  when a piece must be delivered, and that decides when it must be cast):
+  1. Make: each mold, each day: which piece.
+  2. Deliver: each truck, each day: which pieces to which site.
+  3. Assemble: each crane, each day: which piece to install, in a valid order.
+  4. People (later): who works where, which shift.
+  5. Materials (later): concrete, rebar, steel to order, and when.
+  By time:
+  - Big plan: the whole projects over weeks; it gives each building's dates.
+  - Day plan: tomorrow's to-do list for each lead.
+  By status:
+  - Current: the plan in use.
+  - Drafts: what-ifs, waiting for approval.
+  - Old way: kept only to compare against.
+  Phase 1: make, deliver, assemble; big plan and day plan; current, drafts and old way.
+  Today the calculator optimizes the making; delivery and assembly follow from it. Phase 1 also
   plans the trucks and the cranes properly.
+
+  How they look (pictures, not text):
+  - Make: the mold calendar, coloured blocks per mold per day.
+  - Deliver: trucks moving on the map, plus a truck timeline.
+  - Assemble: the building going up in 3D piece by piece (installed solid, still to come ghost).
+  - Big plan: one bar per project over the weeks, with the customer's date marked.
+  - Drafts: drawn over the current plan (dashed = now, solid = the draft).
+  - Watch: press play and everything moves together, on the map and in 3D.
+  - Only the day plan is text: a short list for the lead.
 
 HOW THE SYSTEM WORKS
   1. Events: everything that happens is a record (project came in, piece cast, truck left,
@@ -39,10 +62,11 @@ HOW THE SYSTEM WORKS
   2. Company model: the state of everything (projects, pieces, molds, trucks, cranes, people),
      built from the events and stored on the server. One source of truth; every screen reads it.
   3. Brains:
-     - Claude Code (headless, like Buildable's Project Studio agent): the head. Knows the state
-       and what the factory can do, sets goals, runs the tools, explains, asks for approval.
-     - Planner: a program, the calculator. Works out the exact day-by-day plan. Claude runs it
-       and may improve it.
+     - Claude Code (headless, like Buildable's Project Studio agent): the head and the planner.
+       Knows the state and what the factory can do, sets goals, runs the tools, explains, asks
+       for approval.
+     - Calculator: a program that works out the exact day-by-day plan. Claude runs it and may
+       improve it.
      - Simulator: tests plans and what-ifs. Until real data comes in it also plays the real
        world: it sends the same events the real world will.
   4. Doors: the commands Claude Code uses to read and change the company model (state, add a
@@ -100,6 +124,17 @@ RESULT OF PHASE 1
   3. Surprises handled: a mold breaks, Claude makes a new draft in seconds, you approve.
   4. All of it done by talking to Claude: add a project, ask "what if", approve.
   And for us: a clear list of the real data we need from a factory for phase 2.
+
+DONE WHEN (phase 1; anyone can check it on the test site, without help)
+  1. Empty factory: add Maxima; Claude makes the plan (make, deliver, assemble).
+  2. Time runs: the factory casts, trucks deliver, Maxima goes up.
+  3. On day N add Movie Studio: "what if we take it" shows both dates; Accept.
+  4. Claude re-plans from that day; nothing already made is lost.
+  5. Break a mold: Claude makes a draft; you approve it.
+  6. The numbers vs the old way: days saved, waiting, cost.
+  7. Steps 1-5 can all be done by talking to Claude.
+  8. Reload the page: everything is still there (stored on the server).
+  Plus: tests pass, screenshots, a short report, and the list of real data for phase 2.
 
 FIRST VERSION (phase 1)
   1. Company model and events on the server; the current demo moved onto it.
