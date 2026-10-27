@@ -137,7 +137,8 @@ export default function Pieces() {
   /** Concrete tinted with each building's colour. */
   const siteTint = useMemo(() => {
     const out: Record<string, THREE.Color> = {};
-    for (const d of factory.sites ?? []) out[d.id] = new THREE.Color('#d9d4cc').lerp(new THREE.Color(siteColor(d.id)), 0.55);
+    // Concrete first; just a hint of the building's colour (the tag and the card say which building).
+    for (const d of factory.sites ?? []) out[d.id] = new THREE.Color('#d6d1c8').lerp(new THREE.Color(siteColor(d.id)), 0.22);
     return out;
   }, [factory]);
   const cageRefs = useRef<Partial<Record<PieceType, THREE.InstancedMesh>>>({});

@@ -1,7 +1,8 @@
 /**
  * Small tags on the real pieces being made in the plant: "C1 · Maxima" and what is happening to it
- * ("pouring 60%", "curing 40%"), with the building's colour. Shown close up (zoom from RING_ZOOM);
- * the selected or hovered piece always has its tag.
+ * ("pouring 60%", "curing 40%"), with the building's colour. Shown only close up (into the mold,
+ * pouring and demolding from TAG_ZOOM, the crowded curing rack from CURING_ZOOM); the selected or
+ * hovered piece always has its tag.
  */
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -12,10 +13,12 @@ import { useTwinStore } from '@/store/useTwinStore';
 import type { Piece } from '@/types/factory';
 import { siteColor } from '@/plan/planLook';
 import { peekDisplayed } from './registry';
-import { RING_ZOOM, isInMold } from './Pieces';
+import { isInMold } from './Pieces';
 import './scene.css';
 
 const MAX = 40;
+const TAG_ZOOM = 24;
+const CURING_ZOOM = 36;
 const AT_WORK = new Set(['intoMold', 'pouring', 'curing', 'stacking']);
 
 function doing(p: Piece): string {
@@ -44,16 +47,17 @@ export default function PieceLabels() {
         // In a mold (not cages still waiting in line), or the one you point at.
         .filter((p) => p.site && ((AT_WORK.has(p.stage) && isInMold(p, s.snapshot)) || focus.has(p.id)))
         .slice(0, MAX)
-        .map((p) => `${p.id}|${p.mark}|${p.site!.siteId}|${doing(p)}|${focus.has(p.id) ? 1 : 0}`);
+        .map((p) => `${p.id}|${p.mark}|${p.site!.siteId}|${doing(p)}|${focus.has(p.id) ? 1 : 0}|${p.stage === 'curing' ? 1 : 0}`);
     }),
   );
   const groups = useRef<(THREE.Group | null)[]>([]);
   const boxes = useRef<(HTMLDivElement | null)[]>([]);
 
   useFrame(({ camera }) => {
-    const near = ((camera as THREE.OrthographicCamera).zoom || 1) >= RING_ZOOM;
+    const zoom = (camera as THREE.OrthographicCamera).zoom || 1;
     items.forEach((it, i) => {
-      const [id, , , , focus] = it.split('|');
+      const [id, , , , focus, curing] = it.split('|');
+      const near = zoom >= (curing === '1' ? CURING_ZOOM : TAG_ZOOM);
       const d = peekDisplayed('piece', id!);
       const g = groups.current[i];
       const box = boxes.current[i];

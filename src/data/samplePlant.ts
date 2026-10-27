@@ -324,13 +324,13 @@ const trucks: TruckDef[] = Array.from({ length: 6 }, (_, i) => ({
 }));
 
 /**
- * Stack positions in the yard: two long lanes (pieces lie along x, so 12 m columns, beams and
- * purlins fit one stack each) of 9 stacks, 4.4 m apart.
+ * Stack positions in the yard: three lanes (pieces lie along x, so 12 m columns, beams and
+ * purlins fit one stack each) of 10 stacks, 4 m apart.
  */
 function yardGrid(): Vec2[] {
   const out: Vec2[] = [];
-  for (let row = 0; row < 9; row++) {
-    for (const x of [69, 91]) out.push({ x, z: -18 + row * 4.4 });
+  for (let row = 0; row < 10; row++) {
+    for (const x of [64.5, 77.5, 90.5]) out.push({ x, z: -18.5 + row * 4 });
   }
   return out;
 }

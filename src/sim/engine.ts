@@ -1329,7 +1329,7 @@ export class PrecastSim implements Sim {
     let bestScore = Infinity;
     for (let i = 0; i < this.yard.length; i++) {
       const s = this.yard[i]!;
-      if (s.length >= C.yardStackMax) continue;
+      if (s.length >= this.stackMax(pr)) continue;
       const same = s.length > 0 && s[0]!.p.projectId === pr.p.projectId && s[0]!.p.type === pr.p.type;
       const score = (same ? 0 : s.length === 0 ? 1 : 3) + s.length * 0.1;
       if (score < bestScore) {
@@ -1344,6 +1344,12 @@ export class PrecastSim implements Sim {
     if (this.yard.length === 0) return;
     this.yard[best]!.push(pr);
     pr.yardSlot = best;
+  }
+
+  /** How high pieces like this one may be stacked: tall pieces (standing footings) one per place. */
+  private stackMax(pr: PieceRt): number {
+    const h = this.dimsOf(pr.p).height;
+    return Math.max(1, Math.min(C.yardStackMax, Math.floor(2.6 / Math.max(0.1, h))));
   }
 
   private removeFromYard(pr: PieceRt) {
