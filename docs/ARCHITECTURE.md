@@ -50,6 +50,23 @@ frames stay under ~48 fps and back up while they are smooth. What-if runs (`runC
 through `src/sim/runAsync.ts`, which runs `runScenarioAvg` in Web Workers, so the UI never freezes.
 In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need `?debug` in the URL.
 
+## Company model (server)
+
+Everything that happens is an event; the company's state is built from the events. One source of
+truth on the server, every screen reads it.
+
+```
+src/company/types.ts      event types (EventData), CompanyEvent, CompanyState
+src/company/model.ts      buildState(events): the pure fold; dayStart / worldDay (days turn at 05:00)
+src/company/useCompany.ts the app's copy: load() from the server, add(events) to change it
+server/company/store.ts   SQLite (better-sqlite3, one file: $POURLINE_DB, default ~/.pourline/company.db)
+server/company/api.ts     GET /api/company/state, GET /api/company/events, POST /api/company/events, POST /api/company/start
+```
+
+The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
+may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
+`company.started` event starts an empty company (the state is built from the newest one).
+
 ## Planner
 
 `src/plan/`: the production planner and its screen.

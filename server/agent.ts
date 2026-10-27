@@ -16,15 +16,21 @@
  */
 import http from 'node:http';
 import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { changeById } from '@/plan/planner';
 import { daySchedule, findPieces, planFor, suggestionIds, summary, whatIf } from './planService';
+import { CompanyStore } from './company/store';
+import { handleCompany, startCompany } from './company/api';
 
 const PORT = Number(process.env.AGENT_PORT ?? 8787);
 const MODEL = process.env.AGENT_MODEL ?? 'claude-opus-5-5';
 const WORK_DIR = process.env.AGENT_DIR ?? '/tmp/pourline-agent';
 mkdirSync(WORK_DIR, { recursive: true });
+/** The company's events (SQLite, one file). */
+const DB_FILE = process.env.POURLINE_DB ?? join(homedir(), '.pourline', 'company.db');
 
 export interface AgentContext {
   /** Factory changes applied on the plan screen (change ids). */
@@ -177,7 +183,13 @@ export async function runTurn(
 }
 
 function serve() {
-  const server = http.createServer((req, res) => {
+  const company = new CompanyStore(DB_FILE);
+  if (!company.state().started) startCompany(company);
+  const server = http.createServer(async (req, res) => {
+    if (req.url?.startsWith('/api/company/')) {
+      await handleCompany(company, req, res);
+      return;
+    }
     if (req.method === 'GET' && req.url === '/api/agent/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, model: MODEL }));
@@ -223,7 +235,7 @@ function serve() {
       res.end();
     });
   });
-  server.listen(PORT, '127.0.0.1', () => console.log(`pourline agent on :${PORT} (${MODEL})`));
+  server.listen(PORT, '127.0.0.1', () => console.log(`pourline agent on :${PORT} (${MODEL}), company in ${DB_FILE}`));
   // Warm the plan for the factory as it is, so the first question is quick.
   void planFor([]);
 }

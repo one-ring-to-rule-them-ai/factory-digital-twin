@@ -11,10 +11,10 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   // The agent server (server/agent.ts, `npm run agent`) behind /api, as on the test site.
-  server: { port: 5173, host: true, proxy: { '/api': 'http://127.0.0.1:8787' } },
+  server: { port: 5173, host: true, proxy: { '/api': `http://127.0.0.1:${process.env.AGENT_PORT ?? 8787}` } },
   build: { chunkSizeWarningLimit: 2000 },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'server/**/*.test.ts'],
   },
 });

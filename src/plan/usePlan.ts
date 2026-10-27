@@ -19,6 +19,7 @@ import {
   type Policy,
 } from './planner';
 import { simulateAsync } from './planAsync';
+import { useCompany } from '@/company/useCompany';
 
 export interface Suggestion {
   id: string;
@@ -50,7 +51,12 @@ export interface PlanState {
   remove(id: string): void;
   /** Replace all applied changes (the agent's "apply"), and plan again. */
   setApplied(ids: string[]): void;
+  /** Take the changes the company has in effect (from the server), without saving them back. */
+  syncApplied(ids: string[]): void;
 }
+
+/** Changes in effect are the company's: saved on the server as an event. */
+const save = (changes: string[]) => void useCompany.getState().add([{ type: 'factory.changed', data: { changes } }]);
 
 let gen = 0;
 
@@ -100,16 +106,25 @@ export const usePlan = create<PlanState>()((set, get) => ({
     if (get().applied.includes(id) || !changeById(id)) return;
     const applied = [...get().applied, id];
     set({ applied, setup: setupAfter(applied) });
+    save(applied);
     void get().make();
   },
   setApplied: (ids) => {
     const applied = ids.filter((id, i) => changeById(id) && ids.indexOf(id) === i);
     set({ applied, setup: setupAfter(applied) });
+    save(applied);
     void get().make();
+  },
+  syncApplied: (ids) => {
+    const applied = ids.filter((id, i) => changeById(id) && ids.indexOf(id) === i);
+    if (applied.join('|') === get().applied.join('|')) return;
+    set({ applied, setup: setupAfter(applied) });
+    if (get().status !== 'idle') void get().make();
   },
   remove: (id) => {
     const applied = get().applied.filter((x) => x !== id);
     set({ applied, setup: setupAfter(applied) });
+    save(applied);
     void get().make();
   },
 }));

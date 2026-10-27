@@ -1,0 +1,102 @@
+/**
+ * The company's events in SQLite (one file), and the current state built from them.
+ * The state is built once when the store opens, then kept up to date as events are added.
+ */
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { CompanyEvent, CompanyState, NewEvent } from '@/company/types';
+import { apply, buildState } from '@/company/model';
+
+interface Row {
+  id: number;
+  at: string;
+  t: number;
+  type: string;
+  data: string;
+  who: string;
+  why: string | null;
+}
+
+const fromRow = (r: Row): CompanyEvent =>
+  ({ id: r.id, at: r.at, t: r.t, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}) }) as CompanyEvent;
+
+export class CompanyStore {
+  private readonly db: Database.Database;
+  private current: CompanyState;
+  private readonly listeners = new Set<(e: CompanyEvent[]) => void>();
+
+  /** `file` is a path, or ':memory:' (tests). */
+  constructor(file: string) {
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+    this.db = new Database(file);
+    this.db.pragma('journal_mode = WAL');
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS events (
+        id   INTEGER PRIMARY KEY AUTOINCREMENT,
+        at   TEXT    NOT NULL,
+        t    INTEGER NOT NULL,
+        type TEXT    NOT NULL,
+        data TEXT    NOT NULL,
+        who  TEXT    NOT NULL,
+        why  TEXT
+      );
+      CREATE INDEX IF NOT EXISTS events_type ON events(type);
+    `);
+    this.current = buildState(this.since(this.lastStartId()));
+  }
+
+  /** Id of the newest company.started event (0 if none): the state is built from there. */
+  private lastStartId(): number {
+    const r = this.db.prepare(`SELECT max(id) AS id FROM events WHERE type = 'company.started'`).get() as { id: number | null };
+    return r.id ?? 0;
+  }
+
+  /** Events from id `from` on (inclusive), oldest first. */
+  private since(from: number): CompanyEvent[] {
+    return (this.db.prepare(`SELECT * FROM events WHERE id >= ? ORDER BY id`).all(from) as Row[]).map(fromRow);
+  }
+
+  state(): CompanyState {
+    return this.current;
+  }
+
+  /** Add events (in one transaction) and return them with their ids. */
+  add(events: NewEvent[]): CompanyEvent[] {
+    const ins = this.db.prepare(`INSERT INTO events (at, t, type, data, who, why) VALUES (?, ?, ?, ?, ?, ?)`);
+    const out: CompanyEvent[] = [];
+    const at = new Date().toISOString();
+    this.db.transaction(() => {
+      for (const e of events) {
+        const t = Math.round(e.t ?? this.current.now);
+        const r = ins.run(at, t, e.type, JSON.stringify(e.data), e.who, e.why ?? null);
+        const ev = { id: Number(r.lastInsertRowid), at, t, type: e.type, data: e.data, who: e.who, ...(e.why ? { why: e.why } : {}) } as CompanyEvent;
+        this.current = apply(this.current, ev);
+        out.push(ev);
+      }
+    })();
+    for (const l of this.listeners) l(out);
+    return out;
+  }
+
+  /** Events of the current company (since its last start), after id `after`, oldest first. */
+  events(opts: { after?: number; limit?: number; types?: string[] } = {}): CompanyEvent[] {
+    const from = Math.max(this.current.started?.eventId ?? 0, (opts.after ?? -1) + 1);
+    const types = opts.types?.length ? `AND type IN (${opts.types.map(() => '?').join(',')})` : '';
+    const limit = Math.max(1, Math.min(10_000, opts.limit ?? 10_000));
+    const rows = this.db
+      .prepare(`SELECT * FROM events WHERE id >= ? ${types} ORDER BY id LIMIT ?`)
+      .all(from, ...(opts.types ?? []), limit) as Row[];
+    return rows.map(fromRow);
+  }
+
+  /** Called with each batch of new events. Returns an unsubscribe function. */
+  onAdd(fn: (e: CompanyEvent[]) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  close() {
+    this.db.close();
+  }
+}
