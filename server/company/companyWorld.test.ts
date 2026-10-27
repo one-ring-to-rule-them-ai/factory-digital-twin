@@ -36,12 +36,19 @@ describe('company world (test mode)', () => {
     await expect(cw.makePlan({ who: 'planner' })).rejects.toThrow(/No project/);
 
     // Day 1: Maxima comes in, the calculator plans, the plan is applied.
-    const p1 = await cw.makePlan({ who: 'owner', with: [cw.projectEvent('maxima', { customerDate: '2026-12-15' })] });
+    // "What if we take it": a draft, waiting for approval.
+    const { plan: p1, draft } = await cw.makeDraft('project', { who: 'owner', project: { id: 'maxima', customerDate: '2026-12-15' } });
+    expect(store.state().drafts.map((d) => d.planId)).toEqual([p1.id]);
+    expect(store.state().projects).toEqual([]);
+    expect(draft.projects).toEqual([{ id: 'maxima', name: 'Maxima', before: null, after: worldDay(p1.outcome.doneAt!), customerDate: '2026-12-15' }]);
+    expect(draft.why).toMatch(/Maxima would be ready on/);
     expect(p1.outcome.sites.map((s) => s.id)).toEqual(['maxima']);
     expect(p1.outcome.doneAt).not.toBeNull();
     expect(p1.outcome.doneAt!).toBeLessThan(p1.old.doneAt!);
     await cw.applyPlan(p1.id, 'owner');
     expect(store.state().projects.map((p) => p.id)).toEqual(['maxima']);
+    expect(store.state().projects[0]!.customerDate).toBe('2026-12-15');
+    expect(store.state().drafts).toEqual([]);
     expect(store.state().plan?.id).toBe(p1.id);
 
     // The simulator runs 8 days and writes what happened.
@@ -58,7 +65,10 @@ describe('company world (test mode)', () => {
     site.castAt.forEach((t, i) => t !== null && expect([i, t]).toEqual([i, planned.castAt[i]]));
 
     // Day 9: Movie Studio comes in. The new plan keeps everything already made exactly as it was.
-    const p2 = await cw.makePlan({ who: 'owner', with: [cw.projectEvent('movie-studio')] });
+    const { plan: p2, draft: d2 } = await cw.makeDraft('project', { who: 'owner', project: { id: 'movie-studio' } });
+    // Maxima keeps its date: the new project is fitted in after it.
+    expect(d2.projects.find((p) => p.id === 'maxima')).toMatchObject({ before: worldDay(p1.outcome.doneAt!) });
+    expect(d2.projects.find((p) => p.id === 'maxima')!.after! - worldDay(p1.outcome.doneAt!)).toBeLessThanOrEqual(1);
     const kept = p2.outcome.sites.find((s) => s.id === 'maxima')!;
     let made = 0;
     site.castAt.forEach((t, i) => {

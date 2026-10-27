@@ -32,6 +32,28 @@ export interface EventData {
   'piece.installed': { site: string; i: number; mark: string };
   /** Every piece of the project is installed. */
   'project.finished': { project: string };
+  /** A draft plan: a what-if, waiting for approval (stored in the plans table). */
+  'draft.made': DraftRef;
+  /** Not now: the draft is dropped. */
+  'draft.discarded': { planId: string };
+}
+
+/** What a draft is about. */
+export type DraftKind = 'project' | 'mold' | 'replan';
+
+/** A draft plan as the state lists it: what it would change for each project. */
+export interface DraftRef {
+  planId: string;
+  label: string;
+  kind: DraftKind;
+  /** The project it takes (kind 'project') or the mold that broke (kind 'mold'). */
+  project?: string;
+  mold?: string;
+  madeAt: number;
+  /** Per project: finish day with the plan in use now ("before", null for a new project) and with the draft. */
+  projects: { id: string; name: string; before: number | null; after: number | null; customerDate: string | null }[];
+  /** A plain-language why (the calculator's, or Claude's). */
+  why: string;
 }
 
 export type LatLng = readonly [lat: number, lng: number];
@@ -96,6 +118,8 @@ export interface CompanyState {
   plan: PlanRef | null;
   /** Molds out of service. */
   broken: string[];
+  /** Draft plans waiting for approval (they are made from now: a new day drops them). */
+  drafts: DraftRef[];
   /** Id of the newest event. */
   lastEventId: number;
   /** Events since the last start. */

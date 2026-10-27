@@ -12,7 +12,9 @@ import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import maplibregl, { type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { CalendarRange, Factory, Move, RotateCcw, Undo2 } from 'lucide-react';
+import { CalendarRange, Factory, Move, Plus, RotateCcw, Undo2 } from 'lucide-react';
+import { useCompany } from '@/company/useCompany';
+import { useCompanyUi } from '@/company/useCompanyUi';
 import { dayOf } from '@/lib/time';
 import { useShallow } from 'zustand/react/shallow';
 import type { ProjectDef, TruckState } from '@/types/factory';
@@ -78,8 +80,9 @@ export default function MapView() {
   const open = useTwinStore((s) => s.mapOpen);
   const factory = useTwinStore((s) => s.factory);
   const moved = useGeo((s) => s.moved);
-  // While a plan (or the old way) plays, the plant works only for the two buildings: hide the other customers.
-  const onlySites = useTwinStore((s) => s.live !== 'today');
+  // Only the two real projects: no other customers. A site shows once its project has come in.
+  const onlySites = true;
+  const openKey = useTwinStore((s) => Object.values(s.snapshot.sites ?? {}).filter((x) => x.opened !== false).map((x) => x.id).join(','));
   const [editing, setEditing] = useState(false);
   const [ready, setReady] = useState(false);
   const [flying, setFlying] = useState(false);
@@ -166,11 +169,15 @@ export default function MapView() {
       type: 'FeatureCollection',
       features: [...routes].map(([id, line]) => ({
         type: 'Feature',
-        properties: { id, kind: onlySites && kindOf.get(id) === 'customer' ? 'hidden' : kindOf.get(id), site: siteOf.get(id) ?? '' },
+        properties: {
+          id,
+          kind: kindOf.get(id) === 'customer' || (kindOf.get(id) === 'site' && !openKey.split(',').includes(siteOf.get(id) ?? '')) ? 'hidden' : kindOf.get(id),
+          site: siteOf.get(id) ?? '',
+        },
         geometry: { type: 'LineString', coordinates: line },
       })),
     });
-  }, [ready, routes, pins, onlySites]);
+  }, [ready, routes, pins, openKey]);
 
   // Trucks on the road, about 10 times a second, only while the map is shown.
   useEffect(() => {
@@ -237,7 +244,7 @@ export default function MapView() {
       <div ref={box} className="map-canvas" />
       {ready &&
         pins
-          .filter((p) => !(onlySites && p.kind === 'customer'))
+          .filter((p) => p.kind === 'plant' || (p.kind === 'site' && openKey.split(',').includes(p.place!)))
           .map((p) => <MapPin key={p.id} map={mapRef.current!} pin={p} editing={editing} onOpen={() => goTo(p)} />)}
       <div className="map-card">
         <div className="map-card-head">
@@ -306,6 +313,17 @@ function DemoControl() {
   );
   const { setDemo, setLive, setPlanOpen } = useTwinStore.getState();
   const done = sites.filter((x) => x.startsWith('1')).length;
+  const projects = useCompany((s) => s.state?.projects.length ?? 0);
+  if (!demo && !projects)
+    return (
+      <div className="map-demo">
+        <button type="button" className="ui-btn ui-btn-primary" onClick={() => useCompanyUi.getState().setOpen('new')}>
+          <Plus size={14} />
+          Project
+        </button>
+        <span>The factory is empty. Add a project from Buildable to plan it.</span>
+      </div>
+    );
   if (!demo)
     return (
       <div className="map-demo">
@@ -313,7 +331,7 @@ function DemoControl() {
           <CalendarRange size={14} />
           See the plan
         </button>
-        <span>What the plant should cast each day so both buildings finish soonest.</span>
+        <span>What the plant casts each day, in which mold, for every project.</span>
       </div>
     );
   const lastFinish = done === sites.length && sites.length ? Math.max(...sites.map((x) => Number(x.split('|')[1]) || 0)) : 0;

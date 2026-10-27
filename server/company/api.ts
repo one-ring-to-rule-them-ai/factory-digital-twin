@@ -11,13 +11,16 @@
  *   GET  /api/company/plans/:id                  a plan, with its whole schedule
  *   POST /api/company/plans/:id/apply { why? }   put it in use from now
  *   POST /api/company/projects { project, customerDate?, location? }  a project comes in: planned and applied
+ *   GET  /api/company/projects/available         the projects that can come in (with sample dates)
+ *   POST /api/company/drafts  { kind: project|mold|replan, project?, customerDate?, location?, mold?, why? }
+ *   POST /api/company/drafts/:id/discard         Not now
  */
 import type http from 'node:http';
 import type { NewEvent, Who } from '@/company/types';
 import { CLIENT_EVENTS } from '@/company/model';
 import { changeById } from '@/plan/planner';
 import type { CompanyStore } from './store';
-import { CompanyError, type CompanyWorld } from './companyWorld';
+import { CompanyError, availableProjects, type CompanyWorld } from './companyWorld';
 import type { StoredPlan } from '@/company/plans';
 import { worldDay } from '@/company/model';
 
@@ -112,8 +115,8 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
   const url = new URL(req.url ?? '/', 'http://x');
   if (!url.pathname.startsWith('/api/company/')) return false;
   const path = url.pathname.slice('/api/company'.length);
-  const planMatch = /^\/plans\/([\w-]+)(\/apply)?$/.exec(path);
-  const route = planMatch ? `${req.method} /plans/:id${planMatch[2] ?? ''}` : `${req.method} ${path}`;
+  const planMatch = /^\/(?:plans|drafts)\/([\w-]+)(\/apply|\/discard)?$/.exec(path);
+  const route = planMatch && !path.startsWith('/projects') ? `${req.method} /${path.split('/')[1]}/:id${planMatch[2] ?? ''}` : `${req.method} ${path}`;
   try {
     switch (route) {
       case 'GET /world':
@@ -141,6 +144,29 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
       case 'POST /plans/:id/apply': {
         const body = (await readJson(req)) as { who?: unknown; why?: unknown };
         send(res, 200, { state: await world.applyPlan(planMatch![1]!, who(body), why(body)) });
+        return true;
+      }
+      case 'GET /projects/available':
+        send(res, 200, availableProjects(store.state()));
+        return true;
+      case 'POST /drafts': {
+        const body = (await readJson(req)) as { kind?: unknown; project?: unknown; customerDate?: unknown; location?: unknown; mold?: unknown; who?: unknown; why?: unknown };
+        const kind = body.kind === 'project' || body.kind === 'mold' || body.kind === 'replan' ? body.kind : null;
+        if (!kind) throw new HttpError(400, 'kind must be project, mold or replan');
+        const date = typeof body.customerDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.customerDate) ? body.customerDate : null;
+        const loc = Array.isArray(body.location) && body.location.length === 2 && body.location.every((x) => Number.isFinite(x)) ? (body.location as [number, number]) : undefined;
+        const { plan, draft } = await world.makeDraft(kind, {
+          who: who(body),
+          why: why(body),
+          ...(kind === 'project' ? { project: { id: String(body.project ?? ''), customerDate: date, ...(loc ? { location: loc } : {}) } } : {}),
+          ...(kind === 'mold' ? { mold: String(body.mold ?? '') } : {}),
+        });
+        send(res, 200, { draft, plan: planSummary(plan), state: store.state() });
+        return true;
+      }
+      case 'POST /drafts/:id/discard': {
+        const body = (await readJson(req)) as { who?: unknown; why?: unknown };
+        send(res, 200, { state: await world.discardDraft(planMatch![1]!, who(body), why(body)) });
         return true;
       }
       case 'POST /projects': {

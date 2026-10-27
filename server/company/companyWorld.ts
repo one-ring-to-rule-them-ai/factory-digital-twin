@@ -8,8 +8,10 @@
  * the same decisions always play out the same way.
  */
 import { randomUUID } from 'node:crypto';
-import type { CompanyEvent, LatLng, NewEvent, Who } from '@/company/types';
-import { FACT_EVENTS, dateOfDay, dayOfDate, dayStart, worldDay } from '@/company/model';
+import type { CompanyEvent, DraftKind, DraftRef, LatLng, NewEvent, Who } from '@/company/types';
+import { FACT_EVENTS, dateOfDay, dayOfDate, dayStart, formatDate, worldDay } from '@/company/model';
+import { PLAN_KIND_LABEL } from '@/plan/planLook';
+import type { MoldKind } from '@/types/factory';
 import { World, WORLD_SITES, oldWaySpec, worldFactory, type Decision, type WorldSpec } from '@/company/world';
 import { oldWayOf, type StoredPlan } from '@/company/plans';
 import { planFromNow, type PlanFrom } from '@/plan/fromNow';
@@ -23,6 +25,29 @@ const DECISIONS = ['project.added', 'plan.applied', 'mold.broken', 'mold.fixed']
 export const siteDef = (id: string) => worldFactory.sites?.find((s) => s.id === id);
 /** The real projects that can come in (the two exported from Buildable). */
 export const PROJECTS = WORLD_SITES.map((id) => ({ id, name: siteDef(id)!.name }));
+/** Sample customer dates (days after the day a project comes in): Buildable has no dates. */
+const SAMPLE_DUE_DAYS: Record<string, number> = { maxima: 35, 'movie-studio': 42 };
+
+/** The projects that can come in, with sample values for what Buildable does not have. */
+export function availableProjects(state: { now: number; started: { startDate: string } | null; projects: { id: string }[] }) {
+  const start = state.started?.startDate ?? new Date().toISOString().slice(0, 10);
+  const today = worldDay(state.now);
+  // Maxima first: the order the demo takes them in.
+  return [...WORLD_SITES].sort((a, b) => (a === 'maxima' ? -1 : b === 'maxima' ? 1 : 0)).map((id) => {
+    const def = siteDef(id)!;
+    return {
+      id,
+      name: def.name,
+      pieces: def.pieces.length,
+      plantPieces: def.pieces.filter((p) => p.source === 'factory').length,
+      weightT: Math.round(def.pieces.reduce((a, p) => a + p.weightT, 0)),
+      customerDate: dateOfDay(start, today + (SAMPLE_DUE_DAYS[id] ?? 40)),
+      location: DEFAULT_LOCATIONS[def.projectId] ?? DEFAULT_LOCATIONS.plant!,
+      inCompany: state.projects.some((p) => p.id === id),
+    };
+  });
+}
+
 /** Every mold of the plant (id and name). */
 export const moldsOf = (w: World) => w.sim.molds.map((m) => ({ id: m.def.id, name: m.def.name, kind: m.def.kind }));
 
@@ -214,6 +239,91 @@ export class CompanyWorld {
         if (d) w.add(d);
       }
       this.store.add(events);
+      return this.state;
+    });
+  }
+
+  /**
+   * A draft: the best plan from now for a what-if (a project comes in, a mold breaks) or just
+   * planned again; it waits for approval ("Use this plan" / Accept) or Not now.
+   */
+  async makeDraft(kind: DraftKind, opts: { who: Who; why?: string; project?: { id: string; customerDate?: string | null; location?: LatLng }; mold?: string }) {
+    const withEvents: NewEvent[] = [];
+    if (kind === 'project') {
+      if (!opts.project) throw new CompanyError('Which project?');
+      withEvents.push(this.projectEvent(opts.project.id, opts.project, opts.who));
+    } else if (kind === 'mold') {
+      if (!opts.mold) throw new CompanyError('Which mold?');
+      if (this.state.broken.includes(opts.mold)) throw new CompanyError('That mold is already out of service');
+      withEvents.push({ type: 'mold.broken', data: { mold: opts.mold }, who: opts.who });
+    }
+    const name = kind === 'project' ? siteDef(opts.project!.id)!.name : '';
+    const moldName = kind === 'mold' ? this.world().sim.molds.find((m) => m.def.id === opts.mold)?.def.name ?? opts.mold : '';
+    const label = kind === 'project' ? `If we take ${name}` : kind === 'mold' ? `${moldName} out of service` : 'Planned again';
+    const plan = await this.makePlan({ who: opts.who, why: opts.why, label, with: withEvents });
+    const ref = this.draftRef(plan, kind, opts.project?.id, opts.mold, opts.why);
+    this.store.add([{ type: 'draft.made', data: ref, who: opts.who, ...(opts.why ? { why: opts.why } : {}) }]);
+    return { plan, draft: ref };
+  }
+
+  /** What a draft changes for each project, against the plan in use. */
+  private draftRef(plan: StoredPlan, kind: DraftKind, project: string | undefined, mold: string | undefined, why: string | undefined): DraftRef {
+    const current = this.state.plan ? this.store.plan(this.state.plan.id) : null;
+    const finishDay = (t: number | null | undefined) => (t == null ? null : worldDay(t));
+    const projects = plan.outcome.sites.map((s) => {
+      const p = this.state.projects.find((x) => x.id === s.id);
+      const before = current?.outcome.sites.find((x) => x.id === s.id);
+      const newOne = plan.with.find((e) => e.type === 'project.added' && (e.data as { project: string }).project === s.id);
+      return {
+        id: s.id,
+        name: s.name,
+        before: before ? finishDay(before.finishAt) : null,
+        after: finishDay(s.finishAt),
+        customerDate: p?.customerDate ?? (newOne ? (newOne.data as { customerDate: string | null }).customerDate : null),
+      };
+    });
+    return {
+      planId: plan.id,
+      label: plan.label,
+      kind,
+      ...(project ? { project } : {}),
+      ...(mold ? { mold } : {}),
+      madeAt: plan.madeAt,
+      projects,
+      why: why ?? this.explain(plan, projects, project),
+    };
+  }
+
+  /** The calculator's why, in plain words. */
+  private explain(plan: StoredPlan, projects: DraftRef['projects'], project?: string): string {
+    const start = this.state.started?.startDate ?? '2026-01-01';
+    const date = (day: number) => formatDate(dateOfDay(start, day));
+    const out: string[] = [];
+    const fresh = projects.find((p) => p.id === project);
+    if (fresh?.after != null) out.push(`${fresh.name} would be ready on ${date(fresh.after)}.`);
+    const same = projects.filter((p) => p.id !== project && p.before != null && p.before === p.after);
+    if (same.length) out.push(`${same.map((p) => p.name).join(' and ')} ${same.length === 1 ? 'keeps its' : 'keep their'} date.`);
+    for (const p of projects) {
+      if (p.id === project || p.before == null || p.after == null || p.before === p.after) continue;
+      const n = Math.abs(p.after - p.before);
+      out.push(`${p.name} moves ${n} ${n === 1 ? 'day' : 'days'} ${p.after > p.before ? 'later' : 'sooner'}, to ${date(p.after)}.`);
+    }
+    for (const p of projects) {
+      if (!p.customerDate || p.after == null) continue;
+      const late = p.after - dayOfDate(start, p.customerDate);
+      if (late > 0) out.push(`${p.name} would be ${late} ${late === 1 ? 'day' : 'days'} late for the customer's date.`);
+    }
+    const use = Object.entries(plan.outcome.moldUse) as [MoldKind, number][];
+    const busiest = use.sort((a, b) => b[1] - a[1])[0];
+    if (busiest && PLAN_KIND_LABEL[busiest[0]]) out.push(`The ${PLAN_KIND_LABEL[busiest[0]]!.toLowerCase()} are the busiest molds (${Math.round(busiest[1] * 100)}% in use).`);
+    return out.join(' ');
+  }
+
+  /** Discard a draft (Not now). */
+  discardDraft(id: string, who: Who, why?: string) {
+    return this.exclusive(() => {
+      if (!this.state.drafts.some((d) => d.planId === id)) throw new CompanyError('No such draft');
+      this.store.add([{ type: 'draft.discarded', data: { planId: id }, who, ...(why ? { why } : {}) }]);
       return this.state;
     });
   }

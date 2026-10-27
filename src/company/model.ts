@@ -18,6 +18,7 @@ export const emptyState = (): CompanyState => ({
   projects: [],
   plan: null,
   broken: [],
+  drafts: [],
   lastEventId: 0,
   eventCount: 0,
 });
@@ -51,10 +52,13 @@ const reducers: Reducer = {
             },
           ],
         },
-  'plan.applied': (s, e) => ({ ...s, plan: { id: e.data.planId, label: e.data.label, appliedAt: e.t } }),
+  // A plan in use makes every draft (made from the world before it) out of date; so does a new day.
+  'plan.applied': (s, e) => ({ ...s, plan: { id: e.data.planId, label: e.data.label, appliedAt: e.t }, drafts: [] }),
+  'draft.made': (s, e) => ({ ...s, drafts: [...s.drafts.filter((d) => d.planId !== e.data.planId), e.data] }),
+  'draft.discarded': (s, e) => ({ ...s, drafts: s.drafts.filter((d) => d.planId !== e.data.planId) }),
   'mold.broken': (s, e) => (s.broken.includes(e.data.mold) ? s : { ...s, broken: [...s.broken, e.data.mold] }),
   'mold.fixed': (s, e) => ({ ...s, broken: s.broken.filter((m) => m !== e.data.mold) }),
-  'clock.advanced': (s, e) => ({ ...s, now: Math.max(s.now, e.data.to) }),
+  'clock.advanced': (s, e) => ({ ...s, now: Math.max(s.now, e.data.to), drafts: [] }),
   'piece.cast': (s, e) => bump(s, e.data.site, 'cast'),
   'piece.made': (s, e) => bump(s, e.data.site, 'made'),
   'piece.delivered': (s, e) => bump(s, e.data.site, 'delivered'),
@@ -77,6 +81,14 @@ export function dateOfDay(startDate: string, day: number): string {
   const d = new Date(`${startDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + day - 1);
   return d.toISOString().slice(0, 10);
+}
+
+/** "Tue 1 Dec" for an ISO date. */
+export function formatDate(iso: string, opts: { year?: boolean } = {}): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const wd = d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  const dm = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(opts.year ? { year: 'numeric' } : {}) });
+  return `${wd} ${dm}`;
 }
 
 /** World day of an ISO date. */

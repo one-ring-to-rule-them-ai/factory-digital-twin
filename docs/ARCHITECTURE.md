@@ -85,6 +85,22 @@ up, then stock. Runs go to a pool of worker threads (`server/company/runner.ts`,
 site plans, the whole schedule, the old way, the events it comes with); `plan.applied` puts one
 in use from now (only on the moment it was made from).
 
+**Projects come in** (`src/company/NewProject.tsx`, opened by "+ Project" in the top bar or on the
+map): pick one of the two projects exported from Buildable, give the customer's date (sample) and
+see "what if we take it": `POST /drafts {kind: 'project'}` makes a draft (`draft.made`: per project
+the finish day with the plan in use and with the draft, and a plain why). The what-if screen shows
+the new project's ready date, each other project's date before -> after, one bar per project over
+the weeks (dashed = now, solid = with the draft, customer dates flagged). Accept applies the plan
+(with its `project.added`), Not now discards it. A new day or a plan applied drops every draft.
+
+**The app plays the company's world** (`src/company/worldSync.ts`): it reads the world's spec
+(`GET /world`), plays it to now in half-day slices (no freeze), and the twin store's live sim is
+that world (`useTwinStore.world`; it steps in whole minutes through `World.runTo`, so decisions
+apply at their times). Past now it goes on with the plan in use. New decisions after where the
+app's world is are added to it; otherwise it is played again from Day 1. The map and the place
+switch show only the sites whose project has come in. "Next day" (the SIMULATED tag) has the
+simulator run the world one day on. The state is re-read every 3 s (`pollCompany`).
+
 The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
 `company.started` event starts an empty company (the state is built from the newest one).

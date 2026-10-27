@@ -12,11 +12,11 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FactoryDef, Scenario, ScenarioResult, Selection, Sim, SimSnapshot } from '@/types/factory';
-import { baselineScenario } from '@/data/samplePlant';
-import { plantFromZero, plantWithSites } from '@/data/sites';
+import { plantFromZero } from '@/data/sites';
 import { createSim } from '@/sim';
 import { runScenarioAvgAsync } from '@/sim/runAsync';
-import { PLAN_SIM_OPTS, planFactory, planScenario, type PlanSetup, type Policy } from '@/plan/planner';
+import { PLAN_SIM_OPTS, baseSetup, planFactory, planScenario, type PlanSetup, type Policy } from '@/plan/planner';
+import { World, worldFactory } from '@/company/world';
 
 /** Sim-minutes per real second. */
 export const SPEEDS = [1, 10, 60, 300, 720] as const;
@@ -68,10 +68,18 @@ export interface TwinState {
   /** The building site whose full piece table is open (over the 3D view), or null. */
   pieceTable: string | null;
   /**
-   * What the live sim runs: today's state of both sites, or both buildings from empty sites by the
+   * What the live sim runs: the company's world ('today': the same world as the server, from its
+   * events; past now it follows the plan in use), or both buildings from empty sites by the
    * planner's plan or the old way (only the two sites, sample plant).
    */
   live: 'today' | 'plan' | 'old';
+  /** The company's world the live sim belongs to (live 'today'). */
+  world: World | null;
+  /** The company's world is being played up to now (the scene waits). */
+  syncing: boolean;
+  /** Show this company world (built and played to now by src/company/worldSync.ts). */
+  setWorld(world: World): void;
+  setSyncing(on: boolean): void;
   /** Demo: both buildings start from an empty site and the sim runs fast, to watch them go up. */
   demo: boolean;
   /** The plan screen is on screen (over the 3D view and the map). */
@@ -129,17 +137,33 @@ export interface TwinState {
   clearComparison(): void;
 }
 
-const initialSim = createSim(plantWithSites, baselineScenario, DEFAULT_SEED);
+/** Until the company's world comes from the server: an empty factory on Day 1. */
+const initialWorld = new World({ seed: DEFAULT_SEED, setup: baseSetup(), decisions: [] });
+const initialSim = initialWorld.sim;
+
+/** Called to rebuild the company's world at now (set by worldSync). */
+let rebuildWorld: (() => void) | null = null;
+export const onRebuildWorld = (fn: () => void) => (rebuildWorld = fn);
 
 export const useTwinStore = create<TwinState>()((set, get) => ({
-  factory: plantWithSites,
+  factory: worldFactory,
+  world: initialWorld,
+  syncing: false,
+  setWorld: (world) => {
+    const snapshot = world.sim.snapshot();
+    live.snapshot = snapshot;
+    liveSim = world.sim;
+    stepCarry = 0;
+    set({ world, sim: world.sim, snapshot, factory: worldFactory, scenario: world.sim.scenario, live: 'today', demo: false });
+  },
+  setSyncing: (syncing) => set({ syncing }),
   place: 'factory',
   demo: false,
   live: 'today',
   pieceTable: null,
   planOpen: false,
   mapOpen: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') !== '3d',
-  scenario: baselineScenario,
+  scenario: initialSim.scenario,
   seed: DEFAULT_SEED,
   sim: initialSim,
   snapshot: initialSim.snapshot(),
@@ -150,7 +174,7 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   selection: null,
   hover: null,
 
-  scenarioDraft: structuredClone(baselineScenario),
+  scenarioDraft: structuredClone(initialSim.scenario),
   comparison: [],
   comparing: false,
 
@@ -171,19 +195,19 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   },
   setPieceTable: (pieceTable) => set({ pieceTable }),
   setDemo: (demo) => {
-    set({ demo, live: 'today', factory: demo ? plantFromZero : plantWithSites, comparison: [] });
-    get().reset(demo ? undefined : baselineScenario);
-    set({ playing: true, speed: demo ? DEMO_SPEED : 10 });
+    if (!demo) return get().setLive('today');
+    set({ demo, live: 'plan', world: null, factory: plantFromZero, comparison: [] });
+    get().reset(planScenario(baseSetup()));
+    set({ playing: true, speed: DEMO_SPEED });
   },
   setLive: (live, run) => {
     if (live === 'today' || !run) {
-      set({ live: 'today', demo: false, factory: plantWithSites, comparison: [], pieceTable: null });
-      get().reset(baselineScenario);
-      set({ playing: true, speed: 10 });
+      set({ live: 'today', demo: false, factory: worldFactory, comparison: [], pieceTable: null, playing: true, speed: 10 });
+      rebuildWorld?.();
       return;
     }
     const factory = planFactory(live === 'plan' ? run.policy : null);
-    set({ live, demo: true, factory, comparison: [], pieceTable: null });
+    set({ live, demo: true, world: null, factory, comparison: [], pieceTable: null });
     get().reset(planScenario(run.setup));
     set({ playing: true, speed: DEMO_SPEED });
   },
@@ -197,11 +221,17 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   },
 
   tick: (realSeconds) => {
-    const { playing, speed, sim } = get();
-    if (!playing || realSeconds <= 0) return;
+    const { playing, speed, sim, world, syncing } = get();
+    if (!playing || realSeconds <= 0 || syncing) return;
     // Clamp long frames (tab in background) so we never jump hours at once.
     const minutes = Math.min(realSeconds, 0.25) * speed;
-    if (get().live === 'today') sim.step(minutes);
+    if (world && world.sim === sim) {
+      // The company's world steps in whole minutes, as on the server, and applies its decisions.
+      stepCarry += minutes;
+      const whole = Math.floor(stepCarry);
+      stepCarry -= whole;
+      if (whole > 0) world.runTo(world.t + whole);
+    } else if (get().live === 'today') sim.step(minutes);
     else {
       // A plan run steps in whole minutes, as the planner did, so it ends on the days the plan says.
       stepCarry += minutes;
@@ -220,6 +250,10 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
   },
 
   reset: (scenario, seed) => {
+    if (get().world && !scenario && !seed) {
+      rebuildWorld?.();
+      return;
+    }
     const sc = scenario ?? get().scenario;
     const sd = seed ?? get().seed;
     // Plan runs start on Day 1 with empty sites, like the planner's own runs.

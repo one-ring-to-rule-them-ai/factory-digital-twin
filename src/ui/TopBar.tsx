@@ -14,6 +14,7 @@ import { bottleneckTitle } from '@/sim/bottleneck';
 import { finishedWithin } from './lookup';
 import { Mark, Segmented } from './primitives';
 import { useAgent } from '@/agent/useAgent';
+import { CompanyControls } from '@/company/CompanyControls';
 
 export const PRODUCT_NAME = 'Pourline';
 
@@ -28,6 +29,7 @@ export function TopBar({ whatIfOpen, onWhatIf }: { whatIfOpen: boolean; onWhatIf
       </span>
       <Playback />
       <Clock />
+      <CompanyControls />
       <PlanButton />
       <AskButton />
       <button
@@ -93,7 +95,10 @@ function PlaceSwitch() {
   const mapOpen = useTwinStore((s) => s.mapOpen && !s.planOpen);
   const place = useTwinStore((s) => (s.planOpen ? 'plan' : mapOpen ? 'map' : s.place));
   const setMapOpen = useTwinStore((s) => s.setMapOpen);
-  const sites = useTwinStore((s) => s.factory.sites ?? []);
+  const allSites = useTwinStore((s) => s.factory.sites ?? []);
+  // Only the sites whose project has come in.
+  const openKey = useTwinStore((s) => allSites.filter((x) => s.snapshot.sites?.[x.id]?.opened !== false).map((x) => x.id).join(','));
+  const sites = allSites.filter((x) => openKey.split(',').includes(x.id));
   const setPlace = useTwinStore((s) => s.setPlace);
   const info = useTwinStore(
     useShallow((s) =>
@@ -141,7 +146,7 @@ function PlantMenu() {
   const moldCount = useTwinStore((s) => Object.keys(s.snapshot.molds).length);
   const shifts = useTwinStore((s) => s.scenario.shiftsPerDay);
   const live = useTwinStore((s) => s.live);
-  const scenarioName = useTwinStore((s) => (s.scenario.id === baselineScenario.id ? null : s.scenario.name));
+  const scenarioName = useTwinStore((s) => (s.world || s.scenario.id === baselineScenario.id ? null : s.scenario.name));
   return (
     <div className="ui-plant" onBlur={() => setTimeout(() => setOpen(false), 120)}>
       <Mark />

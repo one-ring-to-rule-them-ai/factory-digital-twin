@@ -10,7 +10,7 @@
  */
 import type { FactoryDef, SiteDef } from '@/types/factory';
 import { PrecastSim } from '@/sim/engine';
-import { plantFromZero } from '@/data/sites';
+import { SITE_PROJECTS, plantFromZero } from '@/data/sites';
 import { planScenario, type PlanSetup } from '@/plan/planner';
 import { DAY_TURN } from './model';
 
@@ -32,6 +32,8 @@ export interface WorldSpec {
 /** The plant and both sites, closed until their projects come in. */
 export const worldFactory: FactoryDef = {
   ...plantFromZero,
+  // Only the two real projects: no other customers.
+  projects: SITE_PROJECTS,
   sites: (plantFromZero.sites ?? []).map((s) => ({ ...s, closed: true, plan: undefined })),
 };
 
