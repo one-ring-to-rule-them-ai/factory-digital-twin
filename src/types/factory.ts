@@ -425,6 +425,8 @@ export interface SiteDef {
   laydownCap: number;
   /** Work done before the twin started: the first `installed` pieces of the order, the next `delivered` on the laydown. */
   before?: { installed: number; delivered: number };
+  /** The site is closed until the project comes in (the company's world opens it: PrecastSim.openSite). */
+  closed?: boolean;
   /**
    * A production plan from the planner (src/plan): per piece, the sim minute it is called off from
    * the plant and the minute the crane needs it (null for pieces the plan does not schedule). With a
@@ -446,6 +448,9 @@ export type SiteLiftPhase = 'hook' | 'hoist' | 'slew' | 'lower' | 'fix';
 
 export interface SiteState {
   id: string;
+  /** False until the project comes in (the company's world opens the site). */
+  opened?: boolean;
+  openedAt?: number | null;
   /** Per piece (index into SiteDef.pieces). Arrays are shared between snapshots while nothing changes. */
   stage: readonly SitePieceStage[];
   castAt: readonly (number | null)[];
@@ -454,6 +459,8 @@ export interface SiteState {
   installedAt: readonly (number | null)[];
   /** Mold it was cast in, and its factory piece id. */
   mold: readonly (string | null)[];
+  /** The truck that brought each plant piece (optional: older snapshots). */
+  truck?: readonly (string | null)[];
   factoryId: readonly (string | null)[];
   /** True for pieces made / delivered / installed before the twin started. */
   before: readonly boolean[];

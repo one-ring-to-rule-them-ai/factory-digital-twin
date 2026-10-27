@@ -16,6 +16,48 @@ export interface EventData {
   'company.started': { startDate: string; seed: number };
   /** Factory changes in effect (change ids, see src/plan/planner.ts `changeById`). */
   'factory.changed': { changes: string[] };
+  /** A project comes in (from Buildable): its site opens. */
+  'project.added': { project: string; name: string; customerDate: string | null; location: LatLng };
+  /** A plan comes into use (stored in the plans table under `planId`). */
+  'plan.applied': { planId: string; label: string };
+  /** A mold breaks (out of service), or is back in service. */
+  'mold.broken': { mold: string };
+  'mold.fixed': { mold: string };
+  /** The world ran from `from` to `to` (the simulator, or real reports up to then). */
+  'clock.advanced': { from: number; to: number };
+  /** What happened to a piece (`i`: index into the site's pieces). */
+  'piece.cast': { site: string; i: number; mark: string; mold: string | null };
+  'piece.made': { site: string; i: number; mark: string };
+  'piece.delivered': { site: string; i: number; mark: string; truck: string | null };
+  'piece.installed': { site: string; i: number; mark: string };
+  /** Every piece of the project is installed. */
+  'project.finished': { project: string };
+}
+
+export type LatLng = readonly [lat: number, lng: number];
+
+/** A project in the company. */
+export interface ProjectState {
+  id: string;
+  name: string;
+  /** When it came in (sim minute). */
+  addedAt: number;
+  /** The customer's date (ISO), if they gave one. */
+  customerDate: string | null;
+  location: LatLng;
+  /** Pieces cast, made (ready in the yard), delivered and installed so far. */
+  cast: number;
+  made: number;
+  delivered: number;
+  installed: number;
+  finishedAt: number | null;
+}
+
+/** A plan in use (its full content is in the plans table). */
+export interface PlanRef {
+  id: string;
+  label: string;
+  appliedAt: number;
 }
 
 export type EventType = keyof EventData;
@@ -48,6 +90,12 @@ export interface CompanyState {
   now: number;
   /** Factory changes in effect. */
   changes: string[];
+  /** Projects in the order they came in. */
+  projects: ProjectState[];
+  /** The plan in use, or null (no project yet). */
+  plan: PlanRef | null;
+  /** Molds out of service. */
+  broken: string[];
   /** Id of the newest event. */
   lastEventId: number;
   /** Events since the last start. */

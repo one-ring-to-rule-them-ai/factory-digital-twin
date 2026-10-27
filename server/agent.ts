@@ -24,6 +24,8 @@ import { changeById } from '@/plan/planner';
 import { daySchedule, findPieces, planFor, suggestionIds, summary, whatIf } from './planService';
 import { CompanyStore } from './company/store';
 import { handleCompany, startCompany } from './company/api';
+import { CompanyWorld } from './company/companyWorld';
+import { defaultSimulate } from './company/runner';
 
 const PORT = Number(process.env.AGENT_PORT ?? 8787);
 const MODEL = process.env.AGENT_MODEL ?? 'claude-opus-5-5';
@@ -185,9 +187,11 @@ export async function runTurn(
 function serve() {
   const company = new CompanyStore(DB_FILE);
   if (!company.state().started) startCompany(company);
+  const world = new CompanyWorld(company, defaultSimulate());
+  if (world.check()) console.log('The simulator plays the decisions differently now: wrote its facts again');
   const server = http.createServer(async (req, res) => {
     if (req.url?.startsWith('/api/company/')) {
-      await handleCompany(company, req, res);
+      await handleCompany({ store: company, world }, req, res);
       return;
     }
     if (req.method === 'GET' && req.url === '/api/agent/health') {

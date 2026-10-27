@@ -15,7 +15,7 @@
  * Both ways run only the two real projects (no other customers), from empty sites, without random
  * breakdowns, on the same seed, so they compare like for like. All plant numbers are sample data.
  */
-import type { FactoryDef, MoldKind, Scenario, SiteDef } from '@/types/factory';
+import type { FactoryDef, MoldKind, Scenario, SimSnapshot, SiteDef } from '@/types/factory';
 import { MOLD_KINDS } from '@/types/factory';
 import { MIN_PER_DAY } from '@/lib/time';
 import { baselineScenario } from '@/data/samplePlant';
@@ -56,6 +56,12 @@ export interface Policy {
   rates?: Partial<Record<MoldKind, number>>;
   finish?: Record<string, number>;
   craneSlack?: number;
+  /**
+   * Planning from now (fromNow.ts): sites that already have a plan keep it, and the new sites'
+   * pieces come after theirs, each new site's crane needs pushed `holdDays` later.
+   */
+  keep?: boolean;
+  holdDays?: number;
 }
 
 export interface SiteOutcome {
@@ -71,6 +77,8 @@ export interface SiteOutcome {
   stackedAt: (number | null)[];
   deliveredAt: (number | null)[];
   installedAt: (number | null)[];
+  /** The truck that brought each plant piece. */
+  truck?: (string | null)[];
 }
 
 export interface PlanOutcome {
@@ -124,7 +132,7 @@ function needTimes(site: SiteDef, policy: Policy): number[] {
 }
 
 /** Rebar, cage and mold set-up before a casting: the plant calls a piece off this long before it is cast. */
-const PREP_MIN = MIN_PER_DAY;
+export const PREP_MIN = MIN_PER_DAY;
 /** Casting to ready to ship (curing overnight, demolding, stacking). */
 const CURE_MIN = MIN_PER_DAY;
 
@@ -133,11 +141,18 @@ const CURE_MIN = MIN_PER_DAY;
  * needed last, each piece is cast on the latest day that still has it ready `leadDays` before its
  * crane needs it, and no day gets more pieces than that kind of mold casts in a day.
  */
-function castDaysJustInTime(base: FactoryDef, sites: SiteDef[], needs: number[][], policy: Policy): Map<string, number> {
+export function castDaysJustInTime(
+  base: FactoryDef,
+  sites: SiteDef[],
+  needs: number[][],
+  policy: Policy,
+  /** Pieces to leave out (already called off), per site. */
+  skip?: readonly (readonly boolean[])[],
+): Map<string, number> {
   const byKind = new Map<MoldKind, { key: string; latest: number }[]>();
   sites.forEach((site, s) =>
     site.pieces.forEach((p, i) => {
-      if (p.source !== 'factory' || !p.type) return;
+      if (p.source !== 'factory' || !p.type || skip?.[s]?.[i]) return;
       const k = base.pieceTypes[p.type].moldKind;
       const latest = needs[s]![i]! - policy.leadDays * MIN_PER_DAY - CURE_MIN;
       (byKind.get(k) ?? byKind.set(k, []).get(k)!).push({ key: `${s}:${i}`, latest });
@@ -198,8 +213,15 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
     const s = sim.snapshot();
     if (Object.values(s.sites ?? {}).every((x) => x.complete >= 1)) break;
   }
-  const snap = sim.snapshot();
-  const sites: SiteOutcome[] = (factory.sites ?? []).map((def) => {
+  return outcomeOf(sim.snapshot(), factory.sites ?? [], setup, policy, PLAN_START);
+}
+
+/**
+ * What a run did, from its last snapshot: every piece of these sites (cast, mold, stacked,
+ * delivered, installed), when both were done, mold use and stock from `start` on.
+ */
+export function outcomeOf(snap: SimSnapshot, defs: readonly SiteDef[], setup: PlanSetup, policy: Policy | null, start: number): PlanOutcome {
+  const sites: SiteOutcome[] = defs.map((def) => {
     const st = snap.sites![def.id]!;
     return {
       id: def.id,
@@ -211,6 +233,7 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
       stackedAt: [...st.stackedAt],
       deliveredAt: [...st.deliveredAt],
       installedAt: [...st.installedAt],
+      truck: st.truck ? [...st.truck] : undefined,
     };
   });
   const done = sites.every((s) => s.finishAt !== null) ? Math.max(...sites.map((s) => s.finishAt!)) : null;
@@ -224,22 +247,22 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
       const k = m ? kindOfMold(m) : undefined;
       const a = s.castAt[i];
       const b = s.stackedAt[i];
-      if (k && a != null && b != null) busy[k] = (busy[k] ?? 0) + (b - a);
+      if (k && a != null && b != null && a >= start) busy[k] = (busy[k] ?? 0) + (b - a);
     });
   const moldUse: Partial<Record<MoldKind, number>> = {};
   for (const k of MOLD_KINDS) {
     if (busy[k] === undefined || !setup.molds[k]) continue;
-    moldUse[k] = Math.min(1, busy[k]! / (setup.molds[k] * (end - PLAN_START)));
+    moldUse[k] = Math.min(1, busy[k]! / (setup.molds[k] * Math.max(1, end - start)));
   }
   // Stock: plant pieces finished but not yet installed.
   let waitSum = 0;
   let waitN = 0;
   const marks: [number, number][] = [];
   for (const s of sites) {
-    const def = factory.sites!.find((d) => d.id === s.id)!;
+    const def = defs.find((d) => d.id === s.id)!;
     s.stackedAt.forEach((t, i) => {
       const inst = s.installedAt[i];
-      if (t == null || def.pieces[i]!.source !== 'factory') return;
+      if (t == null || def.pieces[i]!.source !== 'factory' || (inst != null && inst < start)) return;
       marks.push([t, 1]);
       if (inst != null) {
         waitSum += inst - t;
@@ -270,13 +293,13 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
 export const FIRST_POLICY: Policy = { mode: 'ahead', leadDays: 30, biasDays: 0 };
 
 /** Pieces each kind of mold cast per day in a run, while it was working. */
-export function measureRates(o: PlanOutcome): Partial<Record<MoldKind, number>> {
+export function measureRates(o: PlanOutcome, start = -Infinity): Partial<Record<MoldKind, number>> {
   const casts = new Map<MoldKind, number[]>();
   for (const s of o.sites)
     s.mold.forEach((m, i) => {
       const k = m ? MOLD_KINDS.find((x) => m.startsWith(`${x}-`)) : undefined;
       const t = s.castAt[i];
-      if (k && t != null) (casts.get(k) ?? casts.set(k, []).get(k)!).push(t);
+      if (k && t != null && t >= start) (casts.get(k) ?? casts.set(k, []).get(k)!).push(t);
     });
   const out: Partial<Record<MoldKind, number>> = {};
   for (const [k, ts] of casts) {

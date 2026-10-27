@@ -15,6 +15,9 @@ export const emptyState = (): CompanyState => ({
   started: null,
   now: dayStart(1),
   changes: [],
+  projects: [],
+  plan: null,
+  broken: [],
   lastEventId: 0,
   eventCount: 0,
 });
@@ -27,7 +30,59 @@ const reducers: Reducer = {
     started: { startDate: e.data.startDate, seed: e.data.seed, eventId: e.id },
   }),
   'factory.changed': (s, e) => ({ ...s, changes: [...e.data.changes] }),
+  'project.added': (s, e) =>
+    s.projects.some((p) => p.id === e.data.project)
+      ? s
+      : {
+          ...s,
+          projects: [
+            ...s.projects,
+            {
+              id: e.data.project,
+              name: e.data.name,
+              addedAt: e.t,
+              customerDate: e.data.customerDate,
+              location: e.data.location,
+              cast: 0,
+              made: 0,
+              delivered: 0,
+              installed: 0,
+              finishedAt: null,
+            },
+          ],
+        },
+  'plan.applied': (s, e) => ({ ...s, plan: { id: e.data.planId, label: e.data.label, appliedAt: e.t } }),
+  'mold.broken': (s, e) => (s.broken.includes(e.data.mold) ? s : { ...s, broken: [...s.broken, e.data.mold] }),
+  'mold.fixed': (s, e) => ({ ...s, broken: s.broken.filter((m) => m !== e.data.mold) }),
+  'clock.advanced': (s, e) => ({ ...s, now: Math.max(s.now, e.data.to) }),
+  'piece.cast': (s, e) => bump(s, e.data.site, 'cast'),
+  'piece.made': (s, e) => bump(s, e.data.site, 'made'),
+  'piece.delivered': (s, e) => bump(s, e.data.site, 'delivered'),
+  'piece.installed': (s, e) => bump(s, e.data.site, 'installed'),
+  'project.finished': (s, e) => ({
+    ...s,
+    projects: s.projects.map((p) => (p.id === e.data.project ? { ...p, finishedAt: e.t } : p)),
+  }),
 };
+
+function bump(s: CompanyState, site: string, k: 'cast' | 'made' | 'delivered' | 'installed'): CompanyState {
+  return { ...s, projects: s.projects.map((p) => (p.id === site ? { ...p, [k]: p[k] + 1 } : p)) };
+}
+
+/** Event types the simulator (or, later, real reports) writes: what happened, not decisions. */
+export const FACT_EVENTS: readonly EventType[] = ['piece.cast', 'piece.made', 'piece.delivered', 'piece.installed', 'project.finished'];
+
+/** ISO date of a world day (Day 1 = the start date). */
+export function dateOfDay(startDate: string, day: number): string {
+  const d = new Date(`${startDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + day - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** World day of an ISO date. */
+export function dayOfDate(startDate: string, date: string): number {
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000) + 1;
+}
 
 /** The state after one more event. */
 export function apply(s: CompanyState, e: CompanyEvent): CompanyState {

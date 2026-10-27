@@ -23,6 +23,7 @@ import type {
   PieceStatus,
   Scenario,
   SelectionKind,
+  SiteDef,
   Sim,
   SimEvent,
   SimSnapshot,
@@ -357,6 +358,39 @@ export class PrecastSim implements Sim {
     this.advance(minutes);
   }
 
+  // ---------------------------------------------------------------------------
+  // The company's world: changes that happen while it runs
+  // ---------------------------------------------------------------------------
+
+  /** A project comes in: its building site opens (call-offs and crane work start). */
+  openSite(id: string): void {
+    const site = this.siteById.get(id);
+    if (!site || site.opened) return;
+    site.open(this);
+    this.pushEvent('info', `${site.def.name}: the project came in`, 'siteCrane', id);
+  }
+
+  /**
+   * A plan comes into use for a site (null: the old way, no plan). Pieces not called off yet follow
+   * it; pieces in the plant's plan are re-ordered by when the crane now needs them.
+   */
+  setSitePlan(id: string, plan: SiteDef['plan'] | null): void {
+    const site = this.siteById.get(id);
+    if (!site) return;
+    site.plan = plan ?? undefined;
+    const ranked = this.backlog.map((pr, k) => ({ pr, k, r: this.rank(pr) }));
+    ranked.sort((a, b) => a.r - b.r || a.k - b.k);
+    ranked.forEach((x, k) => (this.backlog[k] = x.pr));
+  }
+
+  /** A mold breaks (it finishes the piece it holds, then takes no more) or is back in service. */
+  setMoldBroken(id: string, broken: boolean): void {
+    const m = this.molds.find((x) => x.def.id === id);
+    if (!m || !!m.broken === broken) return;
+    m.broken = broken;
+    this.pushEvent(broken ? 'warn' : 'info', broken ? `${m.def.name} broke: out of service` : `${m.def.name} back in service`, 'mold', id);
+  }
+
   private advance(minutes: number) {
     let left = Math.max(0, minutes);
     while (left > 1e-9) {
@@ -644,7 +678,7 @@ export class PrecastSim implements Sim {
     const lead = this.factory.demand.leadTimeDays * MIN_PER_DAY;
     for (const site of this.sites) {
       const project = this.factory.projects.find((p) => p.id === site.def.projectId);
-      const plan = site.def.plan;
+      const plan = site.plan;
       for (const i of site.callOff(this)) {
         const d = site.def.pieces[i]!;
         const type = d.type ?? 'beam';
@@ -691,7 +725,7 @@ export class PrecastSim implements Sim {
    */
   private rank(pr: PieceRt): number {
     const s = pr.p.site;
-    const need = s ? this.siteById.get(s.siteId)?.def.plan?.needAt[s.index] : undefined;
+    const need = s ? this.siteById.get(s.siteId)?.plan?.needAt[s.index] : undefined;
     return need ?? pr.p.dueAt;
   }
 
@@ -917,7 +951,7 @@ export class PrecastSim implements Sim {
   private tryStart(st: StationRt, pr: PieceRt): boolean {
     switch (st.kind) {
       case 'intoMold': {
-        const m = this.molds.find((x) => x.def.kind === pr.moldKind && x.phase === 'empty');
+        const m = this.molds.find((x) => x.def.kind === pr.moldKind && x.phase === 'empty' && !x.broken);
         if (!m) return false;
         const { work, craneAt } = this.partsWork(st.def, pr.p.type);
         this.markMold(m, C.moldTransfer);
@@ -1583,7 +1617,7 @@ export class PrecastSim implements Sim {
       p.late = this.t > p.dueAt;
       p.history.push({ stage: 'delivered', enteredAt: this.t, startedAt: this.t, finishedAt: this.t });
       pr.deliveredAt = this.t;
-      if (p.site) this.siteOf(pr)?.receive(p.site.index, this.t);
+      if (p.site) this.siteOf(pr)?.receive(p.site.index, this.t, tr.def.id);
       // Lead time runs from the order; factory time from release to the floor.
       const leadH = (this.t - pr.orderedAt) / 60;
       const floorH = (this.t - p.releasedAt) / 60;

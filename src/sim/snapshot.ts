@@ -195,7 +195,7 @@ export function buildSnapshot(sim: PrecastSim): SimSnapshot {
     molds[m.def.id] = {
       id: m.def.id,
       kind: m.def.kind,
-      status: MOLD_STATUS[m.phase],
+      status: m.broken && m.phase === 'empty' ? 'down' : MOLD_STATUS[m.phase],
       pieceId: pr?.p.id,
       stationId: m.stationId,
       pos: { x: pos.x, z: pos.z },

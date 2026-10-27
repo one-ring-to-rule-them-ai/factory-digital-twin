@@ -176,6 +176,8 @@ export interface MoldRt {
   util: number;
   /** Utilization that ignores time spent waiting in a station queue on shift. */
   effUtil: number;
+  /** Out of service (broken): it finishes the piece it holds, then takes no more. */
+  broken?: boolean;
 }
 
 export interface CraneReq {

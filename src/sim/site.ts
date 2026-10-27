@@ -63,6 +63,8 @@ export class SiteRt {
   /** When the lift / cast that installed it started. */
   readonly startedAt: (number | null)[];
   readonly mold: (string | null)[];
+  /** The truck that brought each plant piece. */
+  readonly truck: (string | null)[];
   readonly factoryId: (string | null)[];
   readonly before: boolean[];
   /** How many times each piece was made, delivered and installed (for the conservation test). */
@@ -107,6 +109,7 @@ export class SiteRt {
     this.installedAt = fill<number | null>(null);
     this.startedAt = fill<number | null>(null);
     this.mold = fill<string | null>(null);
+    this.truck = fill<string | null>(null);
     this.factoryId = fill<string | null>(null);
     this.before = fill(false);
     this.made = fill(0);
@@ -115,6 +118,8 @@ export class SiteRt {
     this.posInOrder = fill(0);
     def.order.forEach((i, k) => (this.posInOrder[i] = k));
     this.rng = createRng((seed >>> 0) * 31 + def.id.length * 977 + 13);
+    this.opened = !def.closed;
+    this.plan = def.plan;
     this.zoneDone = def.zones.map(() => false);
     this.totalWeight = def.pieces.reduce((a, p) => a + p.weightT, 0);
 
@@ -145,6 +150,18 @@ export class SiteRt {
 
   get id() {
     return this.def.id;
+  }
+
+  /** False until the project comes in (a closed site calls nothing off and its crane does not work). */
+  opened: boolean;
+  openedAt: number | null = null;
+  /** The plan in use (the site's own, or one the company's world put in use later). */
+  plan: SiteDef['plan'];
+
+  open(host: SiteHost) {
+    this.opened = true;
+    this.openedAt = host.t;
+    this.version++;
   }
 
   private set(i: number, s: SitePieceStage) {
@@ -210,7 +227,8 @@ export class SiteRt {
    * pieces to put in the production plan; supplier pieces are ordered here.
    */
   callOff(host: SiteHost): number[] {
-    const plan = this.def.plan;
+    if (!this.opened) return [];
+    const plan = this.plan;
     const open = { factory: 0, supplier: 0 };
     for (let i = 0; i < this.n; i++) {
       const s = this.stage[i]!;
@@ -295,8 +313,9 @@ export class SiteRt {
     this.set(i, 'onTruck');
   }
 
-  receive(i: number, t: number) {
+  receive(i: number, t: number, truckId?: string) {
     this.deliveredAt[i] = t;
+    if (truckId) this.truck[i] = truckId;
     this.delivered[i]!++;
     this.laydown.push(i);
     if (this.def.pieces[i]!.source === 'factory' && this.stage[i] !== 'onTruck') this.inbound++;
@@ -338,6 +357,7 @@ export class SiteRt {
   }
 
   tick(host: SiteHost, dt: number, prev: number) {
+    if (!this.opened) return;
     const t = host.t;
     const on = this.onShift(t);
     if (Math.floor(t / MIN_PER_DAY) !== Math.floor(prev / MIN_PER_DAY)) {
@@ -505,7 +525,7 @@ export class SiteRt {
 
   private cache?: {
     version: number;
-    arrays: Pick<SiteState, 'stage' | 'castAt' | 'stackedAt' | 'deliveredAt' | 'installedAt' | 'mold' | 'factoryId' | 'before' | 'laydown'>;
+    arrays: Pick<SiteState, 'stage' | 'castAt' | 'stackedAt' | 'deliveredAt' | 'installedAt' | 'mold' | 'truck' | 'factoryId' | 'before' | 'laydown'>;
     counts: Record<SitePieceStage, number>;
     zones: SiteState['zones'];
     byKind: SiteState['byKind'];
@@ -542,6 +562,7 @@ export class SiteRt {
           deliveredAt: this.deliveredAt.slice(),
           installedAt: this.installedAt.slice(),
           mold: this.mold.slice(),
+          truck: this.truck.slice(),
           factoryId: this.factoryId.slice(),
           before: this.before.slice(),
           laydown: this.laydown.slice(),
@@ -564,6 +585,8 @@ export class SiteRt {
     const waiting = !this.lift && on && this.head < this.n ? this.waitingFor() : null;
     return {
       id: this.def.id,
+      opened: this.opened,
+      openedAt: this.openedAt,
       ...c.arrays,
       lift: this.liftState(),
       crane: {

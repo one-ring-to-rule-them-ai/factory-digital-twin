@@ -60,8 +60,30 @@ src/company/types.ts      event types (EventData), CompanyEvent, CompanyState
 src/company/model.ts      buildState(events): the pure fold; dayStart / worldDay (days turn at 05:00)
 src/company/useCompany.ts the app's copy: load() from the server, add(events) to change it
 server/company/store.ts   SQLite (better-sqlite3, one file: $POURLINE_DB, default ~/.pourline/company.db)
-server/company/api.ts     GET /api/company/state, GET /api/company/events, POST /api/company/events, POST /api/company/start
+server/company/api.ts     state, events, start, world (spec), simulate, plan, plans/:id(/apply), projects
 ```
+
+**The world** (`src/company/world.ts`): the sample plant and both real sites run by the simulator
+from Day 1 (empty factory, sites closed until their project comes in). It is a pure function of its
+spec: seed, setup and decisions with times (`open` a site, put `plan`s in use, a `mold` breaks or is
+back); the same spec plays out the same way on the server and in the app. Engine hooks:
+`PrecastSim.openSite`, `setSitePlan`, `setMoldBroken`; `SiteRt.opened`, `SiteRt.plan`, `SiteRt.truck`.
+
+**Test mode** (`server/company/companyWorld.ts`): the simulator plays the real world. `advance(days)`
+runs the world day by day and writes the facts (`piece.cast`, `piece.made`, `piece.delivered`,
+`piece.installed`, `project.finished`) and `clock.advanced`. The live world is rebuilt from the
+decision events; after a restart `check()` rewrites the simulated facts if a new simulator version
+plays the decisions differently.
+
+**The calculator from now** (`src/plan/fromNow.ts`): `worldAt(from)` plays the world to now, a
+candidate's site plans go into use there (`sitePlansFor`), and it runs until every open site is up,
+so everything already made stays as it was. `planFromNow` tries the first plan, the just-in-time
+candidates and, when plans are in use, `keepPolicies` (keep them, fit new projects in after them);
+it picks by `planScore`: days late against customer dates, then the days each project takes added
+up, then stock. Runs go to a pool of worker threads (`server/company/runner.ts`,
+`dist-agent/planWorker.mjs`), inline in tests. Plans are kept in the `plans` table (`StoredPlan`:
+site plans, the whole schedule, the old way, the events it comes with); `plan.applied` puts one
+in use from now (only on the moment it was made from).
 
 The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/company/*` too. The app
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A

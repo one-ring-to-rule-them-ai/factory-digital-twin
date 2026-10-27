@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { CompanyEvent, CompanyState, NewEvent } from '@/company/types';
+import type { StoredPlan } from '@/company/plans';
 import { apply, buildState } from '@/company/model';
 
 interface Row {
@@ -42,6 +43,11 @@ export class CompanyStore {
         why  TEXT
       );
       CREATE INDEX IF NOT EXISTS events_type ON events(type);
+      CREATE TABLE IF NOT EXISTS plans (
+        id   TEXT PRIMARY KEY,
+        at   TEXT NOT NULL,
+        data TEXT NOT NULL
+      );
     `);
     this.current = buildState(this.since(this.lastStartId()));
   }
@@ -88,6 +94,29 @@ export class CompanyStore {
       .prepare(`SELECT * FROM events WHERE id >= ? ${types} ORDER BY id LIMIT ?`)
       .all(from, ...(opts.types ?? []), limit) as Row[];
     return rows.map(fromRow);
+  }
+
+  /** Keep a plan (made by the calculator; events refer to it by id). */
+  savePlan(p: StoredPlan) {
+    this.db.prepare(`INSERT OR REPLACE INTO plans (id, at, data) VALUES (?, ?, ?)`).run(p.id, new Date().toISOString(), JSON.stringify(p));
+  }
+
+  plan(id: string): StoredPlan | null {
+    const r = this.db.prepare(`SELECT data FROM plans WHERE id = ?`).get(id) as { data: string } | undefined;
+    return r ? (JSON.parse(r.data) as StoredPlan) : null;
+  }
+
+  /**
+   * Replace the current company's events of these types with `events` (the simulator's facts, when
+   * a new version of the simulator plays the same decisions differently). Rebuilds the state.
+   */
+  replace(types: readonly string[], events: NewEvent[]) {
+    const from = this.current.started?.eventId ?? 0;
+    this.db.transaction(() => {
+      this.db.prepare(`DELETE FROM events WHERE id >= ? AND type IN (${types.map(() => '?').join(',')})`).run(from, ...types);
+    })();
+    this.current = buildState(this.since(this.lastStartId()));
+    if (events.length) this.add(events);
   }
 
   /** Called with each batch of new events. Returns an unsubscribe function. */

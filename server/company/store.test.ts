@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompanyStore } from './store';
 import { handleCompany, startCompany } from './api';
+import { CompanyWorld } from './companyWorld';
+import { inlineSimulate } from './runner';
 import { buildState } from '@/company/model';
 
 const dirs: string[] = [];
@@ -50,7 +52,7 @@ describe('company store', () => {
 describe('company API', () => {
   const serve = (store: CompanyStore) =>
     new Promise<{ url: string; close: () => void }>((resolve) => {
-      const server = http.createServer((req, res) => void handleCompany(store, req, res));
+      const server = http.createServer((req, res) => void handleCompany({ store, world: new CompanyWorld(store, inlineSimulate) }, req, res));
       server.listen(0, '127.0.0.1', () => {
         const port = (server.address() as { port: number }).port;
         resolve({ url: `http://127.0.0.1:${port}/api/company`, close: () => server.close() });

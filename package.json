@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "screenshot": "node scripts/screenshot.mjs",
-    "build:agent": "esbuild server/agent.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist-agent/agent.mjs --external:@anthropic-ai/claude-agent-sdk --external:better-sqlite3 --log-level=warning --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build:agent": "esbuild server/agent.ts server/company/planWorker.ts --bundle --platform=node --format=esm --target=node20 --outdir=dist-agent --entry-names=[name] --out-extension:.js=.mjs --external:@anthropic-ai/claude-agent-sdk --external:better-sqlite3 --log-level=warning --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "agent": "npm run -s build:agent && node dist-agent/agent.mjs"
   },
   "dependencies": {

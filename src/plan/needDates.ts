@@ -15,11 +15,15 @@ export function onShiftFrom(site: SiteDef, t: number): number {
   return t;
 }
 
-/** Sim minute the crane would start each piece (index into site.pieces) at full speed from `from`. */
-export function idealNeedTimes(site: SiteDef, from: number): number[] {
+/**
+ * Sim minute the crane would start each piece (index into site.pieces) at full speed from `from`.
+ * Pieces marked `done` (already installed) take no crane time.
+ */
+export function idealNeedTimes(site: SiteDef, from: number, done?: readonly boolean[]): number[] {
   const need: number[] = new Array(site.pieces.length).fill(from);
   let t = onShiftFrom(site, from);
   for (const i of site.order) {
+    if (done?.[i]) continue;
     const p = site.pieces[i]!;
     t = onShiftFrom(site, t);
     need[i] = t;
@@ -52,11 +56,12 @@ function onShiftBefore(site: SiteDef, t: number): number {
  * without gaps in the erection order, each lift taking `slack` times its usual minutes.
  * The plan uses it to have pieces made just before the crane lifts them.
  */
-export function latestNeedTimes(site: SiteDef, finish: number, slack = 1): number[] {
+export function latestNeedTimes(site: SiteDef, finish: number, slack = 1, done?: readonly boolean[]): number[] {
   const need: number[] = new Array(site.pieces.length).fill(finish);
   let t = onShiftBefore(site, finish);
   for (let k = site.order.length - 1; k >= 0; k--) {
     const i = site.order[k]!;
+    if (done?.[i]) continue;
     const p = site.pieces[i]!;
     let left = p.source === 'site' ? 0 : (site.crane.liftMinutes[p.kind] ?? site.crane.liftMinutes.default) * slack;
     while (left > 0) {
