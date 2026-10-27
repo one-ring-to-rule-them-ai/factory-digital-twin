@@ -5,8 +5,11 @@ A clickable prototype of a "digital twin" for a precast concrete factory, styled
 **See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is
 the latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
 
-Demo in a minute: open **Plan** (top bar) → **Watch the plan** → click **Factory**, **Maxima** or
-**Movie Studio** → **Ask** a question.
+Demo in five minutes (start from an empty factory: "Start over" at the bottom of the Projects
+panel): **+ Project** → Maxima → **What if we take it** → Accept → **Next day** a few times →
+**+ Project** → Movie Studio → both dates → Accept → tell Claude (the box at the bottom) "column mold
+CM-02 broke" → it makes a draft → **Yes, do it**. **Factory plan** shows the plan vs the old way;
+‹ › at the top moves through the days. Phase 1 report: [docs/phase1-report.md](docs/phase1-report.md).
 
 ## What this is
 
