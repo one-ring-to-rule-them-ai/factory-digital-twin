@@ -23,6 +23,16 @@ THE PROCESS
   Projects come in one after another (one today, one tomorrow, one the day after). Each time,
   the plan is made again with all of them. We must be able to simulate this from an empty system.
 
+WHAT "THE PLAN" MEANS
+  One plan for the three parts, linked together:
+  1. Make: which piece is cast on which day, in which mold.
+  2. Deliver: which truck takes which pieces to which site, and when.
+  3. Assemble: which piece the crane installs on which day, in a valid order.
+  It works backwards from the site: the assembly order decides when a piece must be delivered,
+  and that decides when it must be cast.
+  Today the planner optimizes the making; delivery and assembly follow from it. Phase 1 also
+  plans the trucks and the cranes properly.
+
 HOW THE SYSTEM WORKS
   1. Events: everything that happens is a record (project came in, piece cast, truck left,
      report received).
@@ -81,6 +91,15 @@ PHASES
   Phase 1 (now): test the system and see what we can do. The sample factory (marked) and the two
   real projects, all simulated. No real data yet.
   Phase 2 (later): collect real data from a real factory and its sites, then real projects.
+
+RESULT OF PHASE 1
+  A factory owner watches a 5-minute demo and says "I want this for my factory." They see:
+  1. Projects come in over time, and each time the plan (make, deliver, assemble) is made again
+     from where the factory is that day.
+  2. Better than the old way, in numbers: days saved, less waiting, lower cost.
+  3. Surprises handled: a mold breaks, Claude makes a new draft in seconds, you approve.
+  4. All of it done by talking to Claude: add a project, ask "what if", approve.
+  And for us: a clear list of the real data we need from a factory for phase 2.
 
 FIRST VERSION (phase 1)
   1. Company model and events on the server; the current demo moved onto it.
