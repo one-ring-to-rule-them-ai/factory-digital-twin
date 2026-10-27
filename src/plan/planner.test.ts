@@ -3,6 +3,19 @@ import { plantFromZero } from '@/data/sites';
 import { idealNeedTimes } from './needDates';
 import { PLAN_START, baseSetup, simulate } from './planner';
 
+describe('erection order', () => {
+  it('builds the whole building step by step: every footing before the first column, every column before the first purlin', () => {
+    for (const site of plantFromZero.sites!) {
+      const at = (kind: string, last: boolean) => {
+        const ks = site.order.map((i, k) => (site.pieces[i]!.kind === kind ? k : -1)).filter((k) => k >= 0);
+        return last ? Math.max(...ks) : Math.min(...ks);
+      };
+      expect(at('footing', true)).toBeLessThan(at('column', false));
+      expect(at('column', true)).toBeLessThan(at('purlin', false));
+    }
+  });
+});
+
 describe('need dates', () => {
   it('follow the erection order and stay inside site working hours', () => {
     for (const site of plantFromZero.sites!) {

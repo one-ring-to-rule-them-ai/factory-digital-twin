@@ -110,7 +110,8 @@ const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
 
 /**
  * Erection order: a topological order of "rests on" (a piece only after everything it rests on),
- * sweeping the building bay by bay; within what is free, lower bays and lower kinds first.
+ * the whole building step by step, as sites build precast frames: all footings first, then the
+ * columns, then the beams, then the roof. Within a step, bay by bay.
  */
 export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'zone' | 'kind'>[]): number[] {
   const n = pieces.length;
@@ -119,7 +120,7 @@ export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'z
   pieces.forEach((p, i) => new Set(p.restsOn).forEach((s) => carries[s]!.push(i)));
   const key = (i: number) => {
     const p = pieces[i]!;
-    return p.zone * 100 + KIND_RANK[p.kind] * 10;
+    return KIND_RANK[p.kind] * 1000 + p.zone;
   };
   const free: number[] = [];
   for (let i = 0; i < n; i++) if (waitingOn[i] === 0) free.push(i);

@@ -149,10 +149,17 @@ function Answer({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
           The old way takes {days(old.days)}.{' '}
           {saved >= 0.5 ? <em className="plan-good">{days(saved)} sooner</em> : <em>about the same</em>}
         </span>
-        <span className="plan-why">
-          The plan keeps every kind of mold working on the pieces the cranes need next, instead of waiting for each site to order one
-          kind of piece at a time.
-        </span>
+        <ol className="plan-how">
+          <li>
+            <b>Sites:</b> the whole building, step by step: foundations, columns, beams, roof.
+          </li>
+          <li>
+            <b>Plant:</b> each kind of mold makes its own pieces in that order, as late as it can and still be on time.
+          </li>
+          <li>
+            <b>{limitLabel(best)}</b> are the slowest, so they start on day 1; otherwise the last step would wait.
+          </li>
+        </ol>
         {applied.length > 0 && (
           <span className="plan-applied-note">
             With {applied.map((id) => changeById(id)?.label.toLowerCase()).join(' and ')}.
@@ -183,10 +190,34 @@ function Answer({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
               <SiteRows key={s.id} plan={s} old={o} />
             );
           })}
+          <tr className="plan-site-name">
+            <th colSpan={3}>Pieces waiting</th>
+          </tr>
+          <tr>
+            <td title="From finished at the plant to lifted into place, on average">Days a piece waits</td>
+            <td>
+              <b>{best.stockDays.toFixed(1)} d</b>
+            </td>
+            <td>{old.stockDays.toFixed(1)} d</td>
+          </tr>
+          <tr>
+            <td title="Finished pieces in the yard, on trucks or on the sites, at the busiest moment">Most at one time</td>
+            <td>
+              <b>{best.peakStock}</b>
+            </td>
+            <td>{old.peakStock}</td>
+          </tr>
         </tbody>
       </table>
     </section>
   );
+}
+
+/** The kind of mold that limits a plan: the busiest. */
+function limitLabel(o: PlanOutcome): string {
+  const kinds = PLAN_KINDS.filter((k) => o.moldUse[k] !== undefined);
+  const k = kinds.reduce((a, b) => ((o.moldUse[b] ?? 0) > (o.moldUse[a] ?? 0) ? b : a), kinds[0]!);
+  return PLAN_KIND_LABEL[k] ?? 'The busiest molds';
 }
 
 function SiteRows({ plan, old }: { plan: SiteOutcome; old: SiteOutcome }) {
@@ -268,7 +299,7 @@ function ProgressChart({ best, old }: { best: PlanOutcome; old: PlanOutcome }) {
     [best, old, lastDay],
   );
   const H = 230;
-  const m = { l: 40, r: 16, t: 12, b: 28 };
+  const m = { l: 40, r: 30, t: 12, b: 28 };
   const n = lastDay - START_DAY + 1;
   const x = (i: number) => m.l + (i / n) * (W - m.l - m.r);
   const y = (v: number) => m.t + (1 - v) * (H - m.t - m.b);

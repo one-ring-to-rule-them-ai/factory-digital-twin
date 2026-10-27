@@ -19,8 +19,10 @@ them (moved pins are kept in your browser). `?view=3d` in the URL skips the map.
 
 **Plan.** The "Plan" button (top bar) opens the production plan for Maxima and Movie Studio from
 empty sites: a program (not AI) tries 15 plans in the simulation and keeps the one that finishes both
-buildings soonest. It shows the answer (with the sample factory: both done in 34 days, 9 days sooner
-than the old way, where each site orders its next 36 pieces in erection order), progress by day,
+buildings soonest. Sites build the whole building step by step (foundations, columns, beams, roof);
+each kind of mold makes its own pieces in that order, as late as it can and still be on time, and the
+slowest molds start on day 1. It shows the answer (with the sample factory: both done in about 35
+days instead of 49 the old way, where each site orders its next 36 pieces in erection order), progress by day,
 which molds limit it, factory changes that would make it faster (each tried in the simulation; "Add"
 plans again with it), and a day-by-day calendar of every mold. "Watch the plan" plays it live on the
 map and in 3D, and finishes on the days the plan says.

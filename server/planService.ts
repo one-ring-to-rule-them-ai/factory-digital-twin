@@ -8,10 +8,10 @@ import { plantFromZero, sitePieceLabel } from '@/data/sites';
 import { PLAN_KIND_LABEL, PLAN_KINDS } from '@/plan/planLook';
 import {
   CHANGES,
-  candidatePolicies,
+  PLAN_RUNS,
   changeById,
   daysSaved,
-  pickBest,
+  planAll,
   setupAfter,
   simulate,
   type PlanOutcome,
@@ -35,14 +35,11 @@ export function planFor(applied: readonly string[]): Promise<Planned> {
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const setup = setupAfter(ids);
-      const runs: PlanOutcome[] = [];
-      for (const policy of candidatePolicies()) {
+      const { old, best } = await planAll(setupAfter(ids), async (setup, policy) => {
         await tick();
-        runs.push(simulate(setup, policy));
-      }
-      await tick();
-      return { applied: ids, best: pickBest(runs), old: simulate(setup, null) };
+        return simulate(setup, policy);
+      });
+      return { applied: ids, best, old };
     })();
     cache.set(key, p);
     p.catch(() => cache.delete(key));
@@ -80,10 +77,14 @@ export function summary(p: Planned) {
       oldWayBusyPercent: pct(old.moldUse[k.kind] ?? 0),
     })),
     limitedBy: limit?.label,
+    piecesWaitDays: { plan: r1(best.stockDays), oldWay: r1(old.stockDays) },
+    mostPiecesWaitingAtOnce: { plan: best.peakStock, oldWay: old.peakStock },
     howThePlanWorks:
-      "Each crane's need for each piece is worked out from the erection order at full crane speed. Pieces are called off " +
-      `${best.policy?.leadDays} days ahead of that, and every kind of mold works through its own pieces in the order the cranes need them. ` +
-      `Maxima gets a ${best.policy?.biasDays} day head start. 10 plans like this were tried; this one finishes soonest.`,
+      'Each site builds the whole building step by step: all foundations, then columns, then beams, then the roof. ' +
+      'Each kind of mold makes only its own pieces (footing molds footings, column molds columns...), so they all work at the same time, ' +
+      'each in the order its site needs them, and as late as it can while still being ready in time. The slowest molds (the limit) start on day 1, ' +
+      'or the last step would wait for them. The planner tried ' +
+      `${PLAN_RUNS - 1} plans and kept the one that finishes soonest, and among those the one with the fewest pieces waiting.`,
     theOldWay: 'Each site orders its next 36 plant pieces in erection order; the plant makes them first come, first served.',
   };
 }

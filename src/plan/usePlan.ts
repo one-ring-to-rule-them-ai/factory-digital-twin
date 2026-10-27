@@ -8,12 +8,12 @@
 import { create } from 'zustand';
 import {
   CHANGES,
+  PLAN_RUNS,
   baseSetup,
   setupAfter,
-  candidatePolicies,
   changeById,
   daysSaved,
-  pickBest,
+  planAll,
   type PlanOutcome,
   type PlanSetup,
   type Policy,
@@ -65,20 +65,16 @@ export const usePlan = create<PlanState>()((set, get) => ({
   make: async () => {
     const my = ++gen;
     const setup = get().setup;
-    const policies = candidatePolicies();
-    const total = policies.length + 1;
+    const total = PLAN_RUNS;
     set({ status: 'working', progress: { done: 0, total }, best: null, old: null, tried: [], suggestions: [], suggesting: false });
     const tick = () => my === gen && set((s) => ({ progress: { done: s.progress.done + 1, total } }));
-    const oldP = simulateAsync(setup, null).then((r) => (tick(), r));
-    const runs = await Promise.all(policies.map((p) => simulateAsync(setup, p).then((r) => (tick(), r))));
-    const old = await oldP;
+    const { old, best, tried } = await planAll(setup, (s, p) => simulateAsync(s, p).then((r) => (tick(), r)));
     if (my !== gen) return;
-    const best = pickBest(runs);
     set({
       status: 'ready',
       old,
       best,
-      tried: runs.map((r) => ({ policy: r.policy!, days: r.days })),
+      tried: tried.map((r) => ({ policy: r.policy!, days: r.days })),
     });
 
     // What each change would save on top of this plan (changes already applied are left out).

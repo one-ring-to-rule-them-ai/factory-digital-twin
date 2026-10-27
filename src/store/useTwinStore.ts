@@ -47,6 +47,8 @@ export function liveSnapshot(): SimSnapshot {
   return l && l.t >= stored.t && useTwinStore.getState().sim === liveSim ? l : stored;
 }
 let liveSim: Sim | null = null;
+/** Sim minutes owed to a plan run, below one whole minute. */
+let stepCarry = 0;
 
 /** What the 3D view and the left rail show: the plant, or one of its building sites (SiteDef id). */
 export type Place = 'factory' | (string & {});
@@ -194,7 +196,15 @@ export const useTwinStore = create<TwinState>()((set, get) => ({
     const { playing, speed, sim } = get();
     if (!playing || realSeconds <= 0) return;
     // Clamp long frames (tab in background) so we never jump hours at once.
-    sim.step(Math.min(realSeconds, 0.25) * speed);
+    const minutes = Math.min(realSeconds, 0.25) * speed;
+    if (get().live === 'today') sim.step(minutes);
+    else {
+      // A plan run steps in whole minutes, as the planner did, so it ends on the days the plan says.
+      stepCarry += minutes;
+      const whole = Math.floor(stepCarry);
+      stepCarry -= whole;
+      if (whole > 0) sim.step(whole);
+    }
     const snap = sim.snapshot();
     live.snapshot = snap;
     liveSim = sim;

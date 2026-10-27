@@ -21,7 +21,7 @@ import { MIN_PER_DAY } from '@/lib/time';
 import { baselineScenario } from '@/data/samplePlant';
 import { plantFromZero } from '@/data/sites';
 import { createSim } from '@/sim';
-import { idealNeedTimes } from './needDates';
+import { idealNeedTimes, latestNeedTimes } from './needDates';
 
 /** When the plan starts: Day 1, 06:00, with empty sites and an empty plant. Plan runs skip the warm-up to here. */
 export const PLAN_START = 6 * 60;
@@ -39,10 +39,23 @@ export interface PlanSetup {
   trucks: number;
 }
 
-/** How a plan calls pieces off: how many days ahead of need, and Maxima's head start in days (+ = earlier). */
+/**
+ * How a plan times the plant's work.
+ * - 'ahead': call pieces off `leadDays` before the crane needs them (molds start as early as they can).
+ * - 'jit' (just in time): each site aims to finish at `finish` (its soonest, measured in a first
+ *   run) with its crane working without gaps up to it (lifts `craneSlack` times their usual time);
+ *   each kind of mold then casts its pieces as late as it can and still have them ready
+ *   `leadDays` before the crane needs them, working backwards at the pace that kind of mold keeps
+ *   (`rates`, pieces per day, also measured in the first run). The busiest molds still start at once.
+ * `biasDays`: Maxima's head start in days (+ = earlier).
+ */
 export interface Policy {
+  mode?: 'ahead' | 'jit';
   leadDays: number;
   biasDays: number;
+  rates?: Partial<Record<MoldKind, number>>;
+  finish?: Record<string, number>;
+  craneSlack?: number;
 }
 
 export interface SiteOutcome {
@@ -73,6 +86,10 @@ export interface PlanOutcome {
   moldUse: Partial<Record<MoldKind, number>>;
   /** Molds of each kind in this run. */
   moldCount: Record<MoldKind, number>;
+  /** Days a plant piece waits, on average, from finished (stacked in the yard) to installed. */
+  stockDays: number;
+  /** Most plant pieces finished and waiting (in the yard, on trucks or on the laydowns) at one time. */
+  peakStock: number;
 }
 
 export const baseSetup = (): PlanSetup => ({
@@ -97,24 +114,79 @@ export function planScenario(setup: PlanSetup): Scenario {
   };
 }
 
-/** A site with the plan's call-off and need times. */
-function withPlan(site: SiteDef, policy: Policy): SiteDef {
+/** When each site's crane needs each piece under a policy (Maxima shifted by its head start). */
+function needTimes(site: SiteDef, policy: Policy): number[] {
+  const target = policy.mode === 'jit' ? policy.finish?.[site.id] : undefined;
+  if (target !== undefined) return latestNeedTimes(site, target, policy.craneSlack ?? 1);
   const shift = site.id === 'maxima' ? -policy.biasDays * MIN_PER_DAY : 0;
   // The first pieces are cast on Day 1 and cure overnight: the cranes can start on Day 2.
-  const need = idealNeedTimes(site, PLAN_START + MIN_PER_DAY).map((t) => t + shift);
-  return {
-    ...site,
-    plan: {
-      needAt: need,
-      callOffAt: need.map((t) => Math.max(0, t - policy.leadDays * MIN_PER_DAY)),
-    },
-  };
+  return idealNeedTimes(site, PLAN_START + MIN_PER_DAY).map((t) => t + shift);
+}
+
+/** Rebar, cage and mold set-up before a casting: the plant calls a piece off this long before it is cast. */
+const PREP_MIN = MIN_PER_DAY;
+/** Casting to ready to ship (curing overnight, demolding, stacking). */
+const CURE_MIN = MIN_PER_DAY;
+
+/**
+ * Just in time: for each kind of mold, the day each piece is cast. Working backwards from the piece
+ * needed last, each piece is cast on the latest day that still has it ready `leadDays` before its
+ * crane needs it, and no day gets more pieces than that kind of mold casts in a day.
+ */
+function castDaysJustInTime(base: FactoryDef, sites: SiteDef[], needs: number[][], policy: Policy): Map<string, number> {
+  const byKind = new Map<MoldKind, { key: string; latest: number }[]>();
+  sites.forEach((site, s) =>
+    site.pieces.forEach((p, i) => {
+      if (p.source !== 'factory' || !p.type) return;
+      const k = base.pieceTypes[p.type].moldKind;
+      const latest = needs[s]![i]! - policy.leadDays * MIN_PER_DAY - CURE_MIN;
+      (byKind.get(k) ?? byKind.set(k, []).get(k)!).push({ key: `${s}:${i}`, latest });
+    }),
+  );
+  const out = new Map<string, number>();
+  for (const [k, list] of byKind) {
+    const perDay = Math.max(0.5, policy.rates?.[k] ?? 1);
+    list.sort((a, b) => b.latest - a.latest);
+    let day = Infinity;
+    let used = 0;
+    for (const x of list) {
+      const d = Math.floor(x.latest / MIN_PER_DAY);
+      if (d < day) {
+        day = d;
+        used = 0;
+      }
+      if (used >= perDay) {
+        day -= 1;
+        used = 0;
+      }
+      used += 1;
+      out.set(x.key, day);
+    }
+  }
+  return out;
 }
 
 /** The plant and both empty sites, following `policy` (or the old way when null). */
 export function planFactory(policy: Policy | null, base: FactoryDef = plantFromZero): FactoryDef {
   if (!policy) return base;
-  return { ...base, sites: (base.sites ?? []).map((s) => withPlan(s, policy)) };
+  const sites = base.sites ?? [];
+  const needs = sites.map((s) => needTimes(s, policy));
+  const cast = policy.mode === 'jit' ? castDaysJustInTime(base, sites, needs, policy) : null;
+  return {
+    ...base,
+    sites: sites.map((site, s) => ({
+      ...site,
+      plan: {
+        needAt: needs[s]!,
+        callOffAt: needs[s]!.map((t, i) => {
+          const day = cast?.get(`${s}:${i}`);
+          // A cast day before Day 1 means: start as soon as possible.
+          if (day !== undefined) return Math.max(0, day * MIN_PER_DAY + 6 * 60 - PREP_MIN);
+          return Math.max(0, t - policy.leadDays * MIN_PER_DAY);
+        }),
+      },
+    })),
+  };
 }
 
 /** Run one way of working until both buildings are up, and record what happened to every piece. */
@@ -159,7 +231,30 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
     if (busy[k] === undefined || !setup.molds[k]) continue;
     moldUse[k] = Math.min(1, busy[k]! / (setup.molds[k] * (end - PLAN_START)));
   }
+  // Stock: plant pieces finished but not yet installed.
+  let waitSum = 0;
+  let waitN = 0;
+  const marks: [number, number][] = [];
+  for (const s of sites) {
+    const def = factory.sites!.find((d) => d.id === s.id)!;
+    s.stackedAt.forEach((t, i) => {
+      const inst = s.installedAt[i];
+      if (t == null || def.pieces[i]!.source !== 'factory') return;
+      marks.push([t, 1]);
+      if (inst != null) {
+        waitSum += inst - t;
+        waitN++;
+        marks.push([inst, -1]);
+      }
+    });
+  }
+  marks.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let cur = 0;
+  let peak = 0;
+  for (const [, d] of marks) peak = Math.max(peak, (cur += d));
   return {
+    stockDays: waitN ? waitSum / waitN / MIN_PER_DAY : 0,
+    peakStock: peak,
     way: policy ? 'plan' : 'old',
     policy,
     setup,
@@ -171,25 +266,69 @@ export function simulate(setup: PlanSetup, policy: Policy | null, seed = PLAN_SE
   };
 }
 
-/** The plans the planner tries. */
-export function candidatePolicies(): Policy[] {
-  const out: Policy[] = [];
-  // Calling off only 4 days ahead never won in tests: the molds ran out of work.
-  for (const leadDays of [8, 30]) for (const biasDays of [-4, -2, 0, 2, 4]) out.push({ leadDays, biasDays });
+/** The first plan: every mold starts as early as it can. It also measures each kind of mold's pace. */
+export const FIRST_POLICY: Policy = { mode: 'ahead', leadDays: 30, biasDays: 0 };
+
+/** Pieces each kind of mold cast per day in a run, while it was working. */
+export function measureRates(o: PlanOutcome): Partial<Record<MoldKind, number>> {
+  const casts = new Map<MoldKind, number[]>();
+  for (const s of o.sites)
+    s.mold.forEach((m, i) => {
+      const k = m ? MOLD_KINDS.find((x) => m.startsWith(`${x}-`)) : undefined;
+      const t = s.castAt[i];
+      if (k && t != null) (casts.get(k) ?? casts.set(k, []).get(k)!).push(t);
+    });
+  const out: Partial<Record<MoldKind, number>> = {};
+  for (const [k, ts] of casts) {
+    const span = (Math.max(...ts) - Math.min(...ts)) / MIN_PER_DAY;
+    out[k] = span > 1 ? ts.length / span : ts.length;
+  }
   return out;
 }
 
-/** Sooner is better; a run that did not finish is worst. Ties: less crane waiting. */
-export function better(a: PlanOutcome, b: PlanOutcome): boolean {
-  const da = a.doneAt ?? Infinity;
-  const db = b.doneAt ?? Infinity;
-  if (da !== db) return da < db;
-  const wa = a.sites.reduce((n, s) => n + s.waitedHours, 0);
-  const wb = b.sites.reduce((n, s) => n + s.waitedHours, 0);
-  return wa < wb;
+/** The plans tried after the first: just in time with different safety margins, crane paces and mold paces. */
+export function candidatePolicies(rates: Partial<Record<MoldKind, number>> = {}, finish: Record<string, number> = {}): Policy[] {
+  const out: Policy[] = [];
+  for (const craneSlack of [1, 1.15, 1.3])
+    for (const leadDays of [1, 3])
+      for (const pace of [0.85, 1])
+        out.push({
+          mode: 'jit',
+          leadDays,
+          biasDays: 0,
+          craneSlack,
+          finish,
+          rates: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, v * pace])),
+        });
+  out.push({ mode: 'ahead', leadDays: 30, biasDays: 2 });
+  return out;
 }
 
-export const pickBest = (runs: PlanOutcome[]): PlanOutcome => runs.reduce((best, r) => (better(r, best) ? r : best));
+/** How many runs `planAll` makes: the old way, the first plan, and the candidates. */
+export const PLAN_RUNS = 2 + candidatePolicies().length;
+
+/** Plans finishing within this of the soonest count as equally soon; then less stock wins. */
+const SAME_FINISH_MIN = MIN_PER_DAY / 2;
+
+/** The best plan: finishes soonest; among plans that finish about as soon, the one with the least stock. */
+export function pickBest(runs: PlanOutcome[]): PlanOutcome {
+  const soonest = Math.min(...runs.map((r) => r.doneAt ?? Infinity));
+  const close = runs.filter((r) => (r.doneAt ?? Infinity) <= soonest + SAME_FINISH_MIN);
+  return close.reduce((best, r) => (r.stockDays < best.stockDays - 1e-9 || (Math.abs(r.stockDays - best.stockDays) < 1e-9 && (r.doneAt ?? Infinity) < (best.doneAt ?? Infinity)) ? r : best));
+}
+
+/**
+ * Plan a factory setup: the old way and the first plan, then the candidates using the paces the
+ * first plan measured. `run` simulates one policy (in a worker on the page, inline in Node).
+ */
+export async function planAll(setup: PlanSetup, run: (setup: PlanSetup, p: Policy | null) => Promise<PlanOutcome>) {
+  const [old, first] = await Promise.all([run(setup, null), run(setup, FIRST_POLICY)]);
+  const finish = Object.fromEntries(first.sites.map((s) => [s.id, s.finishAt ?? first.doneAt ?? 0]));
+  const rest = await Promise.all(candidatePolicies(measureRates(first), finish).map((p) => run(setup, p)));
+  const tried = [first, ...rest];
+  return { old, best: pickBest(tried), tried };
+}
+
 
 /** A change to the factory: suggested by the planner, added on the plan screen, or asked for in the agent chat. */
 export interface Change {

@@ -62,7 +62,13 @@ In a production build the dev hooks (`window.__twin`, `window.__twinThree`) need
   way (each site keeps 36 pieces called off in erection order); a `Policy` (`leadDays`, `biasDays`)
   gives each site a `SiteDef.plan` (`callOffAt`, `needAt`): plant pieces are called off by
   `callOffAt` and made and shipped in `needAt` order (`PrecastSim.rank`). Due dates stay the
-  customer's. `candidatePolicies()` (15) are tried and `pickBest` keeps the soonest. `CHANGES` are the
+  customer's. Sites erect the whole building step by step (`erectionOrder`: footings, columns,
+  beams, roof). `planAll` runs the old way and a first plan (`mode: 'ahead'`, every mold as early as
+  it can), measures each mold kind's pace (`measureRates`), then tries `candidatePolicies`: mostly
+  `mode: 'jit'`, where each site aims at its soonest finish with the crane working without gaps
+  (`latestNeedTimes`) and each mold kind casts backwards from those needs at its pace. `pickBest`
+  keeps the soonest finish, then (within half a day) the least stock (`stockDays`). Plan runs step
+  in whole minutes, live too, so watching a plan ends on its planned days. `CHANGES` are the
   factory changes it suggests (more molds of a kind, a third shift, steam curing).
 - `plan.worker.ts` / `planAsync.ts`: `simulate` in a pool of Web Workers. `usePlan.ts`: the
   planner's state (setup, applied changes, old way, best plan, suggestions).

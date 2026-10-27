@@ -56,9 +56,11 @@ OPEN
 
 STATUS (2026-10-27, morning)
   Done, on main and on the test site:
-  - Planner: src/plan/. Tries 10 plans in the simulation, keeps the soonest. Sample factory:
-    both buildings in 34 days vs 44 the old way (9 days sooner); Maxima day 35 instead of 44,
-    its crane waits 113 h instead of 210 h. Purlin beds are the limit.
+  - Planner: src/plan/. Sites build the whole building step by step (foundations, columns,
+    beams, roof); each kind of mold makes its own pieces in that order, as late as it can and
+    still be on time; the slowest (purlin beds) start on day 1. Tries 15 plans, keeps the
+    soonest, then the one with the fewest pieces waiting. Sample factory: both buildings in
+    about 35 days vs 49 the old way; Maxima day 35 instead of 50.
   - Plan screen ("Plan" in the top bar): the answer, progress by day (plan vs old way), what
     limits it, factory changes tried in the simulation (third shift, more purlin beds, steam
     curing...), and a day-by-day mold calendar with each day's casts, deliveries and installs.
