@@ -237,7 +237,7 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
                     : ''}
               </span>
               {p.ref && (
-                <button type="button" className="ui-icon-btn gk-3d" onClick={() => ui.setDialog({ kind: 'building', id: p.id })} title="3D-ში ნახვა" aria-label="3D">
+                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('3d'))} title="3D-ში ნახვა" aria-label="3D">
                   <Box size={15} />
                 </button>
               )}

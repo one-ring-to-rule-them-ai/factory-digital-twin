@@ -10,6 +10,9 @@ import { formatKa, formatN, WEEKDAYS } from '@/grafik/words';
 import type { CompanyStore } from '../company/store';
 import { GrafikError, addGrafik, buildableInput, ensureStarted, rowsArg } from './api';
 import { catchUp } from '@/grafik/catchup';
+import { buildFlow, setupOf, type Flow, type FlowSetup } from '@/grafik/flow';
+import { buildSiteFrom } from '@/data/sites';
+import { BUILDABLE } from './buildable';
 export { catchUp };
 import { nextColor, projectId } from '@/grafik/model';
 
@@ -257,6 +260,83 @@ export const GRAFIK_DOORS: Record<string, Door> = {
   },
 };
 
+/** The site of a Buildable project in the calendar, as the 3D view plays it. */
+function siteRun(s: GrafikState, id: string, setup: FlowSetup) {
+  const p = s.projects.find((x) => x.id === id);
+  const data = p?.ref ? BUILDABLE[p.ref] : undefined;
+  if (!p || !data) return null;
+  const site = { project: p.id, data, def: buildSiteFrom(p.ref!, data, { projectId: p.id }) };
+  return { p, flow: buildFlow(s, grafikPlan(s), setup, site) };
+}
+
+/** When a site's pieces are up: the first, half, all (dates), and what holds it. */
+function siteSummary(f: Flow, setup: FlowSetup) {
+  const sf = f.site!;
+  const all = sf.plant.filter(Boolean).length;
+  const dayOf = (n: number) => f.totals.findIndex((t) => t.installed >= n);
+  const at = (k: number) => (k >= 0 ? f.dates[k]! : null);
+  let craneUsed = 0;
+  let craneDays = 0;
+  let tripsUsed = 0;
+  let waitDays = 0;
+  f.dates.forEach((date, k) => {
+    if (sf.lifts[k]!.length || sf.trips[k]!.length) {
+      craneDays++;
+      craneUsed += sf.lifts[k]!.filter((i) => sf.plant[i]).reduce((a, i) => a + (setup.crane.minutes[sf.type[i]!] ?? 30), 0);
+      tripsUsed += sf.trips[k]!.length;
+    }
+    const t = f.totals[k]!;
+    if (t.installed > 0 && t.installed < all && t.waiting === 0 && !sf.lifts[k]!.length && !/^0$/.test(String(new Date(`${date}T00:00:00Z`).getUTCDay()))) waitDays++;
+  });
+  return {
+    pieces: all,
+    firstUp: d(at(dayOf(1))),
+    halfUp: d(at(dayOf(Math.ceil(all / 2)))),
+    allUp: d(at(dayOf(all))),
+    craneBusyPercent: craneDays ? Math.round((craneUsed / (craneDays * setup.crane.hoursPerDay * 60)) * 100) : 0,
+    truckTripsUsedPercent: craneDays ? Math.round((tripsUsed / (craneDays * setup.trucks.count * setup.trucks.tripsPerDay)) * 100) : 0,
+    daysTheCraneWaitedForPieces: waitDays,
+    yardMost: Math.max(...f.totals.map((t) => t.yard)),
+  };
+}
+
+GRAFIK_DOORS['grafik-site'] = {
+  change: false,
+  usage: 'pourline grafik-site [project] [--trucks N] [--crane-hours H] [--yard-days D]',
+  help: "The whole process for a Buildable project, as the 3D view shows it: when its first piece, half and all are up on site; how busy the crane and the trucks are; how long the crane waits for pieces; the yard at its fullest. With --trucks / --crane-hours / --yard-days: the same with that assumption changed (nothing is saved). Lists what is assumed.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
+    if (!id) throw new GrafikError(400, 'Buildable-ის პროექტი კალენდარში არ არის (მაგ. ნიკორა): 3D-ს ობიექტი სჭირდება.');
+    const base = setupOf(s.setup);
+    const changed: FlowSetup = {
+      ...base,
+      trucks: { ...base.trucks, ...(i.flags.trucks ? { count: Math.max(0, Math.round(Number(i.flags.trucks))) } : {}) },
+      crane: { ...base.crane, ...(i.flags['crane-hours'] ? { hoursPerDay: Math.max(1, Math.min(24, Number(i.flags['crane-hours']))) } : {}) },
+      ...(i.flags['yard-days'] ? { yardDays: Math.max(0, Math.round(Number(i.flags['yard-days']))) } : {}),
+    };
+    const r = siteRun(s, id, base);
+    if (!r) throw new GrafikError(400, 'ეს პროექტი Buildable-დან არ არის: 3D ობიექტი არ აქვს.');
+    const what = i.flags.trucks || i.flags['crane-hours'] || i.flags['yard-days'];
+    const alt = what ? siteRun(s, id, changed) : null;
+    return {
+      project: r.p.name,
+      calendarFinish: d(grafikPlan(s).projects[id]?.finish),
+      site: siteSummary(r.flow, base),
+      ...(alt ? { withTheChange: { trucks: changed.trucks.count, craneHours: changed.crane.hoursPerDay, yardDays: changed.yardDays, site: siteSummary(alt.flow, changed) } } : {}),
+      assumed: {
+        moldsNotInTheirLayout: Object.fromEntries(Object.entries(base.molds).map(([t, m]) => [typeName(t as TypeId), m])),
+        trucks: base.trucks,
+        crane: base.crane,
+        yardDays: base.yardDays,
+        laydown: base.laydown,
+        note: 'Assumptions until the plant tells us (changed in the app: საწარმო). The molds in their layout file are real: 12 for columns, 1 for ფახვერკი (4 grooves), 4 for sockets.',
+      },
+      warnings: r.flow.warnings.slice(0, 6).map((w) => w.text),
+    };
+  },
+};
+
 export const GRAFIK_LABELS: Record<string, string> = {
   grafik: 'კალენდარს ვკითხულობ',
   'grafik-day': 'დღის სიას ვუყურებ',
@@ -266,6 +346,7 @@ export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-catchup': 'დაწევის გზებს ვეძებ',
   'grafik-extra': 'დამატებით სამუშაოს ვწერ',
   'grafik-due': 'ვადას ვწერ',
+  'grafik-site': 'ობიექტს 3D-ში ვამოწმებ',
 };
 
 /** What the user approves for a calendar door (in Georgian, as the calendar speaks). */

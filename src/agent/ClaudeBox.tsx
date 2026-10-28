@@ -20,6 +20,7 @@ function useGrafikSuggestions(): string[] {
   if (!any) return ['ნიკორა შემოდის: რა მოხდება, თუ ავიღებთ?', 'როგორ დავიწყო?'];
   if (tab === 'today') return ['რა ჩამოვასხათ დღეს?', 'დღეს დენი გაითიშა: გრძივი ვერ ჩამოვასხით'];
   if (tab === 'plant') return ['რომელი ყალიბია ყველაზე დატვირთული?', 'ფერმა დღეში 2 თუ გავხადოთ, რა შეიცვლება?'];
+  if (tab === '3d') return ['როდის აიწყობა ნიკორა?', 'რა აკლია, რომ უფრო სწრაფად აიწყოს?'];
   return [`როდის მორჩება ${first ?? 'პროექტი'}?`, 'რა მოხდება, თუ ნიკორას ავიღებთ?', 'რატომ ასეთი რიგი?'];
 }
 
@@ -43,6 +44,7 @@ export default function ClaudeBox() {
   const in3d = useTwinStore((s) => !s.planOpen && !s.mapOpen);
   const ka = useGrafikUi((u) => u.open);
   const kaDialog = useGrafikUi((u) => !!u.dialog);
+  const ka3d = useGrafikUi((u) => u.open && u.tab === '3d');
   const en = useSuggestions();
   const kaSuggestions = useGrafikSuggestions();
   const suggestions = ka ? kaSuggestions : en;
@@ -56,7 +58,7 @@ export default function ClaudeBox() {
     setText('');
   };
   return (
-    <div className={clsx('cbox', in3d && !ka && 'is-3d', ka && 'is-ka')} role="search" aria-label="Claude">
+    <div className={clsx('cbox', in3d && !ka && 'is-3d', ka && 'is-ka', ka3d && 'is-up')} role="search" aria-label="Claude">
       <form
         className="cbox-row"
         onSubmit={(e) => {

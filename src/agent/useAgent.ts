@@ -62,7 +62,7 @@ export function runAction(a: AgentAction) {
   }
   if (a.type === 'show' && a.view.startsWith('grafik')) {
     const tab = a.view.split('-')[1] as GrafikTab | undefined;
-    useGrafikUi.getState().setOpen(true, tab && ['calendar', 'today', 'projects', 'plant'].includes(tab) ? tab : 'calendar');
+    useGrafikUi.getState().setOpen(true, tab && ['calendar', 'today', '3d', 'projects', 'plant'].includes(tab) ? tab : 'calendar');
     void useGrafik.getState().load();
     return;
   }

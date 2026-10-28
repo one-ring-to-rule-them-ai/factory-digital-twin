@@ -153,7 +153,7 @@ may add only `CLIENT_EVENTS`; plans and the simulator's events come from the ser
 The real plant's calendar, in Georgian, for the client's plant (docs/friday-plan.md). It does not
 use the simulator: the plant plans in days ("type X: N a day"), so a **daily calculator** does it
 their way, from their own numbers. Opened by the top bar's "გეგმა-გრაფიკი" tab or `?view=grafik`
-(`?view=grafik-today|grafik-projects|grafik-plant` for a tab); it covers the rest of the app with
+(`?view=grafik-today|grafik-3d|grafik-projects|grafik-plant` for a tab); it covers the rest of the app with
 its own top bar.
 
 ```
@@ -167,6 +167,16 @@ src/grafik/model.ts      events grafik.* (started, plant, project, removed, due,
 src/grafik/catchup.ts    after a day that did not go to plan: more of the deciding type on the next working
                          day (up to the most the journal shows in a day) or a Sunday, each with its effect
 src/grafik/words.ts      Georgian dates ("პარ, 30 ოქტ") for the screens, the Excel file and the doors
+src/grafik/flow.ts       the calendar as it happens, for the 3D: buildFlow(state, plan, setup, site): each day's
+                         casts in a mold slot (their molds from src/data/realHall.ts, columns by section and
+                         length; assumed molds for the types their layout lacks; a warning when the calendar
+                         casts more than the molds hold), the yard (a piece leaves its mold the next day and may
+                         go `yardDays` after), the trucks (count, tonnes, trips a day; a piece goes only when what
+                         it rests on is on site, in the site's order, up to the laydown), the crane (minutes per
+                         lift, hours a day; a piece once everything under it is up). The site goes up bay by
+                         bay (`erectionByBay`, src/data/sites.ts); Buildable lines follow that order, so the
+                         calendar casts what the first bay needs first. FlowSetup = the assumptions
+                         (`grafik.setup` changes, edited in საწარმო; DEFAULT_SETUP until the plant says)
 server/grafik/sheet.ts   Excel in (exceljs, server only): a sheet as a grid of values
 server/grafik/journal.ts ჩასხმები.xlsx: sections by project (name in A), mark rows (A size, B mark, C total,
                          D left, E made, then one column per day); day headers like 25.1 / "1,1,26" are dated
@@ -181,7 +191,9 @@ server/grafik/api.ts     /api/company/grafik: GET (?have=lastEventId), POST even
                          (preview, then save), GET buildable(/:id), GET export.xlsx; new projects get their
                          first plan's finish as `baseline`
 server/grafik/doors.ts   Claude's doors: grafik, grafik-day, grafik-whatif, grafik-add*, grafik-done*,
-                         grafik-catchup, grafik-extra*, grafik-due* (* asks approval, in Georgian)
+                         grafik-catchup, grafik-extra*, grafik-due*, grafik-site (the 3D's site: first / half /
+                         all up, crane and trucks busy; --trucks / --crane-hours / --yard-days try a change)
+                         (* asks approval, in Georgian)
 src/grafik/*.tsx         the screens (below); useGrafik (state from the server, polled every 3 s while open)
 ```
 
@@ -212,9 +224,18 @@ the next working day. Journal projects without a customer's date are ordered by 
   project (dashed now, solid with it, customer's dates flagged); Accept / Not now.
 - 3D (`Building3D.tsx`, loaded on demand with nikora.json): the building's pieces cast by a date
   (slider) solid in their type's colour, the rest see-through.
+- 3D (`World3D.tsx`, loaded on demand; nikora.json too): the whole process, day by day, with one
+  date slider and ▶ (1×, 3×, 10× days a second): their own hall (`src/data/realHall.ts`, copied
+  from their layout file; `realHall.test.ts` checks it against the file) with each day's casts in
+  their molds (labels: mark and project), the assumed molds beside the hall (amber, "ვარაუდი"), the
+  yard, the trucks on the road, the site's laydown and crane, and the building going up (solid in
+  its type's colour, the rest see-through). Views: the factory, the site, both. Numbers on top: cast
+  today, in the yard, by truck today, waiting on site, up so far.
 - The Claude box and the chat speak Georgian while the calendar is open.
 
-Tests: `src/plan/daily.test.ts` (the questionnaire's 100 ფახვერკი example, ordering, sharing, Sundays,
+Tests: `src/grafik/flow.test.ts` (the molds cast exactly the calendar, never more than a mold holds;
+each of Nikora's pieces cast once; a valid erection with the trucks and crane it has; all 3,125 up;
+warnings; the assumptions), `src/data/realHall.test.ts`, `src/plan/daily.test.ts` (the questionnaire's 100 ფახვერკი example, ordering, sharing, Sundays,
 their KMC plan's dates), `server/grafik/grafik.test.ts` (the client's real files: 4,038 cast, what is
 left per project, the quantities, Nikora by type, the Excel file read back),
 `server/grafik/doors.test.ts` (the whole flow through the doors, the journal and quantities files,

@@ -93,7 +93,7 @@ export const SITE_MOLD_WORDS: Partial<Record<SitePieceKind, string>> = {
   purlin: 'Long-line slab bed',
 };
 
-const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
+export const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
   default: 30,
   footing: 40,
   column: 45,
@@ -140,6 +140,58 @@ export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'z
   return out;
 }
 
+/**
+ * Bay by bay: a valid erection order in which each bay goes up whole (its footings, columns, beams,
+ * roof) before the next bay starts, as a precast frame usually goes up on site. The same "rests on"
+ * rule as erectionOrder; only the preference changes (bay first, then the step).
+ */
+export function erectionByBay(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'zone' | 'kind'>[]): number[] {
+  const n = pieces.length;
+  const waitingOn = pieces.map((p) => new Set(p.restsOn).size);
+  const carries: number[][] = pieces.map(() => []);
+  pieces.forEach((p, i) => new Set(p.restsOn).forEach((s) => carries[s]!.push(i)));
+  const key = (i: number) => pieces[i]!.zone * 1000 + KIND_RANK[pieces[i]!.kind];
+  // A small binary heap keyed by (bay, step, index).
+  const heap: number[] = [];
+  const less = (a: number, b: number) => key(a) < key(b) || (key(a) === key(b) && a < b);
+  const push = (i: number) => {
+    heap.push(i);
+    for (let c = heap.length - 1; c > 0; ) {
+      const p = (c - 1) >> 1;
+      if (!less(heap[c]!, heap[p]!)) break;
+      [heap[c], heap[p]] = [heap[p]!, heap[c]!];
+      c = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]!;
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let c = 0; ; ) {
+        const l = 2 * c + 1;
+        const r = l + 1;
+        let m = c;
+        if (l < heap.length && less(heap[l]!, heap[m]!)) m = l;
+        if (r < heap.length && less(heap[r]!, heap[m]!)) m = r;
+        if (m === c) break;
+        [heap[c], heap[m]] = [heap[m]!, heap[c]!];
+        c = m;
+      }
+    }
+    return top;
+  };
+  for (let i = 0; i < n; i++) if (waitingOn[i] === 0) push(i);
+  const out: number[] = [];
+  while (heap.length) {
+    const i = pop();
+    out.push(i);
+    for (const c of carries[i]!) if (--waitingOn[c]! === 0) push(c);
+  }
+  if (out.length !== n) throw new Error('Pieces rest on each other in a loop; no erection order exists');
+  return out;
+}
+
 /** Bays along the building's long side, from its grid. */
 function zonesOf(d: ProjectData) {
   const along = d.bounds[3] - d.bounds[0] >= d.bounds[4] - d.bounds[1] ? 'x' : 'y';
@@ -164,6 +216,11 @@ function sourceOf(p: ProjectData['pieces'][number]): SitePieceSource {
 export function buildSite(slug: string, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
   const d = projectData[slug];
   if (!d) throw new Error(`No project data for ${slug}`);
+  return buildSiteFrom(slug, d, opts);
+}
+
+/** A site from a design export that may not be in projectData (a project loaded on demand: Nikora). */
+export function buildSiteFrom(slug: string, d: ProjectData, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
   const index = new Map(d.pieces.map((p, i) => [p.id, i]));
   const shapes = new Map(d.shapes.map((s) => [s.id, s]));
   const { zones, zoneOf } = zonesOf(d);

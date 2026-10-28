@@ -85,6 +85,17 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     expect(grafikPlan(store.grafik()).projects.kmc!.finish).toBe(kmc.baseline);
   });
 
+  it('says when Nikora is up on site, and what a change of the assumptions does', () => {
+    const r = door(store, 'pourline grafik-site ნიკორა --trucks 1');
+    expect(r.project).toBe('ნიკორა');
+    expect(r.site.pieces).toBe(3125);
+    expect(r.site.allUp).toMatch(/2027$/);
+    expect(r.withTheChange.trucks).toBe(1);
+    // One truck instead of three: the building is half up later.
+    expect(r.withTheChange.site.halfUp).not.toBe(r.site.halfUp);
+    expect(r.assumed.trucks.count).toBe(3);
+  });
+
   it('keeps everything after a restart, and leaves the sample company alone', () => {
     store.close();
     const again = new CompanyStore(file);

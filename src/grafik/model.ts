@@ -9,6 +9,7 @@
  */
 import { defaultPlant, isTypeId, type RealPlant, type TypeId } from '@/data/realPlant';
 import { addDays, isOff, nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/plan/daily';
+import type { FlowSetup } from './flow';
 
 export type GrafikMode = 'zero' | 'today';
 export type ProjectSource = 'manual' | 'buildable' | 'journal' | 'queue';
@@ -91,7 +92,11 @@ export interface GrafikEventData {
   'grafik.day': ClosedDay;
   'grafik.extra': Extra;
   'grafik.extraRemoved': { date: string; type: TypeId };
+  /** What we assume for the 3D view until the plant tells us: molds, trucks, crane (changes only). */
+  'grafik.setup': SetupChange;
 }
+
+export type SetupChange = { molds?: FlowSetup['molds']; trucks?: Partial<FlowSetup['trucks']>; crane?: { hoursPerDay?: number; minutes?: FlowSetup['crane']['minutes'] }; yardDays?: number; laydown?: number };
 
 export type GrafikEventType = keyof GrafikEventData;
 export const GRAFIK_EVENTS = [
@@ -104,6 +109,7 @@ export const GRAFIK_EVENTS = [
   'grafik.day',
   'grafik.extra',
   'grafik.extraRemoved',
+  'grafik.setup',
 ] as const satisfies readonly GrafikEventType[];
 
 export interface GrafikEvent<T extends GrafikEventType = GrafikEventType> {
@@ -130,6 +136,8 @@ export interface GrafikState {
   extra: Extra[];
   days: ClosedDay[];
   journal: JournalInfo | null;
+  /** The 3D view's assumptions as changed in the app (the rest are the defaults, flow.ts). */
+  setup: SetupChange;
   lastEventId: number;
 }
 
@@ -143,6 +151,7 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   extra: [],
   days: [],
   journal: null,
+  setup: {},
   lastEventId: 0,
 });
 
@@ -203,7 +212,19 @@ const reducers: Reducer = {
   },
   'grafik.extra': (s, e) => ({ ...s, extra: [...s.extra.filter((x) => !(x.date === e.data.date && x.type === e.data.type)), e.data].sort((a, b) => a.date.localeCompare(b.date)) }),
   'grafik.extraRemoved': (s, e) => ({ ...s, extra: s.extra.filter((x) => !(x.date === e.data.date && x.type === e.data.type)) }),
+  'grafik.setup': (s, e) => ({ ...s, setup: mergeSetup(s.setup, e.data) }),
 };
+
+/** One change on top of the others (nested parts merge). */
+export function mergeSetup(a: SetupChange, b: SetupChange): SetupChange {
+  return {
+    ...a,
+    ...b,
+    ...(a.molds || b.molds ? { molds: { ...a.molds, ...b.molds } } : {}),
+    ...(a.trucks || b.trucks ? { trucks: { ...a.trucks, ...b.trucks } } : {}),
+    ...(a.crane || b.crane ? { crane: { ...a.crane, ...b.crane, minutes: { ...a.crane?.minutes, ...b.crane?.minutes } } } : {}),
+  };
+}
 
 export function applyGrafik(s: GrafikState, e: GrafikEvent): GrafikState {
   const r = reducers[e.type] as ((s: GrafikState, e: GrafikEvent) => GrafikState) | undefined;

@@ -76,6 +76,13 @@ const CLIENT = {
   }),
   'grafik.extra': z.object({ date: isoDate, type: typeId, n: z.number().int().min(0).max(10_000), why: z.string().max(300).optional() }),
   'grafik.extraRemoved': z.object({ date: isoDate, type: typeId }),
+  'grafik.setup': z.object({
+    molds: z.partialRecord(typeId, z.object({ count: z.number().int().min(0).max(60), slots: z.number().int().min(1).max(60) })).optional(),
+    trucks: z.object({ count: z.number().int().min(0).max(60), tonnes: z.number().min(1).max(200), tripsPerDay: z.number().int().min(1).max(20) }).partial().optional(),
+    crane: z.object({ hoursPerDay: z.number().min(1).max(24), minutes: z.partialRecord(typeId, z.number().min(1).max(600)) }).partial().optional(),
+    yardDays: z.number().int().min(0).max(60).optional(),
+    laydown: z.number().int().min(1).max(5000).optional(),
+  }),
 } as const;
 
 export type ClientGrafikType = keyof typeof CLIENT;

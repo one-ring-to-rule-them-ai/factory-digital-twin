@@ -130,13 +130,55 @@ writeFileSync(`${out}gegma-grafiki.xlsx`, Buffer.from(await xlsx.arrayBuffer()))
 await tab('პროექტები');
 await page.waitForSelector('.gk-project');
 await shot('15-projects');
-await page.locator('.gk-project', { hasText: 'ნიკორა' }).locator('button[aria-label="3D"]').click();
-await page.waitForSelector('.gk-3d-view canvas', { timeout: 60000 });
-await page.waitForTimeout(4000);
-await page.locator('.gk-3d-slider input').fill('120');
+
+// The whole process in 3D: their hall, the yard, the trucks, Nikora going up.
+await tab('დღეს');
+await page.waitForSelector('.gk-item');
+const todayPieces = Number((await page.locator('.gk-today .gk-sub').innerText()).replace(/,/g, '').match(/(\d+) ელემენტი/)[1]);
+await tab('3D');
+await page.waitForSelector('.gk-world canvas', { timeout: 60000 });
+await page.waitForTimeout(6000);
+const stat = async (label) => Number((await page.locator('.gk-world-stats > span', { hasText: label }).locator('b').first().innerText()).replace(/,/g, '').split('/')[0].trim());
+check((await stat('დღეს ჩამოისხა')) === todayPieces, `3D casts today what the day's list says (${todayPieces})`);
+await page.locator('.gk-world-side .gk-seg button', { hasText: 'ქარხანა' }).click();
 await page.waitForTimeout(2500);
-await shot('16-nikora-3d');
-await page.keyboard.press('Escape');
+await shot('16-3d-factory');
+await page.locator('.gk-world-slider input').fill('120');
+await page.locator('.gk-world-side .gk-seg button', { hasText: 'ორივე' }).click();
+await page.waitForTimeout(3000);
+const up120 = await stat('აწყობილია');
+check(up120 > 100, `Nikora goes up: ${up120} pieces by day 121`);
+await shot('17-3d-all');
+await page.locator('.gk-world-side .gk-seg button', { hasText: 'ობიექტი' }).click();
+await page.waitForTimeout(3000);
+await shot('18-3d-site');
+const before = (await page.locator('.gk-world-date span').innerText()).match(/(\d+)/)[1];
+await page.locator('.gk-play').click();
+await page.waitForTimeout(2500);
+await page.locator('.gk-play').click();
+const after = (await page.locator('.gk-world-date span').innerText()).match(/(\d+)/)[1];
+check(Number(after) > Number(before), `▶ moves the days on (${before} → ${after})`);
+await page.locator('.gk-world-info').click();
+await shot('19-3d-site-clean');
+await page.locator('.gk-world-info').click();
+
+// The assumptions change in the app, and the 3D follows: with one truck, the site waits for it.
+await tab('საწარმო');
+await page.locator('#gk-assumptions').scrollIntoViewIfNeeded();
+await shot('20-assumptions');
+const trucks = page.locator('#gk-assumptions .gk-assume-row', { hasText: 'რამდენი' }).locator('input');
+await trucks.fill('1');
+await trucks.press('Enter');
+await page.waitForTimeout(800);
+await tab('3D');
+await page.waitForSelector('.gk-world canvas');
+await page.locator('.gk-world-slider input').fill('120');
+await page.waitForTimeout(2500);
+const up120less = await stat('აწყობილია');
+check(up120less < up120, `with one truck less is up by day 121 (${up120} → ${up120less})`);
+await tab('საწარმო');
+await page.locator('#gk-assumptions .ui-btn', { hasText: 'საწყისზე' }).click();
+await page.waitForTimeout(800);
 
 // Phones: the day and the calendar.
 await page.setViewportSize({ width: 390, height: 844 });
@@ -146,6 +188,10 @@ await shot('m1-today', { fullPage: false });
 await tab('კალენდარი');
 await page.waitForSelector('.gk-grid');
 await shot('m2-calendar', { fullPage: false });
+await tab('3D');
+await page.waitForSelector('.gk-world canvas');
+await page.waitForTimeout(4000);
+await shot('m3-3d', { fullPage: false });
 const wide = await page.evaluate(() => document.querySelector('.gk-body').scrollWidth > window.innerWidth + 1);
 check(!wide, 'no sideways scroll on a phone (the calendar scrolls inside its box)');
 await page.setViewportSize({ width: 1440, height: 900 });
@@ -160,11 +206,11 @@ await page.locator('.gk-drop input[type=file]').setInputFiles(`${files}ჩას
 await page.waitForSelector('.gk-preview');
 const preview = await page.locator('.gk-preview').innerText();
 check(preview.includes('4,038') && preview.includes('ფონიჭალა') && preview.includes('696'), 'the journal: 4,038 cast; ფონიჭალა has 696 left');
-await shot('17-journal');
+await shot('21-journal');
 await page.locator('.gk-dlg-foot .ui-btn-primary').click();
 await page.waitForSelector('.gk-grid');
 check((await page.locator('.gk-chip').count()) === 6, 'six projects from the journal on the calendar');
-await shot('18-calendar-journal');
+await shot('22-calendar-journal');
 
 // The quantities file: ფონიჭალა I adds what the journal does not list yet; KMC is gamarjveba.
 await tab('პროექტები');
@@ -172,21 +218,25 @@ await page.locator('.gk-head-actions .ui-btn', { hasText: 'რაოდენო
 await page.locator('.gk-drop input[type=file]').setInputFiles(`${files}2025 chamosaskhmeli (1).xlsx`);
 await page.waitForSelector('.gk-preview-list.is-pick');
 await page.locator('.gk-preview-list li', { hasText: 'gamarjveba' }).locator('input[type=checkbox]').uncheck();
-await shot('19-quantities');
+await shot('23-quantities');
 await page.locator('.gk-dlg-foot .ui-btn-primary').click();
 await page.waitForSelector('.gk-grid');
 await tab('პროექტები');
 await page.waitForSelector('.gk-project');
-await shot('20-projects-all');
+await shot('24-projects-all');
 await tab('კალენდარი');
 await page.locator('.gk-seg button', { hasText: '6 კვირა' }).click();
-await shot('21-calendar-6-weeks');
+await shot('25-calendar-6-weeks');
 
 // 1280 wide.
 await page.setViewportSize({ width: 1280, height: 800 });
-await shot('22-calendar-1280');
+await shot('26-calendar-1280');
 await tab('დღეს');
-await shot('23-today-1280');
+await shot('27-today-1280');
+await tab('3D');
+await page.waitForSelector('.gk-world canvas');
+await page.waitForTimeout(5000);
+await shot('28-3d-journal-1280');
 
 check(errors.length === 0, `no errors in the page${errors.length ? `: ${errors.join(' | ')}` : ''}`);
 await browser.close();

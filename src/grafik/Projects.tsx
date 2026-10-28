@@ -76,7 +76,7 @@ function ProjectCard({ p }: { p: GrafikProject }) {
         <span className="gk-src">{SOURCE[p.source]}</span>
         <span className="gk-spacer" />
         {p.ref && (
-          <button type="button" className="ui-icon-btn" onClick={() => ui.setDialog({ kind: 'building', id: p.id })} title="3D-ში ნახვა" aria-label="3D">
+          <button type="button" className="ui-icon-btn" onClick={() => (ui.setFocus(p.id), ui.setTab('3d'))} title="3D-ში ნახვა" aria-label="3D">
             <Box size={15} />
           </button>
         )}

@@ -6,7 +6,10 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Info, Plus, Trash2 } from 'lucide-react';
-import { ELEMENT_TYPES, OWN_PLAN_PACE, isGuessed, typeName, type TypeId } from '@/data/realPlant';
+import { ELEMENT_TYPES, OWN_PLAN_PACE, isGuessed, typeById, typeName, type TypeId } from '@/data/realPlant';
+import { REAL_HALL } from '@/data/realHall';
+import { DEFAULT_SETUP, setupOf } from './flow';
+import type { SetupChange } from './model';
 import { isOff, nextWorkday } from '@/plan/daily';
 import { useGrafik } from './useGrafik';
 import { formatKa, WEEKDAYS, WEEKDAYS_MID } from './words';
@@ -106,7 +109,100 @@ export default function PlantScreen() {
       </section>
 
       <Extra />
+      <Assumptions />
     </div>
+  );
+}
+
+/**
+ * What the 3D view needs and the plant has not told us yet: the molds their layout does not have,
+ * the trucks, the crane on site. Each is our assumption ("ვარაუდი") until they say.
+ */
+function Assumptions() {
+  const s = useGrafik((x) => x.state)!;
+  const setup = setupOf(s.setup);
+  const save = (c: SetupChange) => void useGrafik.getState().add([{ type: 'grafik.setup', data: c }], 'ინახება');
+  const own = (t: string) => REAL_HALL.objects.filter((o) => o.type === t).length;
+  const assumedTypes = ELEMENT_TYPES.filter((t) => t.inPlant && DEFAULT_SETUP.molds[t.id]);
+  const changed = Object.keys(s.setup).length > 0;
+  return (
+    <section className="gk-card gk-assume" id="gk-assumptions">
+      <h3>
+        3D-სთვის: ყალიბები, მანქანები, ამწე <em className="gk-ask">? ვარაუდი</em>
+      </h3>
+      <p className="gk-sub">
+        მათი ფაილიდან (საწარმო • 3D განლაგება): სვეტის {own('frame')} ყალიბი, ფახვერკის {own('fachwerk')} (4 ღარი), სოკეტის {own('socket')}. დანარჩენი ჩვენი ვარაუდია, სანამ ქარხანა არ
+        გვეტყვის. შეცვალეთ და 3D მაშინვე შეიცვლება.
+      </p>
+      <div className="gk-assume-grid">
+        <div>
+          <h4>ყალიბები, რომლებიც მათ ფაილში არ არის</h4>
+          {assumedTypes.map((t) => {
+            const m = setup.molds[t.id] ?? { count: 0, slots: 1 };
+            return (
+              <div key={t.id} className="gk-assume-row">
+                <b>{t.name}</b>
+                <RateInput value={m.count} onSave={(v) => save({ molds: { [t.id]: { ...m, count: Math.max(0, Math.round(v)) } } })} label={`${t.name}: ყალიბი`} />
+                <small>ყალიბი,</small>
+                <RateInput value={m.slots} onSave={(v) => save({ molds: { [t.id]: { ...m, slots: Math.max(1, Math.round(v)) } } })} label={`${t.name}: ადგილი ყალიბში`} />
+                <small>ადგილი თითოში</small>
+              </div>
+            );
+          })}
+        </div>
+        <div>
+          <h4>მანქანები</h4>
+          <div className="gk-assume-row">
+            <b>რამდენი</b>
+            <RateInput value={setup.trucks.count} onSave={(v) => save({ trucks: { count: Math.max(0, Math.round(v)) } })} label="მანქანა" />
+          </div>
+          <div className="gk-assume-row">
+            <b>ტვირთამწეობა</b>
+            <RateInput value={setup.trucks.tonnes} onSave={(v) => save({ trucks: { tonnes: Math.max(1, v) } })} label="ტონა" />
+            <small>ტ</small>
+          </div>
+          <div className="gk-assume-row">
+            <b>რეისი დღეში</b>
+            <RateInput value={setup.trucks.tripsPerDay} onSave={(v) => save({ trucks: { tripsPerDay: Math.max(1, Math.round(v)) } })} label="რეისი" />
+          </div>
+          <div className="gk-assume-row">
+            <b>ეზოში მინიმუმ</b>
+            <RateInput value={setup.yardDays} onSave={(v) => save({ yardDays: Math.max(0, Math.round(v)) })} label="დღე ეზოში" />
+            <small>დღე (გამაგრება)</small>
+          </div>
+          <h4>ამწე ობიექტზე</h4>
+          <div className="gk-assume-row">
+            <b>სამუშაო დღე</b>
+            <RateInput value={setup.crane.hoursPerDay} onSave={(v) => save({ crane: { hoursPerDay: Math.max(1, Math.min(24, v)) } })} label="საათი" />
+            <small>სთ</small>
+          </div>
+          <div className="gk-assume-row">
+            <b>მოედანი</b>
+            <RateInput value={setup.laydown} onSave={(v) => save({ laydown: Math.max(1, Math.round(v)) })} label="ელემენტი მოედანზე" />
+            <small>ელემენტი მაქს.</small>
+          </div>
+        </div>
+        <div>
+          <h4>ერთი აწევა, წუთი</h4>
+          {ELEMENT_TYPES.filter((t) => t.inPlant && typeById[t.id]).map((t) => (
+            <div key={t.id} className="gk-assume-row">
+              <b>{t.name}</b>
+              <RateInput value={setup.crane.minutes[t.id] ?? 30} onSave={(v) => save({ crane: { minutes: { [t.id]: Math.max(1, Math.round(v)) } } })} label={`${t.name}: წუთი`} />
+              <small>წთ</small>
+            </div>
+          ))}
+        </div>
+      </div>
+      {changed && (
+        <button
+          type="button"
+          className="ui-btn"
+          onClick={() => save({ molds: DEFAULT_SETUP.molds, trucks: DEFAULT_SETUP.trucks, crane: DEFAULT_SETUP.crane, yardDays: DEFAULT_SETUP.yardDays, laydown: DEFAULT_SETUP.laydown })}
+        >
+          ვარაუდების დაბრუნება საწყისზე
+        </button>
+      )}
+    </section>
   );
 }
 

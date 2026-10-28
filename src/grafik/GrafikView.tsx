@@ -5,7 +5,7 @@
  */
 import { lazy, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
-import { CalendarDays, ClipboardCheck, Factory, Layers, Loader2, Map as MapIcon, Plus } from 'lucide-react';
+import { Box, CalendarDays, ClipboardCheck, Factory, Layers, Loader2, Map as MapIcon, Plus } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { Mark } from '@/ui/primitives';
 import { dayOf } from '@/plan/daily';
@@ -21,11 +21,12 @@ import AddProject from './AddProject';
 import { EditDialog, ImportDialog, Sheet, StartDialog } from './Dialogs';
 import './grafik.css';
 
-const Building3D = lazy(() => import('./Building3D'));
+const World3D = lazy(() => import('./World3D'));
 
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
   { id: 'calendar', label: 'კალენდარი', icon: CalendarDays },
   { id: 'today', label: 'დღეს', icon: ClipboardCheck },
+  { id: '3d', label: '3D', icon: Box },
   { id: 'projects', label: 'პროექტები', icon: Layers },
   { id: 'plant', label: 'საწარმო', icon: Factory },
 ];
@@ -119,7 +120,7 @@ function Body() {
       </main>
     );
   return (
-    <main className="gk-body" key={tab}>
+    <main className={clsx('gk-body', tab === '3d' && 'is-3d')} key={tab}>
       {error && !dialog && (
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
@@ -128,7 +129,25 @@ function Body() {
           </button>
         </p>
       )}
-      {tab === 'calendar' ? <CalendarScreen /> : tab === 'today' ? <TodayScreen /> : tab === 'projects' ? <ProjectsScreen /> : <PlantScreen />}
+      {tab === 'calendar' ? (
+        <CalendarScreen />
+      ) : tab === 'today' ? (
+        <TodayScreen />
+      ) : tab === '3d' ? (
+        <Suspense
+          fallback={
+            <p className="gk-wait">
+              <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
+            </p>
+          }
+        >
+          <World3D />
+        </Suspense>
+      ) : tab === 'projects' ? (
+        <ProjectsScreen />
+      ) : (
+        <PlantScreen />
+      )}
     </main>
   );
 }
@@ -141,26 +160,8 @@ function Dialog() {
   }, [d]);
   if (!d || !s) return null;
   return (
-    <Sheet wide={d.kind === 'add' || d.kind === 'building' || d.kind === 'edit'}>
-      {d.kind === 'add' ? (
-        <AddProject />
-      ) : d.kind === 'import' ? (
-        <ImportDialog what={d.what} />
-      ) : d.kind === 'start' ? (
-        <StartDialog />
-      ) : d.kind === 'edit' ? (
-        <EditDialog id={d.id} />
-      ) : (
-        <Suspense
-          fallback={
-            <p className="gk-wait">
-              <Loader2 size={18} className="gk-spin" /> იტვირთება…
-            </p>
-          }
-        >
-          <Building3D id={d.id} />
-        </Suspense>
-      )}
+    <Sheet wide={d.kind === 'add' || d.kind === 'edit'}>
+      {d.kind === 'add' ? <AddProject /> : d.kind === 'import' ? <ImportDialog what={d.what} /> : d.kind === 'start' ? <StartDialog /> : <EditDialog id={d.id} />}
     </Sheet>
   );
 }

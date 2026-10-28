@@ -1,10 +1,12 @@
 /**
  * Projects from Buildable (the read-only exports in src/data/projects): each piece the plant makes
  * as a line of the plant's type and mark, with its concrete from the design's shape. Steel and
- * walls cast in place are left out. Lines go in the order the site needs them (erection stage).
+ * walls cast in place are left out. Lines go in the order the site needs them (bay by bay), so the
+ * calendar casts what the first bay needs first.
  */
 import nikoraJson from '@/data/projects/nikora.json';
 import { projectData, type ProjectData } from '@/data/projectData';
+import { buildSiteFrom, erectionByBay } from '@/data/sites';
 import { typeById, typeOfBuildable, type TypeId } from '@/data/realPlant';
 import type { GrafikLine } from '@/grafik/model';
 
@@ -30,20 +32,24 @@ export function buildableProject(id: string): BuildableProject | null {
   const d = BUILDABLE[id];
   if (!d) return null;
   const vol = new Map(d.shapes.map((s) => [s.id, s.volumeM3]));
+  // The order the site puts the building up in (bay by bay): a mark's place is its first piece's.
+  const order = erectionByBay(buildSiteFrom(id, d, { projectId: id }).pieces);
+  const place = new Int32Array(d.pieces.length);
+  order.forEach((i, k) => (place[i] = k));
   const lines = new Map<string, GrafikLine & { stage: number }>();
-  for (const p of d.pieces) {
+  for (const [pi, p] of d.pieces.entries()) {
     if (p.material !== 'concrete' || p.castInPlace) continue;
     const type = typeOfBuildable(p.kind, p.mark);
     if (!type || !typeById[type].inPlant) continue;
     const m3 = vol.get(p.shape);
     const key = `${type}|${p.mark}`;
-    const l = lines.get(key) ?? { type, mark: p.mark, total: 0, left: 0, stage: p.stage, ...(m3 ? { m3: Math.round(m3 * 1000) / 1000 } : {}) };
+    const l = lines.get(key) ?? { type, mark: p.mark, total: 0, left: 0, stage: place[pi]!, ...(m3 ? { m3: Math.round(m3 * 1000) / 1000 } : {}) };
     l.total++;
     l.left++;
-    l.stage = Math.min(l.stage, p.stage);
+    l.stage = Math.min(l.stage, place[pi]!);
     lines.set(key, l);
   }
-  const list = [...lines.values()].sort((a, b) => a.stage - b.stage || a.mark.localeCompare(b.mark, 'en', { numeric: true }));
+  const list = [...lines.values()].sort((a, b) => a.stage - b.stage);
   const byType = new Map<TypeId, number>();
   for (const l of list) byType.set(l.type, (byType.get(l.type) ?? 0) + l.total);
   return {

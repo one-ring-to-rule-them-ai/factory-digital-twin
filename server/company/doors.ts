@@ -367,8 +367,8 @@ export const DOORS: Record<string, Door> = {
 
   show: {
     change: false,
-    usage: 'pourline show <plan|people|map|factory|maxima|movie-studio|draft|grafik|grafik-today|grafik-projects|grafik-plant> [--mark C1] [--plan planId]',
-    help: 'Bring a screen up in the app for the user (the factory plan, people & cost, the map, the plant or a site in 3D, a piece, a draft; the real plant calendar: grafik, its day list, projects, plant).',
+    usage: 'pourline show <plan|people|map|factory|maxima|movie-studio|draft|grafik|grafik-today|grafik-3d|grafik-projects|grafik-plant> [--mark C1] [--plan planId]',
+    help: 'Bring a screen up in the app for the user (the factory plan, people & cost, the map, the plant or a site in 3D, a piece, a draft; the real plant calendar: grafik, its day list, the whole process in 3D, projects, plant).',
     run: (_c, i) => ({ shown: i.args[0] ?? 'map' }),
   },
   ...GRAFIK_DOORS,
