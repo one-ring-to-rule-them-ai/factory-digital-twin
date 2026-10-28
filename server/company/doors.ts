@@ -19,6 +19,7 @@ import { formatClock } from '@/lib/time';
 import { CompanyError, availableProjects, type CompanyWorld } from './companyWorld';
 import type { CompanyStore } from './store';
 import { planSummary } from './api';
+import { GRAFIK_DOORS } from '../grafik/doors';
 
 export interface DoorInput {
   args: string[];
@@ -366,10 +367,11 @@ export const DOORS: Record<string, Door> = {
 
   show: {
     change: false,
-    usage: 'pourline show <plan|people|map|factory|maxima|movie-studio|draft> [--mark C1] [--plan planId]',
-    help: 'Bring a screen up in the app for the user (the factory plan, people & cost, the map, the plant or a site in 3D, a piece, a draft).',
+    usage: 'pourline show <plan|people|map|factory|maxima|movie-studio|draft|grafik|grafik-today|grafik-projects|grafik-plant> [--mark C1] [--plan planId]',
+    help: 'Bring a screen up in the app for the user (the factory plan, people & cost, the map, the plant or a site in 3D, a piece, a draft; the real plant calendar: grafik, its day list, projects, plant).',
     run: (_c, i) => ({ shown: i.args[0] ?? 'map' }),
   },
+  ...GRAFIK_DOORS,
 };
 
 export interface FeedItem {

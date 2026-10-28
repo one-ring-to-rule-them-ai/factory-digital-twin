@@ -148,6 +148,79 @@ The agent server (`server/agent.ts`, pourline-agent.service) serves `/api/compan
 may add only `CLIENT_EVENTS`; plans and the simulator's events come from the server. A
 `company.started` event starts an empty company (the state is built from the newest one).
 
+## Plant calendar (გეგმა-გრაფიკი)
+
+The real plant's calendar, in Georgian, for the client's plant (docs/friday-plan.md). It does not
+use the simulator: the plant plans in days ("type X: N a day"), so a **daily calculator** does it
+their way, from their own numbers. Opened by the top bar's "გეგმა-გრაფიკი" tab or `?view=grafik`
+(`?view=grafik-today|grafik-projects|grafik-plant` for a tab); it covers the rest of the app with
+its own top bar.
+
+```
+src/data/realPlant.ts    the plant's types (სოკეტი, სვეტი, ფერმა, წყალმიმღები, გრძივი, ფახვერკი, კოჭი, TT, ფილა,
+                         კედელი), paces from the questionnaire (Sunday off), guessed paces (კოჭი, ფილა: "?"),
+                         the paces of their own KMC plan; journal marks and Buildable kinds -> types
+src/plan/daily.ts        planDaily(plant, projects, {from, extra}): each working day, each type: the nearest
+                         customer's date first, what it does not need goes to the next project; whyFinish, shifts
+src/grafik/model.ts      events grafik.* (started, plant, project, removed, due, journal, day, extra,
+                         extraRemoved) and the pure fold buildGrafik; grafikPlan(state, {with}) = what if
+src/grafik/catchup.ts    after a day that did not go to plan: more of the deciding type on the next working
+                         day (up to the most the journal shows in a day) or a Sunday, each with its effect
+src/grafik/words.ts      Georgian dates ("პარ, 30 ოქტ") for the screens, the Excel file and the doors
+server/grafik/sheet.ts   Excel in (exceljs, server only): a sheet as a grid of values
+server/grafik/journal.ts ჩასხმები.xlsx: sections by project (name in A), mark rows (A size, B mark, C total,
+                         D left, E made, then one column per day); day headers like 25.1 / "1,1,26" are dated
+                         by consecutive columns; left is counted per mark, never below zero; unreadable rows
+                         are listed; the pace per type over 12 weeks and the most in one day
+server/grafik/queue.ts   2025 chamosaskhmeli.xlsx: a column per project, a row per type, sizes as marks
+server/grafik/buildable.ts the Buildable exports (nikora, maxima, movie-studio) as lines by type and mark, with
+                         each piece's concrete from its shape, in erection-stage order
+server/grafik/export.ts  the calendar as their Excel file: paired rows (mark / pieces) per type, a column
+                         per day, project colours, red Sundays, colours and dates, start / finish per type
+server/grafik/api.ts     /api/company/grafik: GET (?have=lastEventId), POST events / start / import
+                         (preview, then save), GET buildable(/:id), GET export.xlsx; new projects get their
+                         first plan's finish as `baseline`
+server/grafik/doors.ts   Claude's doors: grafik, grafik-day, grafik-whatif, grafik-add*, grafik-done*,
+                         grafik-catchup, grafik-extra*, grafik-due* (* asks approval, in Georgian)
+src/grafik/*.tsx         the screens (below); useGrafik (state from the server, polled every 3 s while open)
+```
+
+The events live in the company's SQLite table but are folded on their own, from the newest
+`grafik.started`: the company's queries leave them out, and starting the sample world again
+leaves the calendar alone (and the reverse). Starting the calendar again keeps the plant's paces.
+"Today" is the first day not closed: closing a day (`grafik.day`: planned and done per project and
+type, the reason for what was not done) takes the cast pieces off the projects and moves today to
+the next working day. Journal projects without a customer's date are ordered by their last cast
+(the ones being cast now first).
+
+**Screens** (`src/grafik/`, laptop and phone; screenshots in `docs/screenshots/grafik/`):
+- კალენდარი (`Calendar.tsx`): the projects as chips (finish, late), the calendar in their format
+  (2 / 3 / 6 weeks or all; closed days on the left with what was done, a red corner where something
+  was not; today outlined; a chip shows one project), ⬇ Excel, and "when each is done" (left,
+  customer's date, finish, vs the first plan, what decides the date).
+- დღეს (`Today.tsx`): the day's list (project, type, marks, pieces, concrete when known); untick what
+  was not done, with its reason and how many were; "close the day" shows what moved and the best way
+  to catch up ("yes" sets it as extra work; or talk it over with Claude).
+- პროექტები (`Projects.tsx`): each project's finish, customer's date (edited here), what is left by
+  type, 3D for Buildable projects; reading the journal or the quantities file (`Dialogs.tsx`: what it
+  found first; a quantities project can be added to one of the same name, only its missing types);
+  starting again from zero or from today.
+- საწარმო (`Plant.tsx`): pieces a day per type, next to their own plan's pace and the journal's;
+  days off; extra work on given days.
+- + პროექტი (`AddProject.tsx`): from Buildable or by quantities, the customer's date, then "what if
+  we take it": its finish as the biggest number, why, each other project before -> after, one bar per
+  project (dashed now, solid with it, customer's dates flagged); Accept / Not now.
+- 3D (`Building3D.tsx`, loaded on demand with nikora.json): the building's pieces cast by a date
+  (slider) solid in their type's colour, the rest see-through.
+- The Claude box and the chat speak Georgian while the calendar is open.
+
+Tests: `src/plan/daily.test.ts` (the questionnaire's 100 ფახვერკი example, ordering, sharing, Sundays,
+their KMC plan's dates), `server/grafik/grafik.test.ts` (the client's real files: 4,038 cast, what is
+left per project, the quantities, Nikora by type, the Excel file read back),
+`server/grafik/doors.test.ts` (the whole flow through the doors, the journal and quantities files,
+a restart). `node scripts/shot-grafik.mjs http://localhost:5195` plays the demo in a browser against a
+dev server (it starts the calendar again), checks each step and writes the screenshots.
+
 ## Planner
 
 `src/plan/`: the production planner and its screen.

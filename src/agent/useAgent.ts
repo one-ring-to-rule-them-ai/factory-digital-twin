@@ -9,6 +9,8 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { usePlan } from '@/plan/usePlan';
 import { useCompany } from '@/company/useCompany';
 import { useCompanyUi } from '@/company/useCompanyUi';
+import { useGrafikUi, type GrafikTab } from '@/grafik/useGrafikUi';
+import { useGrafik } from '@/grafik/useGrafik';
 
 export interface ChatMessage {
   id: number;
@@ -47,13 +49,24 @@ let abort: AbortController | null = null;
 function context() {
   const s = useTwinStore.getState();
   const ui = useCompanyUi.getState().open;
-  const view = ui && typeof ui === 'object' ? `draft:${ui.draft}` : ui === 'new' ? 'new project' : s.planOpen ? 'factory plan' : s.mapOpen ? 'map' : s.place;
+  const g = useGrafikUi.getState();
+  const view = g.open ? `plant calendar (გეგმა-გრაფიკი): ${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.tab}` : ui && typeof ui === 'object' ? `draft:${ui.draft}` : ui === 'new' ? 'new project' : s.planOpen ? 'factory plan' : s.mapOpen ? 'map' : s.place;
   return { view, who: useCompany.getState().who };
 }
 
 export function runAction(a: AgentAction) {
   const twin = useTwinStore.getState();
-  if (a.type === 'refresh') return void useCompany.getState().load();
+  if (a.type === 'refresh') {
+    void useGrafik.getState().load();
+    return void useCompany.getState().load();
+  }
+  if (a.type === 'show' && a.view.startsWith('grafik')) {
+    const tab = a.view.split('-')[1] as GrafikTab | undefined;
+    useGrafikUi.getState().setOpen(true, tab && ['calendar', 'today', 'projects', 'plant'].includes(tab) ? tab : 'calendar');
+    void useGrafik.getState().load();
+    return;
+  }
+  useGrafikUi.getState().setOpen(false);
   if (a.type === 'draft') {
     void useCompany.getState().load().then(() => useCompanyUi.getState().setOpen({ draft: a.planId }));
     return;

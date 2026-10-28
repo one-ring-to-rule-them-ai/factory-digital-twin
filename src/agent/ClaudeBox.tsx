@@ -9,6 +9,19 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { useCompany } from '@/company/useCompany';
 import { useCompanyUi } from '@/company/useCompanyUi';
 import { useAgent } from './useAgent';
+import { useGrafikUi } from '@/grafik/useGrafikUi';
+import { useGrafik } from '@/grafik/useGrafik';
+
+/** Questions that fit the plant calendar's screen. */
+function useGrafikSuggestions(): string[] {
+  const tab = useGrafikUi((u) => u.tab);
+  const first = useGrafik((g) => g.state?.projects[0]?.name);
+  const any = useGrafik((g) => (g.state?.projects.length ?? 0) > 0);
+  if (!any) return ['ნიკორა შემოდის: რა მოხდება, თუ ავიღებთ?', 'როგორ დავიწყო?'];
+  if (tab === 'today') return ['რა ჩამოვასხათ დღეს?', 'დღეს დენი გაითიშა: გრძივი ვერ ჩამოვასხით'];
+  if (tab === 'plant') return ['რომელი ყალიბია ყველაზე დატვირთული?', 'ფერმა დღეში 2 თუ გავხადოთ, რა შეიცვლება?'];
+  return [`როდის მორჩება ${first ?? 'პროექტი'}?`, 'რა მოხდება, თუ ნიკორას ავიღებთ?', 'რატომ ასეთი რიგი?'];
+}
 
 function useSuggestions(): string[] {
   const view = useTwinStore((s) => (s.planOpen ? 'plan' : s.mapOpen ? 'projects' : s.place));
@@ -28,9 +41,13 @@ export default function ClaudeBox() {
   const busy = useAgent((s) => s.busy);
   const sheet = useCompanyUi((s) => s.open);
   const in3d = useTwinStore((s) => !s.planOpen && !s.mapOpen);
-  const suggestions = useSuggestions();
+  const ka = useGrafikUi((u) => u.open);
+  const kaDialog = useGrafikUi((u) => !!u.dialog);
+  const en = useSuggestions();
+  const kaSuggestions = useGrafikSuggestions();
+  const suggestions = ka ? kaSuggestions : en;
   const [text, setText] = useState('');
-  if (open || sheet) return null;
+  if (open || sheet || kaDialog) return null;
   const ask = (q: string) => {
     if (!q.trim()) return;
     const a = useAgent.getState();
@@ -39,7 +56,7 @@ export default function ClaudeBox() {
     setText('');
   };
   return (
-    <div className={clsx('cbox', in3d && 'is-3d')} role="search" aria-label="Claude">
+    <div className={clsx('cbox', in3d && !ka && 'is-3d', ka && 'is-ka')} role="search" aria-label="Claude">
       <form
         className="cbox-row"
         onSubmit={(e) => {
@@ -51,8 +68,8 @@ export default function ClaudeBox() {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Tell Claude what happened, or ask…"
-          aria-label="Tell Claude or ask"
+          placeholder={ka ? 'უთხარით Claude-ს, რა მოხდა, ან ჰკითხეთ…' : 'Tell Claude what happened, or ask…'}
+          aria-label={ka ? 'დაწერეთ Claude-ს' : 'Tell Claude or ask'}
         />
         <button type="submit" disabled={!text.trim()} aria-label="Send">
           <ArrowUp size={15} />
@@ -64,8 +81,8 @@ export default function ClaudeBox() {
             {s}
           </button>
         ))}
-        <button type="button" className="cbox-open" onClick={() => useAgent.getState().setOpen(true)} title="Open the conversation">
-          Open the chat
+        <button type="button" className="cbox-open" onClick={() => useAgent.getState().setOpen(true)} title={ka ? 'საუბრის გახსნა' : 'Open the conversation'}>
+          {ka ? 'ჩატი' : 'Open the chat'}
         </button>
       </div>
     </div>

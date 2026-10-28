@@ -3,7 +3,7 @@
  * clock, and the What-if button.
  */
 import clsx from 'clsx';
-import { CalendarRange, Factory, LayoutList, Pause, Play } from 'lucide-react';
+import { CalendarDays, CalendarRange, Factory, LayoutList, Pause, Play } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { SiteNumbers } from './site/SiteNumbers';
 import { speedsFor, useTwinStore } from '@/store/useTwinStore';
@@ -13,6 +13,7 @@ import { finishedWithin } from './lookup';
 import { Mark, Segmented } from './primitives';
 import { NewProjectButton, SimTag, TimeNav } from '@/company/CompanyControls';
 import { useCompany } from '@/company/useCompany';
+import { useGrafikUi } from '@/grafik/useGrafikUi';
 
 export const PRODUCT_NAME = 'Pourline';
 
@@ -58,6 +59,10 @@ function MainTabs() {
       <button type="button" className={clsx(view === 'plan' && 'is-on')} aria-current={view === 'plan' ? 'page' : undefined} onClick={() => setPlanOpen(true)}>
         <CalendarRange size={14} />
         Factory plan
+      </button>
+      <button type="button" className="ui-tab-ka" onClick={() => useGrafikUi.getState().setOpen(true)} title="The real plant's calendar (in Georgian)">
+        <CalendarDays size={14} />
+        გეგმა-გრაფიკი
       </button>
       <PlaceSwitch />
     </nav>

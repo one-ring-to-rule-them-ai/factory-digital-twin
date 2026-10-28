@@ -26,6 +26,7 @@ import { CompanyError, availableProjects, type CompanyWorld } from './companyWor
 import type { StoredPlan } from '@/company/plans';
 import { worldDay } from '@/company/model';
 import { feed, parseArgv, runDoor } from './doors';
+import { handleGrafik } from '../grafik/api';
 
 const PEOPLE: readonly Who[] = ['owner', 'planner'];
 
@@ -118,6 +119,7 @@ export async function handleCompany(api: CompanyApi, req: http.IncomingMessage, 
   const url = new URL(req.url ?? '/', 'http://x');
   if (!url.pathname.startsWith('/api/company/')) return false;
   const path = url.pathname.slice('/api/company'.length);
+  if (await handleGrafik(store, req, res, path, url)) return true;
   const planMatch = /^\/(?:plans|drafts)\/([\w-]+)(\/apply|\/discard)?$/.exec(path);
   const route = planMatch && !path.startsWith('/projects') ? `${req.method} /${path.split('/')[1]}/:id${planMatch[2] ?? ''}` : `${req.method} ${path}`;
   try {

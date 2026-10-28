@@ -4,6 +4,7 @@ import MapView from '@/map/MapView';
 import PlanView from '@/plan/PlanView';
 import CompanyScreens from '@/company/NewProject';
 import ClaudeBox from '@/agent/ClaudeBox';
+import GrafikView from '@/grafik/GrafikView';
 import { useIsMobile } from '@/lib/device';
 import { useSimTicker } from '@/store/useTwinStore';
 import { useEffect } from 'react';
@@ -39,6 +40,7 @@ export default function App() {
       <MapView />
       <PlanView />
       <Hud />
+      <GrafikView />
       <CompanyScreens />
       {!mobile && <ClaudeBox />}
     </div>

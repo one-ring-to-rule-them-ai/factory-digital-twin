@@ -8,6 +8,7 @@ import { dirname } from 'node:path';
 import type { CompanyEvent, CompanyState, NewEvent } from '@/company/types';
 import type { StoredPlan } from '@/company/plans';
 import { apply, buildState } from '@/company/model';
+import { GRAFIK_EVENTS, applyGrafik, buildGrafik, type GrafikEvent, type GrafikState, type NewGrafikEvent } from '@/grafik/model';
 
 interface Row {
   id: number;
@@ -22,9 +23,14 @@ interface Row {
 const fromRow = (r: Row): CompanyEvent =>
   ({ id: r.id, at: r.at, t: r.t, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}) }) as CompanyEvent;
 
+/** The plant calendar's events (გეგმა-გრაფიკი) live in the same table, folded on their own. */
+const NOT_GRAFIK = `type NOT LIKE 'grafik.%'`;
+const grafikRow = (r: Row): GrafikEvent => ({ id: r.id, at: r.at, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}) }) as GrafikEvent;
+
 export class CompanyStore {
   private readonly db: Database.Database;
   private current: CompanyState;
+  private grafikCurrent: GrafikState;
   private readonly listeners = new Set<(e: CompanyEvent[]) => void>();
 
   /** `file` is a path, or ':memory:' (tests). */
@@ -50,6 +56,34 @@ export class CompanyStore {
       );
     `);
     this.current = buildState(this.since(this.lastStartId()));
+    this.grafikCurrent = buildGrafik(this.grafikEvents());
+  }
+
+  /** The plant calendar's events since its newest start, oldest first. */
+  grafikEvents(): GrafikEvent[] {
+    const start = this.db.prepare(`SELECT max(id) AS id FROM events WHERE type = 'grafik.started'`).get() as { id: number | null };
+    return (this.db.prepare(`SELECT * FROM events WHERE id >= ? AND type LIKE 'grafik.%' ORDER BY id`).all(start.id ?? 0) as Row[]).map(grafikRow);
+  }
+
+  grafik(): GrafikState {
+    return this.grafikCurrent;
+  }
+
+  /** Add plant calendar events (in one transaction). */
+  addGrafik(events: NewGrafikEvent[], who: string): GrafikEvent[] {
+    const ins = this.db.prepare(`INSERT INTO events (at, t, type, data, who, why) VALUES (?, ?, ?, ?, ?, ?)`);
+    const at = new Date().toISOString();
+    const out: GrafikEvent[] = [];
+    this.db.transaction(() => {
+      for (const e of events) {
+        if (!(GRAFIK_EVENTS as readonly string[]).includes(e.type)) throw new Error(`Not a calendar event: ${e.type}`);
+        const r = ins.run(at, Math.round(this.current.now), e.type, JSON.stringify(e.data), who, e.why ?? null);
+        const ev = { id: Number(r.lastInsertRowid), at, type: e.type, data: e.data, who, ...(e.why ? { why: e.why } : {}) } as GrafikEvent;
+        this.grafikCurrent = e.type === 'grafik.started' ? applyGrafik(buildGrafik([]), ev) : applyGrafik(this.grafikCurrent, ev);
+        out.push(ev);
+      }
+    })();
+    return out;
   }
 
   /** Id of the newest company.started event (0 if none): the state is built from there. */
@@ -60,7 +94,7 @@ export class CompanyStore {
 
   /** Events from id `from` on (inclusive), oldest first. */
   private since(from: number): CompanyEvent[] {
-    return (this.db.prepare(`SELECT * FROM events WHERE id >= ? ORDER BY id`).all(from) as Row[]).map(fromRow);
+    return (this.db.prepare(`SELECT * FROM events WHERE id >= ? AND ${NOT_GRAFIK} ORDER BY id`).all(from) as Row[]).map(fromRow);
   }
 
   state(): CompanyState {
@@ -91,7 +125,7 @@ export class CompanyStore {
     const types = opts.types?.length ? `AND type IN (${opts.types.map(() => '?').join(',')})` : '';
     const limit = Math.max(1, Math.min(10_000, opts.limit ?? 10_000));
     const rows = this.db
-      .prepare(`SELECT * FROM events WHERE id >= ? ${types} ORDER BY id LIMIT ?`)
+      .prepare(`SELECT * FROM events WHERE id >= ? AND ${NOT_GRAFIK} ${types} ORDER BY id LIMIT ?`)
       .all(from, ...(opts.types ?? []), limit) as Row[];
     return rows.map(fromRow);
   }

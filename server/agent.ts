@@ -29,6 +29,9 @@ import { handleCompany, startCompany } from './company/api';
 import { CompanyWorld } from './company/companyWorld';
 import { defaultSimulate } from './company/runner';
 import { DOORS, moldCode, parseDoorCommand } from './company/doors';
+import { GRAFIK_LABELS, grafikApproval } from './grafik/doors';
+import { grafikPlan } from '@/grafik/model';
+import { formatKa } from '@/grafik/words';
 import { dateOfDay, formatDate, worldDay } from '@/company/model';
 
 const PORT = Number(process.env.AGENT_PORT ?? 8787);
@@ -72,6 +75,7 @@ const LABELS: Record<string, string> = {
   discard: 'Dropping the draft',
   simulate: 'Running the days',
   show: 'Opening the screen',
+  ...GRAFIK_LABELS,
 };
 
 const APPEND = `You are Claude inside Pourline: the head and the planner of a construction company's digital twin (a precast concrete plant and its building sites). You talk with the company's owner or planner in a chat panel next to the app's screens.
@@ -89,19 +93,34 @@ Rules:
 - When the user says a project comes in: add-project. When a mold breaks: break-mold with its code. To let time run (test mode): simulate N days, after the user asks for it.
 - Use show to bring up the screen that helps (the factory plan, a site, a piece, a draft).
 - You may read the code and data in this repo (Read, Grep, Glob) to explain how something works; you do not change code or files here.
-- If the doors cannot answer something, say so briefly.`;
+- If the doors cannot answer something, say so briefly.
+
+The real plant calendar (გეგმა-გრაფიკი): a second part of Pourline, in Georgian, for the client's real precast plant. It is not the simulated sample plant above: it plans by the plant's own numbers (pieces a day per type: სოკეტი, სვეტი, ფერმა, წყალმიმღები, გრძივი, ფახვერკი, კოჭი, TT; Sunday off), the way the plant manager plans in Excel: the project with the nearest customer's date goes first, what it does not need that day goes to the next. Projects come from Buildable (nikora, maxima, movie-studio), by quantities, or from the plant's journal (ჩასხმები.xlsx) with what each still has to cast. Each evening the day is closed: what was cast, and what was not and why (ნახაზი, დენი, მასალა, სხვა); the plan starts again from the next working day, and each project's first plan is kept to show how far it moved.
+Its doors: grafik (start here: today, paces, projects with finish, late, first plan, what decides each date) · grafik-day [today|tomorrow|date] · grafik-whatif (--buildable nikora | --name X --rows "სვეტი:24,ფერმა:29") [--due date] (changes nothing) · grafik-add (same; asks approval) · grafik-done [--missed "KMC/გრძივი:12:დენი"] (closes today; asks approval) · grafik-catchup (ways to win back lost days, with their effect) · grafik-extra --date --type --n (asks approval) · grafik-due <project> <date|none> (asks approval) · show grafik | grafik-today | grafik-projects | grafik-plant.
+When the user writes in Georgian, answer in Georgian (plain, short; dates like „პარ, 30 ოქტ“). When the user talks about the real plant, its projects (ნიკორა, KMC, ფონიჭალა...), the journal or the calendar, use the grafik doors. A new project is a what-if first (grafik-whatif): say its finish and what moves, then ask; grafik-add only after yes. After a day is closed with something not cast, offer the best grafik-catchup option and set it (grafik-extra) only after yes. Paces marked as guessed (კოჭი, ფილა) are our guess, not the plant's number: say so when they decide a date.`;
 
 function contextLine(store: CompanyStore, ctx: AgentContext): string {
   const s = store.state();
   const today = s.started ? formatDate(dateOfDay(s.started.startDate, worldDay(s.now))) : 'not started';
   const projects = s.projects.map((p) => p.name).join(', ') || 'none yet';
   const drafts = s.drafts.map((d) => `${d.label} (${d.planId})`).join('; ') || 'none';
-  return `Talking with: the ${ctx.who}. Today: ${today} (day ${worldDay(s.now)}). Projects: ${projects}. Drafts waiting: ${drafts}. Broken molds: ${s.broken.map(moldCode).join(', ') || 'none'}. On screen: ${ctx.view}.`;
+  const g = store.grafik();
+  const gp = g.started ? grafikPlan(g) : null;
+  const cal = g.started
+    ? `Plant calendar (გეგმა-გრაფიკი): today ${formatKa(g.today, { weekday: true, year: true })}; projects: ${g.projects.map((p) => `${p.name} (finish ${gp?.projects[p.id]?.finish ? formatKa(gp.projects[p.id]!.finish!, { year: true }) : '—'})`).join(', ') || 'none yet'}.`
+    : 'Plant calendar: not started.';
+  return `Talking with: the ${ctx.who}. Sample world today: ${today} (day ${worldDay(s.now)}). Projects: ${projects}. Drafts waiting: ${drafts}. Broken molds: ${s.broken.map(moldCode).join(', ') || 'none'}. ${cal} On screen: ${ctx.view}.`;
 }
 
 /** What the user is asked to approve for a door that changes the company. */
 function approvalOf(store: CompanyStore, door: string, args: string[], flags: Record<string, string>): { title: string; detail?: string } {
   const why = flags.why;
+  try {
+    const g = grafikApproval(store, door, args, flags);
+    if (g) return g;
+  } catch {
+    // an unknown project: the door itself will say so
+  }
   if (door === 'apply') {
     const d = store.state().drafts.find((x) => x.planId === args[0]);
     return { title: `Use this plan: ${d?.label ?? args[0]}`, detail: why ?? d?.why };
@@ -211,7 +230,7 @@ export async function runTurn(
       for (const text of texts) {
         const draft = /"draft":\s*\{\s*"planId":\s*"(plan-[\w-]+)"/.exec(text);
         if (draft) act({ type: 'draft', planId: draft[1]! });
-        else if (/"(applied|discarded|today)":/.test(text)) act({ type: 'refresh' });
+        else if (/"(applied|discarded|today|added|closed|set|customerDate)":/.test(text)) act({ type: 'refresh' });
       }
     } else if (m.type === 'result') {
       if (m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });

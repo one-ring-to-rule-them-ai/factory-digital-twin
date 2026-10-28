@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import clsx from 'clsx';
 import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X } from 'lucide-react';
 import { useAgent, type ChatMessage } from './useAgent';
+import { useGrafikUi } from '@/grafik/useGrafikUi';
 import './agent.css';
 
 const STARTERS = [
@@ -18,7 +19,17 @@ const STARTERS = [
   'Why is the plan faster than the old way?',
 ];
 
+/** The plant calendar speaks Georgian: so does the chat while it is open. */
+const STARTERS_KA = [
+  'რა ჩამოვასხათ დღეს?',
+  'ნიკორა შემოდის, ვადა 1 ივლისი. რა მოხდება, თუ ავიღებთ?',
+  'როდის მორჩება ყველა პროექტი?',
+  'დღეს დენი გაითიშა: გრძივი ვერ ჩამოვასხით',
+  'რომელი ყალიბია ყველაზე დატვირთული?',
+];
+
 export default function AgentPanel() {
+  const ka = useGrafikUi((u) => u.open);
   const open = useAgent((s) => s.open);
   const messages = useAgent((s) => s.messages);
   const busy = useAgent((s) => s.busy);
@@ -54,7 +65,7 @@ export default function AgentPanel() {
         <Sparkles size={16} />
         <div>
           <b>Claude</b>
-          <span>Plans with the calculator, asks before it changes anything. The plant's numbers are sample data.</span>
+          <span>{ka ? 'გეგმავს კალკულატორით და ყოველ ცვლილებამდე გეკითხებათ.' : "Plans with the calculator, asks before it changes anything. The plant's numbers are sample data."}</span>
         </div>
         {messages.length > 0 && (
           <button type="button" className="ui-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
@@ -68,9 +79,13 @@ export default function AgentPanel() {
       <div className="agent-list" ref={list} aria-live="polite">
         {messages.length === 0 && (
           <div className="agent-empty">
-            <p>Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.</p>
+            <p>
+              {ka
+                ? 'უთხარით Claude-ს, რა მოხდა (პროექტი შემოვიდა, დენი გაითიშა), ან ჰკითხეთ „რა მოხდება, თუ…“. გეგმავს კალკულატორით და ცვლის მხოლოდ მაშინ, როცა იტყვით „კი“.'
+                : 'Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.'}
+            </p>
             <div className="agent-starters">
-              {STARTERS.map((s) => (
+              {(ka ? STARTERS_KA : STARTERS).map((s) => (
                 <button key={s} type="button" onClick={() => submit(s)}>
                   {s}
                 </button>
@@ -94,7 +109,7 @@ export default function AgentPanel() {
         {busy && (doing || !last?.text) && (
           <div className="agent-doing">
             <Loader2 size={14} className="agent-spin" />
-            {doing ?? 'Thinking'}…
+            {doing ?? (ka ? 'ფიქრობს' : 'Thinking')}…
           </div>
         )}
       </div>
@@ -110,7 +125,7 @@ export default function AgentPanel() {
           ref={input}
           rows={1}
           value={draft}
-          placeholder="Tell Claude or ask…"
+          placeholder={ka ? 'დაწერეთ Claude-ს…' : 'Tell Claude or ask…'}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -130,24 +145,25 @@ export default function AgentPanel() {
 
 /** Claude wants to change the company: the user says yes or no. */
 function Approval({ m }: { m: ChatMessage }) {
+  const ka = useGrafikUi((u) => u.open);
   const a = m.approval!;
   const { answer } = useAgent.getState();
   return (
     <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="Approval">
       <span className="agent-approve-k">
         <ShieldQuestion size={14} />
-        {a.answer === 'yes' ? 'Approved' : a.answer === 'no' ? 'Not done' : 'Claude asks'}
+        {a.answer === 'yes' ? (ka ? 'დადასტურდა' : 'Approved') : a.answer === 'no' ? (ka ? 'არ გაკეთდა' : 'Not done') : ka ? 'Claude გეკითხებათ' : 'Claude asks'}
       </span>
       <b>{a.title}</b>
       {a.detail && <p>{a.detail}</p>}
       {(a.answer === 'ask' || a.answer === 'sending') && (
         <div className="agent-approve-btns">
           <button type="button" className="ui-btn" onClick={() => void answer(a.id, false)} disabled={a.answer === 'sending'}>
-            No
+            {ka ? 'არა' : 'No'}
           </button>
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => void answer(a.id, true)} disabled={a.answer === 'sending'}>
             <Check size={15} />
-            Yes, do it
+            {ka ? 'კი, გავაკეთოთ' : 'Yes, do it'}
           </button>
         </div>
       )}
