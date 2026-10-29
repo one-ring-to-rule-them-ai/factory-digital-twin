@@ -1,26 +1,26 @@
 /**
- * The calendar in 3D, the whole way: their own hall (their layout file) with each day's casts in
- * their molds, the yard, the trucks to the site and the building going up in a valid order. One
- * date slider and ▶ move it all together. The making is exactly the calendar's (flow.ts); what we
- * assume (the molds their layout does not have, the trucks, the crane) is marked "ვარაუდი".
+ * The calendar in 3D, one place at a time: the plant (their own hall from their layout file, each
+ * day's casts in their molds, the yard) or a site (the building going up in a valid order, its
+ * crane and trucks). The one clock (time.ts) moves every place together. The making is exactly the
+ * calendar's (flow.ts); what we assume (the molds their layout does not have, the trucks, the
+ * crane) is marked "ვარაუდი".
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import clsx from 'clsx';
-import { Loader2, Pause, Play, SkipBack } from 'lucide-react';
 import { REAL_HALL } from '@/data/realHall';
-import { projectData, type ProjectData } from '@/data/projectData';
-import { buildSiteFrom } from '@/data/sites';
+import type { ProjectData } from '@/data/projectData';
 import { typeName, type TypeId } from '@/data/realPlant';
 import { loftGeometry } from '@/scene/site/siteModel';
-import { buildFlow, setupOf, type Flow, type HallMold, type SiteInput } from './flow';
+import type { Flow, HallMold, SiteInput } from './flow';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { formatKa, formatN } from './words';
-import { usePlanOf } from './parts';
+import { useGrafikTime } from './time';
+import type { Flows } from './useFlows';
 import { siteZones } from './zones';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
@@ -51,132 +51,65 @@ const YARD = { x0: -2, x1: 38, y0: HALL_L + 8, y1: HALL_L + 44 };
 /** The site's centre in the scene: not to scale with the real distance, close enough to watch. */
 const SITE = { x: 330, z: -330 };
 
-async function loadData(ref: string): Promise<ProjectData> {
-  if (projectData[ref]) return projectData[ref]!;
-  if (ref === 'nikora') return (await import('@/data/projects/nikora.json')).default as unknown as ProjectData;
-  if (ref === 'ponichala') return (await import('@/data/projects/ponichala.json')).default as unknown as ProjectData;
-  if (ref === 'ponichala-a') return (await import('@/data/projects/ponichala-a.json')).default as unknown as ProjectData;
-  throw new Error(ref);
-}
-
-/** The site of a Buildable project in the calendar (its design loaded on demand). */
-function useSite(projectId: string | null): SiteInput | null | 'loading' {
-  const p = useGrafik((x) => x.state?.projects.find((q) => q.id === projectId));
-  const [data, setData] = useState<{ ref: string; d: ProjectData } | null>(null);
-  useEffect(() => {
-    if (p?.ref && data?.ref !== p.ref) void loadData(p.ref).then((d) => setData({ ref: p.ref!, d }));
-  }, [p?.ref, data?.ref]);
-  return useMemo(() => {
-    if (!p?.ref) return null;
-    if (!data || data.ref !== p.ref) return 'loading';
-    return { project: p.id, data: data.d, def: buildSiteFrom(p.ref, data.d, { projectId: p.id }) };
-  }, [p?.id, p?.ref, data]);
-}
-
-export default function World3D() {
+/** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
+export default function World3D({ flows, place }: { flows: Flows; place: 'factory' | 'site' }) {
   const s = useGrafik((x) => x.state)!;
-  const plan = usePlanOf(s)!;
-  const ui = useGrafikUi();
-  const buildables = s.projects.filter((p) => p.ref);
-  const [siteId, setSiteId] = useState<string | null>(ui.focus && buildables.some((p) => p.id === ui.focus) ? ui.focus : (buildables[0]?.id ?? null));
-  useEffect(() => {
-    if (!buildables.some((p) => p.id === siteId)) setSiteId(buildables[0]?.id ?? null);
-  }, [buildables, siteId]);
-  const site = useSite(siteId);
-  const setup = useMemo(() => setupOf(s.setup, s.plant.rates), [s.setup, s.plant.rates]);
-  const flow = useMemo(() => (site === 'loading' ? null : buildFlow(s, plan, setup, site)), [s, plan, setup, site]);
-  const [k, setK] = useState(0);
-  const [p, setP] = useState(0.5);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  // The top bar picks the factory or the site; the site view needs a Buildable project.
-  const view: View = ui.tab === 'site' && site ? 'site' : 'factory';
-  const last = (flow?.dates.length ?? 1) - 1;
-  useEffect(() => {
-    if (k > last) setK(last);
-  }, [k, last]);
-
-  // ▶: one day per second at 1×; the day's own movement (casting, trucks, the crane) in between.
-  const clock = useRef({ k, p });
-  clock.current = { k, p };
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let t0 = performance.now();
-    const tick = (t: number) => {
-      const dt = Math.min(0.3, (t - t0) / 1000);
-      t0 = t;
-      let { k: kk, p: pp } = clock.current;
-      pp += dt * speed;
-      while (pp >= 1) {
-        pp -= 1;
-        kk++;
-      }
-      if (kk >= last) {
-        setK(last);
-        setP(1);
-        setPlaying(false);
-        return;
-      }
-      setK(kk);
-      setP(pp);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, speed, last]);
-
-  if (!flow) {
-    return (
-      <p className="gk-wait">
-        <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
-      </p>
-    );
-  }
-  const siteIn = site === 'loading' ? null : site;
+  const focus = useGrafikUi((u) => u.focus);
+  const k0 = useGrafikTime((t) => t.k);
+  const p = useGrafikTime((t) => t.p);
+  const sites = [...flows.sites.values()];
+  const siteId = focus && flows.sites.has(focus) ? focus : (sites[0]?.site.project ?? null);
+  const one = siteId ? flows.sites.get(siteId)! : null;
+  const view: View = place === 'site' && one ? 'site' : 'factory';
+  const flow = view === 'site' ? one!.flow : flows.plant;
+  const site = view === 'site' ? one!.site : (sites[0]?.site ?? null);
+  const k = Math.min(k0, flow.dates.length - 1);
+  const colors = Object.fromEntries(s.projects.map((x) => [x.id, x.color]));
+  const names = Object.fromEntries(s.projects.map((x) => [x.id, x.name]));
   const t = flow.totals[k]!;
-  const plantPieces = flow.site ? flow.site.plant.filter(Boolean).length : 0;
   const date = flow.dates[k]!;
-  const siteName = s.projects.find((x) => x.id === siteIn?.project)?.name;
+  const plantPieces = view === 'site' && flow.site ? flow.site.plant.filter(Boolean).length : 0;
+  let yard = 0;
+  for (const [id, x] of flows.sites) yard += x.flow.yard[Math.min(k0, x.flow.yard.length - 1)]?.[id] ?? 0;
+
+  if (place === 'site' && !one)
+    return (
+      <div className="gk-world">
+        <p className="gk-world-note gk-world-empty">ობიექტი ჯერ არ არის</p>
+      </div>
+    );
 
   return (
     <div className="gk-world">
       <div className="gk-world-stage">
-        <Canvas camera={{ fov: 38, near: 1, far: 6000, position: [420, 520, 520] }} dpr={[1, 1.5]} gl={{ antialias: true }}>
-          <color attach="background" args={['#e9e5dd']} />
-          <hemisphereLight args={['#ffffff', '#b8b0a2', 1.15]} />
-          <directionalLight position={[200, 400, 150]} intensity={1.3} />
-          <Scene flow={flow} site={siteIn} k={k} p={p} view={view} colors={Object.fromEntries(s.projects.map((x) => [x.id, x.color]))} names={Object.fromEntries(s.projects.map((x) => [x.id, x.name]))} />
-          <Camera view={view} site={siteIn} />
+        <Canvas camera={{ fov: 32, near: 1, far: 6000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
+          <color attach="background" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc']} />
+          <fog attach="fog" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc', 500, 1500]} />
+          <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.7]} />
+          <directionalLight position={[view === 'site' ? SITE.x - 160 : -90, 220, view === 'site' ? SITE.z + 200 : 160]} intensity={1.9} color="#fff6ea" />
+          <Scene flow={flow} site={site} k={k} p={p} view={view} colors={colors} names={names} />
+          <Camera view={view} site={site} />
         </Canvas>
         <div className="gk-world-top">
           <div className="gk-world-date">
             <b>{formatKa(date, { weekday: true, long: true, year: true })}</b>
-            <span>
-              დღე {k + 1} / {flow.dates.length}
-            </span>
           </div>
           <div className="gk-world-stats">
-            <span>
-              <small>დღეს ჩამოისხა</small>
-              <b>{formatN(t.cast)}</b>
-            </span>
-            <span>
-              <small>ეზოში</small>
-              <b>{formatN(t.yard)}</b>
-            </span>
-            {flow.site && (
+            {view === 'factory' ? (
               <>
                 <span>
-                  <small>მანქანით დღეს</small>
-                  <b>{formatN(t.shipped)}</b>
+                  <small>დღეს ჩამოისხა</small>
+                  <b>{formatN(t.cast)}</b>
                 </span>
                 <span>
-                  <small>ობიექტზე ელოდება</small>
-                  <b>{formatN(t.waiting)}</b>
+                  <small>ეზოში</small>
+                  <b>{formatN(yard)}</b>
                 </span>
+              </>
+            ) : (
+              <>
                 <span className="is-big">
-                  <small>{siteName} აწყობილია</small>
+                  <small>აწყობილია</small>
                   <b>
                     {formatN(t.installed)} <em>/ {formatN(plantPieces)}</em>
                   </b>
@@ -184,46 +117,31 @@ export default function World3D() {
                     <i style={{ width: `${plantPieces ? (t.installed / plantPieces) * 100 : 0}%`, background: 'var(--green)' }} />
                   </i>
                 </span>
+                <span>
+                  <small>ელოდება ამწეს</small>
+                  <b>{formatN(t.waiting)}</b>
+                </span>
+                <span>
+                  <small>მანქანით დღეს</small>
+                  <b>{formatN(t.shipped)}</b>
+                </span>
               </>
             )}
           </div>
         </div>
         <div className="gk-world-side">
-          {view === 'site' && buildables.length > 1 && (
+          {view === 'site' && sites.length > 1 && (
             <div className="gk-seg" role="radiogroup" aria-label="ობიექტი">
-              {buildables.map((b) => (
-                <button key={b.id} type="button" role="radio" aria-checked={siteId === b.id} className={clsx(siteId === b.id && 'is-on')} onClick={() => setSiteId(b.id)}>
-                  <i className="gk-dot" style={{ background: b.color }} /> {b.name}
+              {sites.map(({ site: x }) => (
+                <button key={x.project} type="button" role="radio" aria-checked={siteId === x.project} className={clsx(siteId === x.project && 'is-on')} onClick={() => useGrafikUi.getState().setFocus(x.project)}>
+                  <i className="gk-dot" style={{ background: colors[x.project] }} /> {names[x.project]}
                 </button>
               ))}
             </div>
           )}
-          {view === 'site' && siteIn && flow.site && <Zones site={siteIn} flow={flow} k={k} />}
-          {view === 'factory' && <Legend flow={flow} colors={Object.fromEntries(s.projects.map((x) => [x.id, x.color]))} names={Object.fromEntries(s.projects.map((x) => [x.id, x.name]))} k={k} />}
-          {ui.tab === 'site' && !buildables.length && <p className="gk-world-note">ობიექტი ჯერ არ არის</p>}
+          {view === 'site' && one && <Zones site={one.site} flow={one.flow} k={k} />}
+          {view === 'factory' && <Legend flow={flow} colors={colors} names={names} k={k} />}
         </div>
-      </div>
-      <div className="gk-world-bar">
-        <button type="button" className="ui-btn ui-btn-primary gk-play" onClick={() => (k >= last ? (setK(0), setP(0), setPlaying(true)) : setPlaying(!playing))} aria-label={playing ? 'პაუზა' : 'დაკვრა'}>
-          {playing ? <Pause size={16} /> : <Play size={16} />}
-        </button>
-        <button type="button" className="ui-icon-btn" onClick={() => (setPlaying(false), setK(0), setP(0.5))} title="დღეს" aria-label="დღეს">
-          <SkipBack size={15} />
-        </button>
-        <div className="gk-seg" role="radiogroup" aria-label="სიჩქარე">
-          {[1, 3, 10].map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={speed === v} className={clsx(speed === v && 'is-on')} onClick={() => setSpeed(v)} title={`${v} დღე წამში`}>
-              {v}×
-            </button>
-          ))}
-        </div>
-        <label className="gk-world-slider">
-          <input type="range" min={0} max={last} value={k} onChange={(e) => (setPlaying(false), setK(Number(e.target.value)), setP(0.5))} aria-label="თარიღი" />
-          <span>
-            <small>{formatKa(flow.dates[0]!, { year: true })}</small>
-            <small>{formatKa(flow.dates[last]!, { year: true })}</small>
-          </span>
-        </label>
       </div>
     </div>
   );
@@ -299,14 +217,18 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x / 2, -0.06, SITE.z / 2]} material={floorMat}>
-        <planeGeometry args={[1400, 1400]} />
+        <planeGeometry args={[3000, 3000]} />
       </mesh>
-      <Hall labels={view === 'factory'} />
-      <Molds molds={flow.molds} labels={view === 'factory'} />
-      <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={view === 'factory'} />
-      <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={view !== 'site'} />
+      {view === 'factory' && (
+        <>
+          <Hall labels />
+          <Molds molds={flow.molds} labels />
+          <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels />
+          <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels />
+        </>
+      )}
       <Road path={path} />
-      {site && siteBox && (
+      {view === 'site' && site && siteBox && (
         <>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x - 20, -0.03, SITE.z]} material={sitePad}>
             <planeGeometry args={[siteBox.w + 70, siteBox.l + 30]} />
@@ -314,7 +236,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <SiteBuilding flow={flow} site={site} k={k} p={p} />
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
-          <Trucks flow={flow} site={site} k={k} p={p} path={path} labels={view !== 'factory'} />
+          <Trucks flow={flow} site={site} k={k} p={p} path={path} labels />
         </>
       )}
     </>

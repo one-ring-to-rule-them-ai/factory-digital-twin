@@ -1951,3 +1951,55 @@
   display: inline-flex;
   margin: 0 0 16px;
 }
+
+/* The map: the plant and the sites near Tbilisi. */
+.gk-map {
+  position: absolute;
+  inset: 0;
+  background: #eef0ec;
+}
+.gk-map.is-flying .map-pin {
+  pointer-events: none;
+}
+.gk-map-note {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.gk-pin .map-pin-body {
+  min-width: 170px;
+  padding: 9px 11px;
+  border-top: 4px solid var(--pin);
+}
+.gk-pin.is-plant .map-pin-body {
+  border-top-color: var(--ink);
+}
+.gk-pin-stats {
+  display: flex;
+  gap: 16px;
+  margin-top: 2px;
+}
+.gk-pin-stats span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.gk-pin-stats b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.gk-pin-stats small {
+  font-size: 11px;
+}
+.gk-world-slider span b {
+  font-size: 12.5px;
+}
+.gk-world-empty {
+  margin: 80px auto;
+  font-size: 15px;
+}

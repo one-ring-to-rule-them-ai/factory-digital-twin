@@ -6,13 +6,17 @@
  */
 import { lazy, Suspense, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { Building2, CalendarDays, Factory, Loader2, Settings, Sparkles } from 'lucide-react';
+import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, Settings, Sparkles } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { Mark } from '@/ui/primitives';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
 import { useGrafikUi, type GrafikTab } from './useGrafikUi';
 import CalendarScreen from './Calendar';
+import GrafikMap from './GrafikMap';
+import { TimeBar } from './TimeBar';
+import { useFlows } from './useFlows';
+import { useGrafikClock, useGrafikTime } from './time';
 import TodayScreen from './Today';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
@@ -23,6 +27,7 @@ import './grafik.css';
 const World3D = lazy(() => import('./World3D'));
 
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
+  { id: 'map', label: 'რუკა', icon: MapIcon },
   { id: 'factory', label: 'ქარხანა', icon: Factory },
   { id: 'site', label: 'ობიექტი', icon: Building2 },
   { id: 'calendar', label: 'გეგმა', icon: CalendarDays },
@@ -77,7 +82,7 @@ function Top() {
         ))}
       </nav>
       <span className="gk-spacer" />
-      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'factory' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
+      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
       </button>
       {!chat && (
@@ -102,7 +107,7 @@ function Body() {
       </main>
     );
   return (
-    <main className={clsx('gk-body', (tab === 'factory' || tab === 'site') && 'is-3d')} key={tab === 'site' ? 'factory' : tab}>
+    <main className={clsx('gk-body', (tab === 'map' || tab === 'factory' || tab === 'site') && 'is-3d')} key={tab === 'map' || tab === 'site' ? 'factory' : tab}>
       {error && !dialog && (
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
@@ -111,16 +116,8 @@ function Body() {
           </button>
         </p>
       )}
-      {tab === 'factory' || tab === 'site' ? (
-        <Suspense
-          fallback={
-            <p className="gk-wait">
-              <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
-            </p>
-          }
-        >
-          <World3D />
-        </Suspense>
+      {tab === 'map' || tab === 'factory' || tab === 'site' ? (
+        <Places tab={tab} />
       ) : tab === 'plant' ? (
         <>
           <ProjectsScreen />
@@ -130,6 +127,41 @@ function Body() {
         <PlanScreens />
       )}
     </main>
+  );
+}
+
+/** The map, the plant and the sites: one flow, one clock, the bar under them. */
+function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
+  const flows = useFlows();
+  useGrafikClock();
+  useEffect(() => {
+    if (flows) useGrafikTime.getState().set({ last: flows.last });
+  }, [flows]);
+  if (!flows)
+    return (
+      <p className="gk-wait">
+        <Loader2 size={18} className="gk-spin" /> იტვირთება…
+      </p>
+    );
+  return (
+    <div className="gk-world">
+      <div className="gk-world-stage">
+        {tab === 'map' ? (
+          <GrafikMap flows={flows} />
+        ) : (
+          <Suspense
+            fallback={
+              <p className="gk-wait">
+                <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
+              </p>
+            }
+          >
+            <World3D flows={flows} place={tab} />
+          </Suspense>
+        )}
+      </div>
+      <TimeBar flows={flows} />
+    </div>
   );
 }
 
