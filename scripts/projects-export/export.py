@@ -18,7 +18,7 @@ import offline_load  # noqa: E402
 
 SRC = Path(os.environ.get('RAW_DIR', Path(__file__).parent))  # where fetch.py wrote the raw docs
 OUT = Path('/home/luka/physical/factory-digital-twin/src/data/projects')
-PROJECTS = [('1dd8644e948e', 'movie-studio'), ('7ec7238ba46f', 'maxima'), ('da0a9a79133d', 'nikora')]
+PROJECTS = [('1dd8644e948e', 'movie-studio'), ('7ec7238ba46f', 'maxima'), ('da0a9a79133d', 'nikora'), ('aa25401abb07', 'ponichala')]
 
 
 def r3(v):
@@ -82,6 +82,9 @@ def classify(el, occ, size_local):
     mark = (occ.get('piece_mark') or '').upper()
     L, w, h = size_local
     dims = sorted(size_local)
+    if kind == 'footing' and any(w in name for w in ('pile', 'pedestal', 'foundation beam')):
+        # Ponichala: bored piles, pile caps, pedestals and ground beams, cast on site
+        return 'footing', 'concrete'
     if kind == 'footing' and not ('footing' in name and dims[0] >= 1.0 and dims[2] <= 6.0):
         # the project reuses the footing casting as a generic box for other
         # items: read them by their mark and size
@@ -186,7 +189,8 @@ def main():
                 'restsOn': [],
             })
             big = sorted(shape['size'])
-            if (kind == 'wall' and big[2] > 15) or (kind == 'slab' and big[1] * big[2] > 60):
+            site_cast = kind == 'footing' and any(w in (el.get('name') or '').lower() for w in ('pile', 'pedestal', 'foundation beam'))
+            if (kind == 'wall' and big[2] > 15) or (kind == 'slab' and big[1] * big[2] > 60) or site_cast:
                 pieces[-1]['castInPlace'] = True
             _ = density
         byid = {p['id']: p for p in pieces}
