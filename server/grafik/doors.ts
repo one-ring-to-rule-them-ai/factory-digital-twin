@@ -459,6 +459,22 @@ GRAFIK_DOORS['grafik-review'] = {
   },
 };
 
+GRAFIK_DOORS['grafik-site-done'] = {
+  change: true,
+  usage: 'pourline grafik-site-done <project> --up N [--missed M] [--reason "ქარი"] [--date YYYY-MM-DD] [--why "..."]',
+  help: "The site's evening: how many pieces went up today, and how many planned ones did not (and why). The 3D shows those up, the held ones red; the site's plan goes on from there. Asks approval.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const p = projectArg(s, i.args[0]);
+    if (!p.ref) throw new GrafikError(400, `${p.name}-ს ობიექტი (Buildable) არ აქვს.`);
+    const num = (v: string | undefined) => Math.max(0, Math.round(Number(v ?? 0) || 0));
+    const date = i.flags.date && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.date) ? i.flags.date : s.today;
+    addGrafik(store, [{ type: 'grafik.siteDay', data: { project: p.id, date, up: num(i.flags.up), missed: num(i.flags.missed), ...(i.flags.reason ? { reason: i.flags.reason.slice(0, 200) } : {}) }, why: why(i) }], 'claude');
+    const g = store.grafik().sites[p.id]!;
+    return { project: p.name, date: d(date), upSoFar: g.up, heldUp: g.delayed, reason: g.reason ?? null };
+  },
+};
+
 GRAFIK_DOORS['grafik-journal'] = {
   change: false,
   usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
@@ -511,6 +527,7 @@ GRAFIK_DOORS['grafik-start'] = {
 
 export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-try': 'ვარიანტს ვცდი',
+  'grafik-site-done': 'ობიექტის დღეს ვწერ',
   'grafik-review': 'დილის მიმოხილვას ვამზადებ',
   'grafik-zones': 'ობიექტს ზონებად ვუყურებ',
   'grafik-plant': 'ქარხნის ციფრებს ვცვლი',
@@ -542,6 +559,7 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
   }
   if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
   if (door === 'grafik-plant') return { title: `ქარხანა: ${[flags.pace ? `ტემპი ${flags.pace}` : '', flags.sundays === 'work' ? 'კვირაობითაც ვმუშაობთ' : flags.sundays === 'off' ? 'კვირა დასვენებაა' : ''].filter(Boolean).join(', ')}`, detail: reason };
+  if (door === 'grafik-site-done') return { title: `ობიექტი ${args[0] ?? ''}: დღეს აიწყო ${flags.up ?? 0}${Number(flags.missed) > 0 ? `, ვერ ${flags.missed}${flags.reason ? ` (${flags.reason})` : ''}` : ''}`, detail: reason };
   if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
   return null;

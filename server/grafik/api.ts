@@ -76,6 +76,7 @@ const CLIENT = {
   }),
   'grafik.extra': z.object({ date: isoDate, type: typeId, n: z.number().int().min(0).max(10_000), why: z.string().max(300).optional() }),
   'grafik.extraRemoved': z.object({ date: isoDate, type: typeId }),
+  'grafik.siteDay': z.object({ project: z.string().min(1).max(60), date: isoDate, up: z.number().int().min(0).max(10_000), missed: z.number().int().min(0).max(10_000), reason: z.string().max(200).optional() }),
   'grafik.setup': z.object({
     molds: z.partialRecord(typeId, z.object({ count: z.number().int().min(0).max(60), slots: z.number().int().min(1).max(60) })).optional(),
     trucks: z.object({ count: z.number().int().min(0).max(60), tonnes: z.number().min(1).max(200), tripsPerDay: z.number().int().min(1).max(20) }).partial().optional(),

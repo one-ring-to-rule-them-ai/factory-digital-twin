@@ -94,6 +94,24 @@ export interface GrafikEventData {
   'grafik.extraRemoved': { date: string; type: TypeId };
   /** What we assume for the 3D view until the plant tells us: molds, trucks, crane (changes only). */
   'grafik.setup': SetupChange;
+  /** The site's evening: pieces put up today, and how many planned ones were not (and why). */
+  'grafik.siteDay': SiteDay;
+}
+
+export interface SiteDay {
+  project: string;
+  date: string;
+  up: number;
+  missed: number;
+  reason?: string;
+}
+
+/** A site's progress so far: pieces up (in the erection order), and the ones held up last. */
+export interface SiteProgress {
+  up: number;
+  delayed: number;
+  reason?: string;
+  date: string;
 }
 
 export type SetupChange = { molds?: FlowSetup['molds']; trucks?: Partial<FlowSetup['trucks']>; crane?: { hoursPerDay?: number; minutes?: FlowSetup['crane']['minutes'] }; yardDays?: number; laydown?: number };
@@ -110,6 +128,7 @@ export const GRAFIK_EVENTS = [
   'grafik.extra',
   'grafik.extraRemoved',
   'grafik.setup',
+  'grafik.siteDay',
 ] as const satisfies readonly GrafikEventType[];
 
 export interface GrafikEvent<T extends GrafikEventType = GrafikEventType> {
@@ -138,6 +157,8 @@ export interface GrafikState {
   journal: JournalInfo | null;
   /** The 3D view's assumptions as changed in the app (the rest are the defaults, flow.ts). */
   setup: SetupChange;
+  /** Each site's progress as reported (project id). */
+  sites: Record<string, SiteProgress>;
   lastEventId: number;
 }
 
@@ -156,6 +177,7 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   days: [],
   journal: null,
   setup: {},
+  sites: {},
   lastEventId: 0,
 });
 
@@ -193,6 +215,10 @@ function castOff(lines: GrafikLine[], type: TypeId, marks: readonly string[], n:
 type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => GrafikState };
 
 const reducers: Reducer = {
+  'grafik.siteDay': (s, e) => {
+    const was = s.sites[e.data.project];
+    return { ...s, sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: e.data.reason, date: e.data.date } } };
+  },
   'grafik.started': (_s, e) => ({ ...emptyGrafik(e.data.date), started: { mode: e.data.mode, date: e.data.date, eventId: e.id } }),
   'grafik.plant': (s, e) => ({ ...s, plant: { rates: { ...s.plant.rates, ...e.data.rates }, offDays: [...e.data.offDays] } }),
   'grafik.project': (s, e) => upsert(s, e.data),

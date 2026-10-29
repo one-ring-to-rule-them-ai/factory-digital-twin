@@ -159,6 +159,10 @@ export interface SiteFlow {
   ready: Int32Array;
   shipped: Int32Array;
   installed: Int32Array;
+  /** Up before today, as the site reported (1). */
+  before: Uint8Array;
+  /** Held up on site at the last report, still to go up (1): shown red until they are up. */
+  delayed: Uint8Array;
   /** Per day. */
   trips: Trip[][];
   lifts: number[][];
@@ -242,6 +246,8 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
       ready: new Int32Array(n).fill(-1),
       shipped: new Int32Array(n).fill(-1),
       installed: new Int32Array(n).fill(-1),
+      before: new Uint8Array(n),
+      delayed: new Uint8Array(n),
       trips: [],
       lifts: [],
       planned: 0,
@@ -260,6 +266,40 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
         const i = q.shift()!;
         sf.cast[i] = -2;
         sf.ready[i] = -1;
+      }
+    }
+    // What the site reported: the erection order's first pieces are up (with what they rest on),
+    // and the next ones it held up are on site, waiting for the crane.
+    const prog = s.sites?.[site.project];
+    if (prog) {
+      const made = (i: number) => {
+        if (sf!.cast[i] !== -1) return;
+        sf!.cast[i] = -2;
+        sf!.ready[i] = -1;
+        for (const q of queue.values()) {
+          const j = q.indexOf(i);
+          if (j >= 0) q.splice(j, 1);
+        }
+      };
+      let up = prog.up;
+      for (const i of order) {
+        if (up <= 0) break;
+        sf.before[i] = 1;
+        sf.installed[i] = 0;
+        sf.shipped[i] = 0;
+        if (sf.plant[i]) {
+          made(i);
+          up--;
+        }
+      }
+      let late = prog.delayed;
+      for (const i of order) {
+        if (late <= 0) break;
+        if (sf.before[i] || !sf.plant[i]) continue;
+        made(i);
+        sf.delayed[i] = 1;
+        sf.shipped[i] = 0;
+        late--;
       }
     }
   }
@@ -286,12 +326,12 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
       leave.set(goes, [...(leave.get(goes) ?? []), { project: it.project, n: it.done }]);
     }
   }
-  let installedAll = 0;
-  let shippedAll = 0;
+  let installedAll = sf ? sf.plant.filter((x, i) => x && sf!.before[i]).length : 0;
+  let shippedAll = sf ? installedAll + sf.delayed.reduce((a, x) => a + x, 0) : 0;
   let quiet = 0;
-  // On site and waiting for the crane; built on site (not from the plant) and not up yet.
-  const waitingList: number[] = [];
-  const siteList: number[] = sf ? sf.plant.flatMap((x, i) => (x ? [] : [i])) : [];
+  // On site and waiting for the crane (the ones held up first); built on site and not up yet.
+  const waitingList: number[] = sf ? sf.plant.flatMap((x, i) => (x && sf!.delayed[i] ? [i] : [])) : [];
+  const siteList: number[] = sf ? sf.plant.flatMap((x, i) => (x || sf!.before[i] ? [] : [i])) : [];
   const maxDays = plan.days.length + 500;
 
   for (let k = 0; k < maxDays; k++) {

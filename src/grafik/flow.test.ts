@@ -155,3 +155,14 @@ it("cuts the site into work zones of about the same number of the plant's pieces
     expect(z.upBy(z.first - 1)).toBe(0);
   }
 });
+
+it("starts the site from what it reported: the pieces up stay up, the held ones go up first", () => {
+  const f = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 40, missed: 2, reason: 'ქარი' })]));
+  const sf = f.site!;
+  const before = sf.plant.filter((x, i) => x && sf.before[i]).length;
+  expect(before).toBe(40);
+  const held = [...sf.delayed.keys()].filter((i) => sf.delayed[i]);
+  expect(held).toHaveLength(2);
+  for (const i of held) expect(sf.installed[i]).toBe(0);
+  expect(f.totals[0]!.installed).toBeGreaterThanOrEqual(42);
+});

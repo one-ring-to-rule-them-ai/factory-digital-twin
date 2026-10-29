@@ -39,6 +39,9 @@ export const TYPE_COLOR: Record<TypeId, string> = {
 
 type View = 'factory' | 'site' | 'all';
 
+/** A piece the site held up (wind, a missing part): red until it is up. */
+const HELD_COLOR = '#d9443a';
+
 const HALL_W = REAL_HALL.building.width / 1000;
 const HALL_L = REAL_HALL.building.length / 1000;
 /** Their hall coordinates (x across, y along, metres) in the scene (x right, z towards the viewer). */
@@ -648,7 +651,9 @@ function SiteBuilding({ flow, site, k, p }: { flow: Flow; site: SiteInput; k: nu
   const shown = Math.floor(Math.max(0, Math.min(1, (p - 0.05) / 0.9)) * lifts.length);
   useEffect(() => {
     const upToday = new Set(lifts.slice(0, shown));
-    const isUp = (i: number) => (sf.installed[i]! >= 0 && sf.installed[i]! < k) || upToday.has(i);
+    const isUp = (i: number) => sf.before[i] === 1 || (sf.installed[i]! >= 0 && sf.installed[i]! < k) || upToday.has(i);
+    // Held up on site (the last report): red until the crane puts it up.
+    const held = (i: number) => sf.delayed[i] === 1 && !isUp(i);
     built.byShape.forEach((pieces, j) => {
       const sm = solids.current[j];
       const gm = ghosts.current[j];
@@ -656,10 +661,10 @@ function SiteBuilding({ flow, site, k, p }: { flow: Flow; site: SiteInput; k: nu
       let a = 0;
       let b = 0;
       for (const i of pieces) {
-        if (isUp(i)) {
+        if (isUp(i) || held(i)) {
           sm.setMatrixAt(a, built.mats[i]!);
           const t = sf.type[i];
-          sm.setColorAt(a, tmpColor.set(t ? TYPE_COLOR[t] : '#b5b5b5'));
+          sm.setColorAt(a, tmpColor.set(held(i) ? HELD_COLOR : t ? TYPE_COLOR[t] : '#b5b5b5'));
           a++;
         } else {
           gm.setMatrixAt(b, built.mats[i]!);
@@ -702,7 +707,7 @@ function Laydown({ flow, site, k, p, at }: { flow: Flow; site: SiteInput; k: num
     for (let i = 0; i < sf.cast.length && n < MAX_LAYDOWN; i++) {
       if (!sf.plant[i] || sf.shipped[i] < 0) continue;
       const arrived = sf.shipped[i]! < k || (sf.shipped[i] === k && arrivedToday);
-      const up = (sf.installed[i]! >= 0 && sf.installed[i]! < k) || upToday.has(i);
+      const up = sf.before[i] === 1 || sf.delayed[i] === 1 || (sf.installed[i]! >= 0 && sf.installed[i]! < k) || upToday.has(i);
       if (!arrived || up) continue;
       const len = Math.min(site.def.pieces[i]!.dims?.length ?? 4, 9);
       tmp.position.set(at[0] + (n % 3) * 10 + len / 2, 0.3 + Math.floor(n / 30) * 0.6, at[1] - 14 + (Math.floor(n / 3) % 10) * 2.8);
