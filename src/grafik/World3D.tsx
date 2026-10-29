@@ -78,7 +78,7 @@ export default function World3D() {
     if (!buildables.some((p) => p.id === siteId)) setSiteId(buildables[0]?.id ?? null);
   }, [buildables, siteId]);
   const site = useSite(siteId);
-  const setup = useMemo(() => setupOf(s.setup), [s.setup]);
+  const setup = useMemo(() => setupOf(s.setup, s.plant.rates), [s.setup, s.plant.rates]);
   const flow = useMemo(() => (site === 'loading' ? null : buildFlow(s, plan, setup, site)), [s, plan, setup, site]);
   const [k, setK] = useState(0);
   const [p, setP] = useState(0.5);

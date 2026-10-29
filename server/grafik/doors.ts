@@ -314,7 +314,7 @@ GRAFIK_DOORS['grafik-site'] = {
     const s = state(store);
     const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
     if (!id) throw new GrafikError(400, 'Buildable-ის პროექტი კალენდარში არ არის (მაგ. ნიკორა): 3D-ს ობიექტი სჭირდება.');
-    const base = setupOf(s.setup);
+    const base = setupOf(s.setup, s.plant.rates);
     const changed: FlowSetup = {
       ...base,
       trucks: { ...base.trucks, ...(i.flags.trucks ? { count: Math.max(0, Math.round(Number(i.flags.trucks))) } : {}) },

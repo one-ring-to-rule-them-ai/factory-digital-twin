@@ -38,11 +38,20 @@ export const DEFAULT_SETUP: FlowSetup = {
   laydown: 40,
 };
 
-/** The setup with what the app changed on top of the defaults. */
-export function setupOf(changed: SetupChange | undefined): FlowSetup {
+/**
+ * The setup with what the app changed on top of the defaults. With the plant's paces, an assumed
+ * mold type has enough molds for its pace (a second beam mold when beams go to 2 a day).
+ */
+export function setupOf(changed: SetupChange | undefined, rates?: Partial<Record<TypeId, number>>): FlowSetup {
   const c = changed ?? {};
+  const molds = { ...DEFAULT_SETUP.molds, ...c.molds };
+  if (rates)
+    for (const [t, m] of Object.entries(molds) as [TypeId, { count: number; slots: number }][]) {
+      const need = Math.ceil((rates[t] ?? 0) / Math.max(1, m.slots));
+      if (need > m.count) molds[t] = { ...m, count: need };
+    }
   return {
-    molds: { ...DEFAULT_SETUP.molds, ...c.molds },
+    molds,
     trucks: { ...DEFAULT_SETUP.trucks, ...c.trucks },
     crane: { hoursPerDay: c.crane?.hoursPerDay ?? DEFAULT_SETUP.crane.hoursPerDay, minutes: { ...DEFAULT_SETUP.crane.minutes, ...c.crane?.minutes } },
     yardDays: c.yardDays ?? DEFAULT_SETUP.yardDays,

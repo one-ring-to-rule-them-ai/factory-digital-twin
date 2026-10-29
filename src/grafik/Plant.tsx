@@ -120,7 +120,7 @@ export default function PlantScreen() {
  */
 function Assumptions() {
   const s = useGrafik((x) => x.state)!;
-  const setup = setupOf(s.setup);
+  const setup = setupOf(s.setup, s.plant.rates);
   const save = (c: SetupChange) => void useGrafik.getState().add([{ type: 'grafik.setup', data: c }], 'ინახება');
   const own = (t: string) => REAL_HALL.objects.filter((o) => o.type === t).length;
   const assumedTypes = ELEMENT_TYPES.filter((t) => t.inPlant && DEFAULT_SETUP.molds[t.id]);

@@ -135,3 +135,8 @@ describe('the 3D flow: the calendar, day by day', () => {
     expect(performance.now() - t0).toBeLessThan(1500);
   });
 });
+
+it('an assumed mold type gets enough molds for its pace', () => {
+  expect(setupOf(undefined, { beam: 2 }).molds.beam).toEqual({ count: 2, slots: 1 });
+  expect(setupOf(undefined, { purlin: 12 }).molds.purlin).toEqual({ count: 2, slots: 6 });
+});
