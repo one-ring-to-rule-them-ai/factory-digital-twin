@@ -68,7 +68,7 @@ export function Ground({ area, apron, gravel = [] }: { area: Area; apron?: Area;
   );
 }
 
-const groundMat = new THREE.MeshLambertMaterial({ color: '#d4cfc4' });
+const groundMat = new THREE.MeshLambertMaterial({ color: '#d2d6c4' });
 const apronMat = new THREE.MeshLambertMaterial({ color: '#e4e0d8' });
 const gravelMat = new THREE.MeshLambertMaterial({ color: '#bfb8ac' });
 
@@ -173,6 +173,22 @@ export function SiteCamp({ area, gate }: { area: Area; gate: [number, number] })
         </group>
       ))}
       <Box p={[gx - 8, 0, gz - 4]} s={[2.5, 2.6, 2.5]} m={mat.orange} />
+    </group>
+  );
+}
+
+/** Trucks waiting at the plant: cab, flatbed, wheels, in a row. */
+export function ParkedTrucks({ at, n }: { at: [number, number]; n: number }) {
+  return (
+    <group position={[at[0], 0, at[1]]}>
+      {Array.from({ length: n }, (_, i) => (
+        <group key={i} position={[i * 4.2, 0, 0]}>
+          <Box p={[0, 0.9, 4.4]} s={[2.5, 2.6, 2.2]} m={mat.orange} />
+          <Box p={[0, 3.5, 4.4]} s={[2.3, 0.1, 1.6]} m={mat.windshield} />
+          <Box p={[0, 0.9, -1]} s={[2.5, 0.4, 9]} m={mat.charcoal} />
+          {[-3.5, 0, 3.6].map((z) => [-1, 1].map((sx) => <Box key={`${z}${sx}`} p={[sx * 1.15, 0, z]} s={[0.4, 0.9, 0.9]} m={mat.tyre} />))}
+        </group>
+      ))}
     </group>
   );
 }

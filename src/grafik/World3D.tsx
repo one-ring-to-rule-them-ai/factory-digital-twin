@@ -22,7 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
-import { BatchingPlant, Ground, PlantHall, SiteCamp, TreeRing } from './Scenery';
+import { BatchingPlant, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -232,6 +232,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <Hall labels={false} />
           <PlantHall w={HALL_W} l={HALL_L} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
+          <ParkedTrucks at={[HALL_W / 2 + 14, YARD_AREA.z1 + 14]} n={3} />
           <Molds molds={flow.molds} labels={false} />
           <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
           <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
@@ -246,7 +247,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <SiteBuilding flow={flow} site={site} k={k} p={p} />
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
-          <Trucks flow={flow} site={site} k={k} p={p} path={path} labels />
+          <Trucks flow={flow} site={site} k={k} p={p} path={path} labels={false} />
         </>
       )}
     </>
@@ -448,7 +449,7 @@ function Yard({ flow, site, k, p, colors, names, labels }: { flow: Flow; site: S
       for (let i = 0; i < sf.cast.length && items.length < MAX_YARD; i++) {
         if (!sf.plant[i] || sf.cast[i] === -1) continue;
         const inYard = (sf.ready[i] === -1 || sf.ready[i] <= k) && (sf.shipped[i] < 0 || sf.shipped[i] > k || (sf.shipped[i] === k && p < 0.1));
-        if (inYard) items.push({ color: TYPE_COLOR[sf.type[i]!], len: Math.min(site.def.pieces[i]!.dims?.length ?? 4, 9) });
+        if (inYard) items.push({ color: colors[sf.project] ?? '#cccccc', len: Math.min(site.def.pieces[i]!.dims?.length ?? 4, 9) });
       }
     }
     for (const [id, n] of Object.entries(yardNow)) {
@@ -695,7 +696,7 @@ function Camera({ view, site }: { view: View; site: SiteInput | null }) {
   const { camera } = useThree();
   const goal = useMemo(() => {
     const b = site ? siteBounds(site.data) : { w: 150, l: 300, h: 20 };
-    if (view === 'factory') return { pos: new THREE.Vector3(118, 128, 132), target: new THREE.Vector3(6, 0, -18) };
+    if (view === 'factory') return { pos: new THREE.Vector3(150, 150, 140), target: new THREE.Vector3(22, 0, -30) };
     if (view === 'site') {
       const d = Math.max(b.w, b.l);
       return { pos: new THREE.Vector3(SITE.x + d * 0.95, d * 0.85, SITE.z + d * 1.1), target: new THREE.Vector3(SITE.x - 10, b.h * 0.3, SITE.z) };
