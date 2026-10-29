@@ -22,6 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
+import { BatchingPlant, Ground, PlantHall, SiteCamp, TreeRing } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -50,6 +51,9 @@ const S = (x: number, y: number): [number, number, number] => [x - HALL_W / 2, 0
 const YARD = { x0: -2, x1: 38, y0: HALL_L + 8, y1: HALL_L + 44 };
 /** The site's centre in the scene: not to scale with the real distance, close enough to watch. */
 const SITE = { x: 330, z: -330 };
+/** The yard and the road out of the plant, in the scene (for keeping trees off them). */
+const YARD_AREA = { x0: YARD.x0 - HALL_W / 2, x1: YARD.x1 - HALL_W / 2, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) };
+const ROAD_AREA = { x0: YARD.x1 - HALL_W / 2 - 4, x1: 400, z0: -(YARD.y1 - HALL_L / 2) - 4, z1: -(YARD.y0 - HALL_L / 2) + 4 };
 
 /** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
 export default function World3D({ flows, place }: { flows: Flows; place: 'factory' | 'site' }) {
@@ -82,7 +86,7 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
   return (
     <div className="gk-world">
       <div className="gk-world-stage">
-        <Canvas camera={{ fov: 32, near: 1, far: 6000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
+        <Canvas camera={{ fov: 26, near: 1, far: 6000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
           <color attach="background" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc']} />
           <fog attach="fog" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc', 500, 1500]} />
           <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.7]} />
@@ -197,7 +201,6 @@ const hallFloor = new THREE.MeshLambertMaterial({ color: '#cfc9be' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#a39d93' });
 const yardMat = new THREE.MeshLambertMaterial({ color: '#c9c2b5' });
 const ghostMat = new THREE.MeshLambertMaterial({ color: '#e4e9ef', transparent: true, opacity: 0.34, depthWrite: false });
-const sitePad = new THREE.MeshLambertMaterial({ color: '#cbc4b8' });
 const solidMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const tmp = new THREE.Object3D();
@@ -216,23 +219,27 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
   }, [gate[0], gate[1]]);
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x / 2, -0.06, SITE.z / 2]} material={floorMat}>
-        <planeGeometry args={[3000, 3000]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x / 2, -0.12, SITE.z / 2]} material={floorMat}>
+        <planeGeometry args={[4000, 4000]} />
       </mesh>
       {view === 'factory' && (
         <>
-          <Hall labels />
-          <Molds molds={flow.molds} labels />
-          <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels />
-          <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels />
+          <Ground area={{ x0: -160, x1: 200, z0: -170, z1: 120 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 26, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
+          <TreeRing area={{ x0: -60, x1: 70, z0: -110, z1: 70 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
+          <Hall labels={false} />
+          <PlantHall w={HALL_W} l={HALL_L} />
+          <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
+          <Molds molds={flow.molds} labels={false} />
+          <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
+          <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
         </>
       )}
       <Road path={path} />
       {view === 'site' && site && siteBox && (
         <>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x - 20, -0.03, SITE.z]} material={sitePad}>
-            <planeGeometry args={[siteBox.w + 70, siteBox.l + 30]} />
-          </mesh>
+          <Ground area={{ x0: SITE.x - siteBox.w, x1: SITE.x + siteBox.w, z0: SITE.z - siteBox.l, z1: SITE.z + siteBox.l }} gravel={[{ x0: SITE.x - siteBox.w / 2 - 55, x1: SITE.x + siteBox.w / 2 + 15, z0: SITE.z - siteBox.l / 2 - 15, z1: SITE.z + siteBox.l / 2 + 15 }]} />
+          <SiteCamp area={{ x0: SITE.x - siteBox.w / 2 - 55, x1: SITE.x + siteBox.w / 2 + 15, z0: SITE.z - siteBox.l / 2 - 15, z1: SITE.z + siteBox.l / 2 + 15 }} gate={gate} />
+          <TreeRing area={{ x0: SITE.x - siteBox.w / 2 - 60, x1: SITE.x + siteBox.w / 2 + 20, z0: SITE.z - siteBox.l / 2 - 20, z1: SITE.z + siteBox.l / 2 + 20 }} keepOut={[{ x0: -1e4, x1: gate[0], z0: gate[1] - 8, z1: gate[1] + 8 }]} band={50} count={110} seed={11} />
           <SiteBuilding flow={flow} site={site} k={k} p={p} />
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
@@ -265,9 +272,6 @@ function Hall({ labels }: { labels: boolean }) {
       </mesh>
       {walls.map(([x, y], i) => (
         <mesh key={i} position={[S(x, y)[0], 4, S(x, y)[2]]} material={steelDark} geometry={boxGeo} scale={[0.35, 8, 0.35]} />
-      ))}
-      {[0, HALL_W].map((x) => (
-        <mesh key={x} position={[S(x, HALL_L / 2)[0], 8, 0]} material={steelDark} geometry={boxGeo} scale={[0.3, 0.3, HALL_L]} />
       ))}
       {objs
         .filter((o) => o.type === 'rails')
@@ -662,10 +666,10 @@ function Camera({ view, site }: { view: View; site: SiteInput | null }) {
   const { camera } = useThree();
   const goal = useMemo(() => {
     const b = site ? siteBounds(site.data) : { w: 150, l: 300, h: 20 };
-    if (view === 'factory') return { pos: new THREE.Vector3(84, 100, 112), target: new THREE.Vector3(10, 0, -12) };
+    if (view === 'factory') return { pos: new THREE.Vector3(118, 128, 132), target: new THREE.Vector3(6, 0, -18) };
     if (view === 'site') {
       const d = Math.max(b.w, b.l);
-      return { pos: new THREE.Vector3(SITE.x + d * 0.8, d * 0.72, SITE.z + d * 0.95), target: new THREE.Vector3(SITE.x, b.h * 0.3, SITE.z) };
+      return { pos: new THREE.Vector3(SITE.x + d * 0.95, d * 0.85, SITE.z + d * 1.1), target: new THREE.Vector3(SITE.x - 10, b.h * 0.3, SITE.z) };
     }
     return { pos: new THREE.Vector3(SITE.x / 2 + 360, 460, SITE.z / 2 + 420), target: new THREE.Vector3(SITE.x / 2, 0, SITE.z / 2) };
   }, [view, site]);
