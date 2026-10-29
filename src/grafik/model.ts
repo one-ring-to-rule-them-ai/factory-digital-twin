@@ -141,7 +141,11 @@ export interface GrafikState {
   lastEventId: number;
 }
 
-export const isoToday = () => new Date().toISOString().slice(0, 10);
+/** Today's date where the app runs (not UTC: in Tbilisi the day starts 4 hours earlier). */
+export const isoToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const emptyGrafik = (date = isoToday()): GrafikState => ({
   started: null,

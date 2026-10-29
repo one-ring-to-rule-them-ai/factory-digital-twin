@@ -164,7 +164,17 @@ export const useAgent = create<AgentState>()((set, get) => ({
             if (got) any = true;
             write({ text: got });
             set({ doing: null });
-          } else if (e.t === 'tool' && e.label) set({ doing: e.label });
+          } else if (e.t === 'tool' && e.label) {
+            // A short line just before a tool call is Claude talking to itself ("Try options in
+            // parallel."): it goes; an answer it wrote before calling a tool stays.
+            const cut = got.lastIndexOf('\n\n');
+            const tail = cut < 0 ? got : got.slice(cut + 2);
+            if (tail && tail.length < 80 && !/[ა-ჰ]/.test(tail)) {
+              got = cut < 0 ? '' : got.slice(0, cut);
+              write({ text: got });
+            }
+            set({ doing: e.label });
+          }
           else if (e.t === 'approve' && e.id) {
             // The card goes after what Claude said so far; what it says next goes after the card.
             const card: ChatMessage = { id: ++seq, role: 'approval', text: '', approval: { id: e.id, title: e.title ?? 'Change the company', detail: e.detail, answer: 'ask' } };

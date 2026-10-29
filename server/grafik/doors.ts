@@ -20,7 +20,7 @@ import { readJournal } from './journal';
 import { journalInsight } from './insight';
 import { startGrafik } from './api';
 export { catchUp };
-import { nextColor, projectId } from '@/grafik/model';
+import { isoToday, nextColor, projectId } from '@/grafik/model';
 
 interface DoorInput {
   args: string[];
@@ -440,7 +440,7 @@ GRAFIK_DOORS['grafik-start'] = {
   usage: 'pourline grafik-start [--date YYYY-MM-DD]',
   help: "Start the calendar again from zero on a date (default today): every project and closed day goes; the plant's numbers stay. Asks approval.",
   run: ({ store }, i) => {
-    const date = i.flags.date && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.date) ? i.flags.date : new Date().toISOString().slice(0, 10);
+    const date = i.flags.date && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.date) ? i.flags.date : isoToday();
     const s = startGrafik(store, 'zero', date, 'claude');
     return { started: d(s.today), projects: s.projects.length };
   },
