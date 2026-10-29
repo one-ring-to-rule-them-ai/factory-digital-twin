@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BUILDABLE, buildableProjects } from './buildable';
 import { siteZones } from '@/grafik/zones';
+import { drawingDiff } from './revision';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
 import { journalInsight } from './insight';
@@ -475,6 +476,64 @@ GRAFIK_DOORS['grafik-site-done'] = {
   },
 };
 
+/** What the plant has cast of each mark of a project (type|mark → pieces). */
+function castByMark(p: GrafikState['projects'][number]) {
+  const m = new Map<string, number>();
+  for (const l of p.lines) if (l.total - l.left > 0) m.set(`${l.type}|${l.mark}`, (m.get(`${l.type}|${l.mark}`) ?? 0) + l.total - l.left);
+  return m;
+}
+
+GRAFIK_DOORS['grafik-drawing'] = {
+  change: false,
+  usage: 'pourline grafik-drawing <project> --other <buildable id>',
+  help: "A drawing change: the project's version in the calendar against another version from Buildable (grafik-buildable lists them), mark by mark for the plant's pieces: added, removed, changed (number or size), renamed; and of the removed and changed marks, how many the plant has cast already. Changes nothing; grafik-revise takes the other version.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const p = projectArg(s, i.args[0]);
+    const now = p.ref ? BUILDABLE[p.ref] : undefined;
+    const other = i.flags.other ? BUILDABLE[i.flags.other] : undefined;
+    if (!now) throw new GrafikError(400, `${p.name} Buildable-დან არ არის.`);
+    if (!other) throw new GrafikError(400, `--other: ${Object.keys(BUILDABLE).join(', ')}`);
+    const diff = drawingDiff(now, other);
+    const cast = castByMark(p);
+    const castOf = (t: TypeId, mark: string) => cast.get(`${t}|${mark}`) ?? 0;
+    const m = (x: { type: TypeId; mark: string; n: number; size: string }) => ({ type: typeName(x.type), mark: x.mark, pieces: x.n, size: x.size });
+    return {
+      project: p.name,
+      from: `${now.name} rev ${now.source.revision}`,
+      to: `${other.name} rev ${other.source.revision}`,
+      plantPieces: { now: diff.piecesBefore, other: diff.piecesAfter },
+      changed: diff.changed.map((c) => ({ type: typeName(c.type), mark: c.mark, pieces: `${c.from.n} → ${c.to.n}`, size: c.from.size === c.to.size ? c.to.size : `${c.from.size} → ${c.to.size}`, castAlready: castOf(c.type, c.mark) })),
+      removed: diff.removed.map((x) => ({ ...m(x), castAlready: castOf(x.type, x.mark) })),
+      added: diff.added.map(m),
+      renamed: diff.renamed.map((r) => ({ type: typeName(r.type), from: r.from, to: r.to, pieces: r.n })),
+    };
+  },
+};
+
+GRAFIK_DOORS['grafik-revise'] = {
+  change: true,
+  usage: 'pourline grafik-revise <project> --to <buildable id> [--why "..."]',
+  help: "Take another version of a project's drawing into the calendar: its marks replace the old ones; what was cast of a mark that stays counts as cast. Asks approval.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const p = projectArg(s, i.args[0]);
+    if (!i.flags.to || !BUILDABLE[i.flags.to]) throw new GrafikError(400, `--to: ${Object.keys(BUILDABLE).join(', ')}`);
+    const fresh = buildableInput(s, i.flags.to, p.due);
+    const cast = castByMark(p);
+    const lines = fresh.lines.map((l) => {
+      const k = `${l.type}|${l.mark}`;
+      const made = Math.min(l.total, cast.get(k) ?? 0);
+      cast.set(k, (cast.get(k) ?? 0) - made);
+      return { ...l, left: l.total - made };
+    });
+    const before = grafikPlan(s);
+    addGrafik(store, [{ type: 'grafik.project', data: { ...p, ref: i.flags.to, lines }, why: why(i) }], 'claude');
+    const after = grafikPlan(store.grafik());
+    return { project: p.name, now: i.flags.to, left: lines.reduce((a, l) => a + l.left, 0), finishBefore: d(before.projects[p.id]?.finish), finishNow: d(after.projects[p.id]?.finish) };
+  },
+};
+
 GRAFIK_DOORS['grafik-journal'] = {
   change: false,
   usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
@@ -527,6 +586,8 @@ GRAFIK_DOORS['grafik-start'] = {
 
 export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-try': 'ვარიანტს ვცდი',
+  'grafik-drawing': 'ნახაზებს ვადარებ',
+  'grafik-revise': 'ახალ ნახაზს ვიღებ',
   'grafik-site-done': 'ობიექტის დღეს ვწერ',
   'grafik-review': 'დილის მიმოხილვას ვამზადებ',
   'grafik-zones': 'ობიექტს ზონებად ვუყურებ',
@@ -560,6 +621,7 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
   if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
   if (door === 'grafik-plant') return { title: `ქარხანა: ${[flags.pace ? `ტემპი ${flags.pace}` : '', flags.sundays === 'work' ? 'კვირაობითაც ვმუშაობთ' : flags.sundays === 'off' ? 'კვირა დასვენებაა' : ''].filter(Boolean).join(', ')}`, detail: reason };
   if (door === 'grafik-site-done') return { title: `ობიექტი ${args[0] ?? ''}: დღეს აიწყო ${flags.up ?? 0}${Number(flags.missed) > 0 ? `, ვერ ${flags.missed}${flags.reason ? ` (${flags.reason})` : ''}` : ''}`, detail: reason };
+  if (door === 'grafik-revise') return { title: `ახალი ნახაზი: ${args[0] ?? ''} → ${flags.to ?? ''}`, detail: reason };
   if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
   return null;

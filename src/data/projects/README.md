@@ -1,6 +1,6 @@
 # Real project data (read-only export)
 
-Four real precast buildings, exported from **Buildable** (the precast design tool) so the site view
+Four real precast buildings (and an earlier version of one), exported from **Buildable** (the precast design tool) so the site view
 has something true to erect:
 
 | File | Project | Source id | Revision | Pieces | Size (x × y × z) |
@@ -9,6 +9,7 @@ has something true to erect:
 | `maxima.json` | Maxima | `7ec7238ba46f` | 1012 | 644 | 72.5 × 83.5 × 13.0 m |
 | `nikora.json` | Domusi Nikora | `da0a9a79133d` | 24 | 3142 | 147.6 × 298.2 × 20.4 m |
 | `ponichala.json` | Ponichala | `aa25401abb07` | 112 | 3136 | 355.0 × 125.2 × 24.5 m |
+| `ponichala-a.json` | ponichala a (an earlier version) | `a0db05472f83` | 47 | 3181 | — |
 
 **How it was made.** Read-only: the project document, its stored parts (`project_v4_parts`) and the
 elements it places (`elements_v4`) were read with `find` only and saved locally

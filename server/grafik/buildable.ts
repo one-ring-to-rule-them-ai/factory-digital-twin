@@ -6,6 +6,7 @@
  */
 import nikoraJson from '@/data/projects/nikora.json';
 import ponichalaJson from '@/data/projects/ponichala.json';
+import ponichalaAJson from '@/data/projects/ponichala-a.json';
 import type { ProjectData } from '@/data/projectData';
 import { buildSiteFrom, erectionByBay } from '@/data/sites';
 import { typeById, typeOfBuildable, type TypeId } from '@/data/realPlant';
@@ -15,10 +16,12 @@ import type { GrafikLine } from '@/grafik/model';
 export const BUILDABLE: Record<string, ProjectData> = {
   ponichala: ponichalaJson as unknown as ProjectData,
   nikora: nikoraJson as unknown as ProjectData,
+  /** An earlier version of Ponichala in Buildable ("ponichala a"): what a drawing change looks like. */
+  'ponichala-a': ponichalaAJson as unknown as ProjectData,
 };
 
 /** Short names the plant uses. */
-const SHORT: Record<string, string> = { nikora: 'ნიკორა', ponichala: 'ფონიჭალა' };
+const SHORT: Record<string, string> = { nikora: 'ნიკორა', ponichala: 'ფონიჭალა', 'ponichala-a': 'ფონიჭალა (ძველი ვერსია)' };
 
 export interface BuildableProject {
   id: string;

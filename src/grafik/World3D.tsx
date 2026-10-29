@@ -55,6 +55,7 @@ async function loadData(ref: string): Promise<ProjectData> {
   if (projectData[ref]) return projectData[ref]!;
   if (ref === 'nikora') return (await import('@/data/projects/nikora.json')).default as unknown as ProjectData;
   if (ref === 'ponichala') return (await import('@/data/projects/ponichala.json')).default as unknown as ProjectData;
+  if (ref === 'ponichala-a') return (await import('@/data/projects/ponichala-a.json')).default as unknown as ProjectData;
   throw new Error(ref);
 }
 
