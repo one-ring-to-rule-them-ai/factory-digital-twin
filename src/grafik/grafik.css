@@ -1947,3 +1947,7 @@
 .gk-zone.is-on b {
   color: var(--orange-ink, #a8430a);
 }
+.gk-plan-switch {
+  display: inline-flex;
+  margin: 0 0 16px;
+}

@@ -4,7 +4,7 @@
  * the plan (the calendar); ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Building2, CalendarDays, Factory, Loader2, Settings, Sparkles } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
@@ -13,6 +13,7 @@ import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
 import { useGrafikUi, type GrafikTab } from './useGrafikUi';
 import CalendarScreen from './Calendar';
+import TodayScreen from './Today';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -126,9 +127,31 @@ function Body() {
           <PlantScreen />
         </>
       ) : (
-        <CalendarScreen />
+        <PlanScreens />
       )}
     </main>
+  );
+}
+
+/** The plan: the calendar, or today's list to tick by hand (what Claude also does from the chat). */
+function PlanScreens() {
+  const [which, setWhich] = useState<'calendar' | 'today'>('calendar');
+  return (
+    <>
+      <div className="gk-seg gk-plan-switch" role="radiogroup" aria-label="გეგმა">
+        {(
+          [
+            ['calendar', 'კალენდარი'],
+            ['today', 'დღეს'],
+          ] as const
+        ).map(([v, label]) => (
+          <button key={v} type="button" role="radio" aria-checked={which === v} className={clsx(which === v && 'is-on')} onClick={() => setWhich(v)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {which === 'calendar' ? <CalendarScreen /> : <TodayScreen />}
+    </>
   );
 }
 

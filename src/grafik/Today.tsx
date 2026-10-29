@@ -102,7 +102,6 @@ export default function TodayScreen() {
         </Empty>
       ) : (
         <section className="gk-card gk-list" aria-label="დღის სია">
-          <p className="gk-list-hint">დილით: ეს არის დღის სია. საღამოს: მოხსენით, რაც არ გაკეთდა, და დახურეთ დღე.</p>
           {casts.map((c) => {
             const m = markOf(c);
             const ok = m.done >= c.n;

@@ -27,7 +27,6 @@ export default function PlantScreen() {
       <div className="gk-head">
         <div>
           <h2>საწარმო</h2>
-          <p className="gk-sub">რამდენი ელემენტი მზადდება 24 საათში თითო ტიპზე (არმატურა, ყალიბი, ჩასხმა, განყალიბება). ციფრი რომ შეიცვალოს, კალენდარიც მაშინვე შეიცვლება.</p>
         </div>
       </div>
       <section className="gk-card">
