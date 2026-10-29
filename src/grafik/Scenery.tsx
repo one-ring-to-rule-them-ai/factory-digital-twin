@@ -62,13 +62,15 @@ export function Ground({ area, apron, gravel = [] }: { area: Area; apron?: Area;
   return (
     <group>
       {plane(area, -0.08, groundMat, 'g')}
-      {apron && plane(apron, -0.05, mat.concreteLight, 'a')}
-      {gravel.map((g, i) => plane(g, -0.04, mat.gravel, `v${i}`))}
+      {apron && plane(apron, -0.05, apronMat, 'a')}
+      {gravel.map((g, i) => plane(g, -0.04, gravelMat, `v${i}`))}
     </group>
   );
 }
 
 const groundMat = new THREE.MeshLambertMaterial({ color: '#d4cfc4' });
+const apronMat = new THREE.MeshLambertMaterial({ color: '#e4e0d8' });
+const gravelMat = new THREE.MeshLambertMaterial({ color: '#bfb8ac' });
 
 /**
  * The hall around their layout (x across -w/2..w/2, z along -l/2..l/2): precast back walls (the far

@@ -52,8 +52,9 @@ const YARD = { x0: -2, x1: 38, y0: HALL_L + 8, y1: HALL_L + 44 };
 /** The site's centre in the scene: not to scale with the real distance, close enough to watch. */
 const SITE = { x: 330, z: -330 };
 /** The yard and the road out of the plant, in the scene (for keeping trees off them). */
-const YARD_AREA = { x0: YARD.x0 - HALL_W / 2, x1: YARD.x1 - HALL_W / 2, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) };
-const ROAD_AREA = { x0: YARD.x1 - HALL_W / 2 - 4, x1: 400, z0: -(YARD.y1 - HALL_L / 2) - 4, z1: -(YARD.y0 - HALL_L / 2) + 4 };
+/** The yard's gravel: room for four blocks of stacks side by side (a full yard grows to the side). */
+const YARD_AREA = { x0: YARD.x0 - HALL_W / 2 - 2, x1: YARD.x0 - HALL_W / 2 + 41 * 4, z0: -(YARD.y1 - HALL_L / 2) - 2, z1: -(YARD.y0 - HALL_L / 2) + 2 };
+const ROAD_AREA = { x0: YARD.x1 - HALL_W / 2 - 4, x1: 600, z0: -(YARD.y1 - HALL_L / 2) - 4, z1: -(YARD.y0 - HALL_L / 2) + 4 };
 
 /** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
 export default function World3D({ flows, place }: { flows: Flows; place: 'factory' | 'site' }) {
@@ -195,14 +196,16 @@ function Legend({ flow, colors, names, k }: { flow: Flow; colors: Record<string,
 
 const steel = new THREE.MeshLambertMaterial({ color: '#8f9aa6' });
 const steelDark = new THREE.MeshLambertMaterial({ color: '#5f6a75' });
-const assumedMat = new THREE.MeshLambertMaterial({ color: '#f3c650', transparent: true, opacity: 0.45 });
+const assumedMat = new THREE.MeshLambertMaterial({ color: '#d9b45a' });
 const floorMat = new THREE.MeshLambertMaterial({ color: '#d9d4ca' });
 const hallFloor = new THREE.MeshLambertMaterial({ color: '#cfc9be' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#a39d93' });
 const yardMat = new THREE.MeshLambertMaterial({ color: '#c9c2b5' });
-const ghostMat = new THREE.MeshLambertMaterial({ color: '#e4e9ef', transparent: true, opacity: 0.34, depthWrite: false });
+const ghostMat = new THREE.MeshLambertMaterial({ color: '#c9cfd6', transparent: true, opacity: 0.2, depthWrite: false });
 const solidMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const concreteMat = new THREE.MeshLambertMaterial({ color: '#bdb7ad' });
+
 const tmp = new THREE.Object3D();
 const tmpColor = new THREE.Color();
 
@@ -224,7 +227,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
       </mesh>
       {view === 'factory' && (
         <>
-          <Ground area={{ x0: -160, x1: 200, z0: -170, z1: 120 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 26, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
+          <Ground area={{ x0: -200, x1: 320, z0: -200, z1: 140 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 26, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
           <TreeRing area={{ x0: -60, x1: 70, z0: -110, z1: 70 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
           <Hall labels={false} />
           <PlantHall w={HALL_W} l={HALL_L} />
@@ -340,6 +343,22 @@ function moldPose(m: HallMold) {
   return { x, z, rot: (m.angle * Math.PI) / 180, size: isFrame ? ([m.l, m.h, m.w] as const) : ([m.w, m.h, m.l] as const), along: isFrame ? 'x' : ('z' as 'x' | 'z') };
 }
 
+/** A casting form: a steel bed and two low side rails (open on top); an assumed one on an ochre bed. */
+function Form({ w, h, l, assumed }: { w: number; h: number; l: number; assumed: boolean }) {
+  const rail = Math.min(0.25, w * 0.15);
+  return (
+    <group>
+      <mesh position={[0, 0.15, 0]} material={assumed ? assumedMat : steelDark} geometry={boxGeo} scale={[w + 0.3, 0.3, l + 0.3]} />
+      {[-1, 1].map((sd) => (
+        <mesh key={sd} position={[(sd * (w - rail)) / 2, 0.3 + h / 2, 0]} material={steel} geometry={boxGeo} scale={[rail, h, l]} />
+      ))}
+      {[-1, 1].map((sd) => (
+        <mesh key={`e${sd}`} position={[0, 0.3 + h / 2, (sd * (l - rail)) / 2]} material={steel} geometry={boxGeo} scale={[w, h, rail]} />
+      ))}
+    </group>
+  );
+}
+
 function Molds({ molds, labels }: { molds: HallMold[]; labels: boolean }) {
   const groups = useMemo(() => {
     const g = new Map<TypeId, HallMold[]>();
@@ -352,13 +371,7 @@ function Molds({ molds, labels }: { molds: HallMold[]; labels: boolean }) {
         const q = moldPose(m);
         return (
           <group key={m.id} position={[q.x, 0, q.z]} rotation={[0, q.rot, 0]}>
-            <mesh position={[0, q.size[1] / 2, 0]} material={m.assumed ? assumedMat : steel} geometry={boxGeo} scale={[q.size[0], q.size[1], q.size[2]]} />
-            {m.assumed && (
-              <lineSegments position={[0, q.size[1] / 2, 0]}>
-                <edgesGeometry args={[new THREE.BoxGeometry(q.size[0], q.size[1], q.size[2])]} />
-                <lineBasicMaterial color="#b07e08" />
-              </lineSegments>
-            )}
+            <Form w={q.size[0]} h={Math.min(q.size[1], 1.4)} l={q.size[2]} assumed={m.assumed} />
           </group>
         );
       })}
@@ -444,11 +457,14 @@ function Yard({ flow, site, k, p, colors, names, labels }: { flow: Flow; site: S
     }
     const perRow = 4;
     const rowGap = 1.3;
+    // Stacks at most 4 high; a full block of the yard (26 rows × 4) and the next starts beside it.
     items.forEach((it, j) => {
-      const col = j % perRow;
-      const row = Math.floor(j / perRow) % 26;
-      const level = Math.floor(j / (perRow * 26));
-      const x = YARD.x0 + 1 + col * 9.6 + it.len / 2;
+      const block = Math.floor(j / (perRow * 26 * 4));
+      const r = j % (perRow * 26 * 4);
+      const level = Math.floor(r / (perRow * 26));
+      const col = r % perRow;
+      const row = Math.floor((r % (perRow * 26)) / perRow);
+      const x = YARD.x0 + 1 + block * 41 + col * 9.6 + it.len / 2;
       const y = YARD.y0 + 1 + row * rowGap;
       const [sx, , sz] = S(x, y);
       tmp.position.set(sx, 0.3 + level * 0.62, sz);
@@ -650,12 +666,25 @@ function Laydown({ flow, site, k, p, at }: { flow: Flow; site: SiteInput; k: num
 
 const craneMat = new THREE.MeshLambertMaterial({ color: '#efb917' });
 
+/** A tower crane: a lattice mast on a base, the cab, the jib with its trolley and hook, the counter-jib and weights. */
 function Crane({ at, height }: { at: [number, number]; height: number }) {
+  const bands = useMemo(() => Array.from({ length: Math.floor(height / 3) }, (_, i) => 1.5 + i * 3), [height]);
+  const jib = 58;
   return (
     <group position={[at[0], 0, at[1]]}>
-      <mesh position={[0, height / 2, 0]} material={craneMat} geometry={boxGeo} scale={[1.6, height, 1.6]} />
-      <mesh position={[22, height + 1, 0]} material={craneMat} geometry={boxGeo} scale={[60, 1.2, 1.2]} />
-      <mesh position={[-10, height + 1.4, 0]} material={steelDark} geometry={boxGeo} scale={[6, 2.4, 2.4]} />
+      <mesh position={[0, 0.6, 0]} material={concreteMat} geometry={boxGeo} scale={[6, 1.2, 6]} />
+      {[-1, 1].map((sx) => [-1, 1].map((sz) => <mesh key={`${sx}${sz}`} position={[sx * 0.8, height / 2, sz * 0.8]} material={craneMat} geometry={boxGeo} scale={[0.22, height, 0.22]} />))}
+      {bands.map((y) => (
+        <mesh key={y} position={[0, y, 0]} material={craneMat} geometry={boxGeo} scale={[1.8, 0.14, 1.8]} />
+      ))}
+      <mesh position={[1.4, height - 1, 1.2]} material={cabMat} geometry={boxGeo} scale={[2.2, 2, 2]} />
+      <mesh position={[0, height + 3, 0]} material={craneMat} geometry={boxGeo} scale={[0.6, 6, 0.6]} />
+      <mesh position={[jib / 2, height + 0.6, 0]} material={craneMat} geometry={boxGeo} scale={[jib, 1.1, 1.1]} />
+      <mesh position={[-8, height + 0.6, 0]} material={craneMat} geometry={boxGeo} scale={[16, 1, 1]} />
+      <mesh position={[-14, height - 0.6, 0]} material={concreteMat} geometry={boxGeo} scale={[3.5, 2.6, 2.4]} />
+      <mesh position={[jib * 0.55, height - 0.1, 0]} material={steelDark} geometry={boxGeo} scale={[1.4, 0.7, 1.4]} />
+      <mesh position={[jib * 0.55, height - 6, 0]} material={steelDark} geometry={boxGeo} scale={[0.06, 11, 0.06]} />
+      <mesh position={[jib * 0.55, height - 11.6, 0]} material={cabMat} geometry={boxGeo} scale={[0.7, 0.5, 0.7]} />
     </group>
   );
 }
