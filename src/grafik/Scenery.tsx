@@ -92,6 +92,8 @@ export function PlantHall({ w, l }: { w: number; l: number }) {
     <group>
       <Box p={[-w / 2 - 0.3, 0, 0]} s={[0.4, H, l]} m={panelsLong} />
       <Box p={[0, 0, -l / 2 - 0.3]} s={[w + 0.8, H, 0.4]} m={panelsEnd} />
+      <Box p={[-w / 2 - 0.3, H, 0]} s={[0.7, 0.35, l + 0.6]} m={mat.charcoal} />
+      <Box p={[0, H, -l / 2 - 0.3]} s={[w + 1.2, 0.35, 0.7]} m={mat.charcoal} />
       <Box p={[-w / 2 - 0.35, 0, l * 0.18]} s={[0.5, 6, 6]} m={mat.charcoal} />
       <Box p={[w / 2 + 0.2, 0, 0]} s={[0.4, 1, l]} m={mat.hazard} />
       <Box p={[0, 0, l / 2 + 0.2]} s={[w * 0.35, 1, 0.4]} m={mat.hazard} />
@@ -189,6 +191,36 @@ export function ParkedTrucks({ at, n }: { at: [number, number]; n: number }) {
           {[-3.5, 0, 3.6].map((z) => [-1, 1].map((sx) => <Box key={`${z}${sx}`} p={[sx * 1.15, 0, z]} s={[0.4, 0.9, 0.9]} m={mat.tyre} />))}
         </group>
       ))}
+    </group>
+  );
+}
+
+/** The yard's gantry crane: two yellow A-frames on rails across the yard and the bridge between them; it runs along the yard. */
+export function YardGantry({ area }: { area: Area }) {
+  const g = useRef<THREE.Group>(null);
+  const span = area.x1 - area.x0;
+  const H = 9;
+  useFrame(() => {
+    const { p, k } = useGrafikTime.getState();
+    const t = (Math.sin((p * 0.8 + k * 0.53) * Math.PI * 2) + 1) / 2;
+    if (g.current) g.current.position.z = area.z0 + 4 + t * (area.z1 - area.z0 - 8);
+  });
+  return (
+    <group>
+      {[area.x0, area.x1].map((x) => (
+        <Box key={x} p={[x, 0, (area.z0 + area.z1) / 2]} s={[0.4, 0.15, area.z1 - area.z0]} m={mat.steel} />
+      ))}
+      <group ref={g}>
+        {[area.x0, area.x1].map((x) => (
+          <group key={x}>
+            <Box p={[x, 0, -2]} s={[0.6, H, 0.6]} m={mat.yellow} />
+            <Box p={[x, 0, 2]} s={[0.6, H, 0.6]} m={mat.yellow} />
+            <Box p={[x, 0.2, 0]} s={[0.9, 0.5, 5]} m={mat.yellowDark} />
+          </group>
+        ))}
+        <Box p={[(area.x0 + area.x1) / 2, H, 0]} s={[span + 1.5, 1.1, 1.4]} m={mat.yellow} />
+        <Box p={[(area.x0 + area.x1) / 2, H + 1.1, 0]} s={[2.2, 1, 2]} m={mat.orange} />
+      </group>
     </group>
   );
 }

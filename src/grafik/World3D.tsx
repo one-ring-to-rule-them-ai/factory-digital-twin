@@ -22,7 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
-import { BatchingPlant, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing } from './Scenery';
+import { BatchingPlant, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, YardGantry } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -87,9 +87,8 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
   return (
     <div className="gk-world">
       <div className="gk-world-stage">
-        <Canvas camera={{ fov: 26, near: 1, far: 6000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
+        <Canvas orthographic camera={{ zoom: 5, near: -4000, far: 8000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
           <color attach="background" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc']} />
-          <fog attach="fog" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc', 500, 1500]} />
           <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.7]} />
           <directionalLight position={[view === 'site' ? SITE.x - 160 : -90, 220, view === 'site' ? SITE.z + 200 : 160]} intensity={1.9} color="#fff6ea" />
           <Scene flow={flow} site={site} k={k} p={p} view={view} colors={colors} names={names} />
@@ -199,7 +198,8 @@ const steelDark = new THREE.MeshLambertMaterial({ color: '#5f6a75' });
 const assumedMat = new THREE.MeshLambertMaterial({ color: '#d9b45a' });
 const floorMat = new THREE.MeshLambertMaterial({ color: '#d9d4ca' });
 const hallFloor = new THREE.MeshLambertMaterial({ color: '#cfc9be' });
-const roadMat = new THREE.MeshLambertMaterial({ color: '#a39d93' });
+const roadMat = new THREE.MeshLambertMaterial({ color: '#8f8a84' });
+const laneMat = new THREE.MeshBasicMaterial({ color: '#f4f1ea' });
 const yardMat = new THREE.MeshLambertMaterial({ color: '#c9c2b5' });
 const ghostMat = new THREE.MeshLambertMaterial({ color: '#c9cfd6', transparent: true, opacity: 0.2, depthWrite: false });
 const solidMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
@@ -233,6 +233,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <PlantHall w={HALL_W} l={HALL_L} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
           <ParkedTrucks at={[HALL_W / 2 + 14, YARD_AREA.z1 + 14]} n={3} />
+          <YardGantry area={{ x0: YARD.x0 - HALL_W / 2 - 1, x1: YARD.x1 - HALL_W / 2 + 1, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) }} />
           <Molds molds={flow.molds} labels={false} />
           <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
           <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
@@ -504,7 +505,16 @@ function Road({ path }: { path: [number, number][] }) {
       {path.slice(1).map((b, i) => {
         const a = path[i]!;
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        return <mesh key={i} position={[(a[0] + b[0]) / 2, 0.01, (a[1] + b[1]) / 2]} rotation={[0, Math.atan2(b[0] - a[0], b[1] - a[1]), 0]} material={roadMat} geometry={boxGeo} scale={[6, 0.02, len + 6]} />;
+        const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        const dashes = Math.floor(len / 6);
+        return (
+          <group key={i} position={[(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2]} rotation={[0, yaw, 0]}>
+            <mesh position={[0, 0.01, 0]} material={roadMat} geometry={boxGeo} scale={[8, 0.02, len + 8]} />
+            {Array.from({ length: dashes }, (_, d) => (
+              <mesh key={d} position={[0, 0.03, -len / 2 + 3 + d * 6]} material={laneMat} geometry={boxGeo} scale={[0.25, 0.02, 2.6]} />
+            ))}
+          </group>
+        );
       })}
     </group>
   );
@@ -693,16 +703,18 @@ function Crane({ at, height }: { at: [number, number]; height: number }) {
 /** The camera goes calmly to the factory, the site or both. */
 function Camera({ view, site }: { view: View; site: SiteInput | null }) {
   const controls = useRef<OrbitControlsImpl>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
+  // Isometric, as the sample plant: the camera looks down from the south-east; the zoom fits the place.
   const goal = useMemo(() => {
-    const b = site ? siteBounds(site.data) : { w: 150, l: 300, h: 20 };
-    if (view === 'factory') return { pos: new THREE.Vector3(150, 150, 140), target: new THREE.Vector3(22, 0, -30) };
-    if (view === 'site') {
-      const d = Math.max(b.w, b.l);
-      return { pos: new THREE.Vector3(SITE.x + d * 0.95, d * 0.85, SITE.z + d * 1.1), target: new THREE.Vector3(SITE.x - 10, b.h * 0.3, SITE.z) };
+    const iso = (target: THREE.Vector3) => target.clone().add(new THREE.Vector3(300, 300, 300));
+    if (view === 'site' && site) {
+      const b = siteBounds(site.data);
+      const target = new THREE.Vector3(SITE.x - 15, 0, SITE.z);
+      return { pos: iso(target), target, zoom: Math.min(size.width, size.height) / (Math.max(b.w, b.l) * 0.95 + 30) };
     }
-    return { pos: new THREE.Vector3(SITE.x / 2 + 360, 460, SITE.z / 2 + 420), target: new THREE.Vector3(SITE.x / 2, 0, SITE.z / 2) };
-  }, [view, site]);
+    const target = new THREE.Vector3(18, 0, -28);
+    return { pos: iso(target), target, zoom: Math.min(size.width, size.height) / 125 };
+  }, [view, site, size.width, size.height]);
   const moving = useRef(1);
   useEffect(() => {
     moving.current = 0;
@@ -714,7 +726,9 @@ function Camera({ view, site }: { view: View; site: SiteInput | null }) {
     const t = 1 - Math.pow(1 - moving.current, 3);
     camera.position.lerp(goal.pos, t);
     c.target.lerp(goal.target, t);
+    camera.zoom += (goal.zoom - camera.zoom) * t;
+    camera.updateProjectionMatrix();
     c.update();
   });
-  return <OrbitControls ref={controls} makeDefault maxPolarAngle={Math.PI * 0.47} maxDistance={2200} minDistance={8} />;
+  return <OrbitControls ref={controls} makeDefault maxPolarAngle={Math.PI * 0.42} minZoom={0.5} maxZoom={60} />;
 }
