@@ -314,9 +314,6 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
           <Trucks flow={flow} site={site} k={k} p={p} path={path} labels={view !== 'factory'} />
-          <Html position={[SITE.x, siteBox.h + 12, SITE.z - siteBox.l / 2]} center className="gk-3d-tag is-big" zIndexRange={[5, 0]}>
-            ობიექტი: {names[site.project] ?? site.project}
-          </Html>
         </>
       )}
     </>
