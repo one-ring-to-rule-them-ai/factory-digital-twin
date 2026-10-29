@@ -1,20 +1,18 @@
 /**
- * გეგმა-გრაფიკი: the real plant's calendar, in Georgian, over the rest of the app. Its own top
- * bar (Pourline, the four screens, today, + project) and the screens: the calendar, today's list,
- * the projects, the plant. Opened from the top bar's tab or with ?view=grafik.
+ * Pourline: the client's real plant and its sites, in Georgian, over the rest of the app (the old
+ * sample plant opens with ?view=sample). Three screens: the factory and a site (3D, day by day) and
+ * the plan (the calendar); ⚙ holds the projects and the plant's numbers. Claude sits on the right,
+ * always open: it plans, and asks before it changes anything.
  */
 import { lazy, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
-import { Box, CalendarDays, ClipboardCheck, Factory, Layers, Loader2, Map as MapIcon, Plus } from 'lucide-react';
+import { Building2, CalendarDays, Factory, Loader2, Settings, Sparkles } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { Mark } from '@/ui/primitives';
-import { dayOf } from '@/plan/daily';
+import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
 import { useGrafikUi, type GrafikTab } from './useGrafikUi';
-import { formatKa } from './words';
-import { usePlanOf } from './parts';
 import CalendarScreen from './Calendar';
-import TodayScreen from './Today';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -24,19 +22,19 @@ import './grafik.css';
 const World3D = lazy(() => import('./World3D'));
 
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
-  { id: 'calendar', label: 'კალენდარი', icon: CalendarDays },
-  { id: 'today', label: 'დღეს', icon: ClipboardCheck },
-  { id: '3d', label: '3D', icon: Box },
-  { id: 'projects', label: 'პროექტები', icon: Layers },
-  { id: 'plant', label: 'საწარმო', icon: Factory },
+  { id: 'factory', label: 'ქარხანა', icon: Factory },
+  { id: 'site', label: 'ობიექტი', icon: Building2 },
+  { id: 'calendar', label: 'გეგმა', icon: CalendarDays },
 ];
 
 export default function GrafikView() {
   const open = useGrafikUi((u) => u.open);
+  const chat = useAgent((a) => a.open);
   useEffect(() => {
     if (!open) return;
-    // The 3D scene stops drawing while the calendar covers it.
+    // The sample plant's 3D stops drawing while this covers it.
     useTwinStore.getState().setMapOpen(true);
+    useAgent.getState().setOpen(true);
     const stop = pollGrafik();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || useGrafik.getState().busy) return;
@@ -51,7 +49,7 @@ export default function GrafikView() {
   }, [open]);
   if (!open) return null;
   return (
-    <div className="gk-layer" lang="ka">
+    <div className={clsx('gk-layer', chat && 'has-chat')} lang="ka">
       <Top />
       <Body />
       <Dialog />
@@ -61,48 +59,31 @@ export default function GrafikView() {
 
 function Top() {
   const tab = useGrafikUi((u) => u.tab);
-  const s = useGrafik((x) => x.state);
-  const plan = usePlanOf(s);
-  const todayCount = s && plan ? dayOf(plan, s.plant, s.today).casts.length : 0;
+  const chat = useAgent((a) => a.open);
   const ui = useGrafikUi.getState();
   return (
     <header className="gk-top" data-occlude="top">
       <div className="ui-brand gk-brand">
         <Mark />
         <b>Pourline</b>
-        <span className="gk-brand-sub">გეგმა-გრაფიკი</span>
       </div>
-      <nav className="gk-tabs" aria-label="ეკრანები">
+      <nav className="gk-tabs gk-seg" aria-label="ეკრანები">
         {TABS.map((t) => (
           <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => ui.setTab(t.id)}>
             <t.icon size={15} />
             {t.label}
-            {t.id === 'today' && todayCount > 0 && <em>{todayCount}</em>}
-            {t.id === 'projects' && s && s.projects.length > 0 && <em className="is-quiet">{s.projects.length}</em>}
           </button>
         ))}
       </nav>
       <span className="gk-spacer" />
-      {s && (
-        <button type="button" className="gk-today-pill" onClick={() => ui.setTab('today')} title="დღე, რომელსაც ვგეგმავთ (საღამოს იხურება)">
-          <small>დღეს</small>
-          <b>{formatKa(s.today, { weekday: true })}</b>
+      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'factory' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
+        <Settings size={16} />
+      </button>
+      {!chat && (
+        <button type="button" className="ui-btn gk-icon" onClick={() => useAgent.getState().setOpen(true)} title="Claude" aria-label="Claude">
+          <Sparkles size={16} />
         </button>
       )}
-      <button type="button" className="ui-btn ui-btn-primary gk-add" onClick={() => ui.setDialog({ kind: 'add' })}>
-        <Plus size={15} /> პროექტი
-      </button>
-      <button
-        type="button"
-        className="ui-btn gk-back"
-        onClick={() => {
-          ui.setOpen(false);
-          useTwinStore.getState().setMapOpen(true);
-        }}
-        title="სანიმუშო ქარხანა: რუკა და 3D (ინგლისურად, სიმულაცია)"
-      >
-        <MapIcon size={15} /> 3D და რუკა
-      </button>
     </header>
   );
 }
@@ -120,7 +101,7 @@ function Body() {
       </main>
     );
   return (
-    <main className={clsx('gk-body', tab === '3d' && 'is-3d')} key={tab}>
+    <main className={clsx('gk-body', (tab === 'factory' || tab === 'site') && 'is-3d')} key={tab === 'site' ? 'factory' : tab}>
       {error && !dialog && (
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
@@ -129,11 +110,7 @@ function Body() {
           </button>
         </p>
       )}
-      {tab === 'calendar' ? (
-        <CalendarScreen />
-      ) : tab === 'today' ? (
-        <TodayScreen />
-      ) : tab === '3d' ? (
+      {tab === 'factory' || tab === 'site' ? (
         <Suspense
           fallback={
             <p className="gk-wait">
@@ -143,10 +120,13 @@ function Body() {
         >
           <World3D />
         </Suspense>
-      ) : tab === 'projects' ? (
-        <ProjectsScreen />
+      ) : tab === 'plant' ? (
+        <>
+          <ProjectsScreen />
+          <PlantScreen />
+        </>
       ) : (
-        <PlantScreen />
+        <CalendarScreen />
       )}
     </main>
   );

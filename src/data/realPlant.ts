@@ -122,7 +122,8 @@ export function typeOfBuildable(kind: SitePieceKind, mark: string): TypeId | nul
       return 'purlin';
     case 'beam':
     case 'groundBeam':
-      return /^TT/.test(m) ? 'tt' : 'beam';
+      // Ponichala's hollow-core floor slabs are beams in the design, marked HC.
+      return /^TT/.test(m) ? 'tt' : /^HC/.test(m) ? 'slab' : 'beam';
     case 'slab':
       return 'slab';
     case 'wall':

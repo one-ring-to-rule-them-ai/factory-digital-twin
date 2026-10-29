@@ -18,9 +18,9 @@ function useGrafikSuggestions(): string[] {
   const first = useGrafik((g) => g.state?.projects[0]?.name);
   const any = useGrafik((g) => (g.state?.projects.length ?? 0) > 0);
   if (!any) return ['ნიკორა შემოდის: რა მოხდება, თუ ავიღებთ?', 'როგორ დავიწყო?'];
-  if (tab === 'today') return ['რა ჩამოვასხათ დღეს?', 'დღეს დენი გაითიშა: გრძივი ვერ ჩამოვასხით'];
+
   if (tab === 'plant') return ['რომელი ყალიბია ყველაზე დატვირთული?', 'ფერმა დღეში 2 თუ გავხადოთ, რა შეიცვლება?'];
-  if (tab === '3d') return ['როდის აიწყობა ნიკორა?', 'რა აკლია, რომ უფრო სწრაფად აიწყოს?'];
+  if (tab === 'site') return ['როდის აიწყობა ნიკორა?', 'რა აკლია, რომ უფრო სწრაფად აიწყოს?'];
   return [`როდის მორჩება ${first ?? 'პროექტი'}?`, 'რა მოხდება, თუ ნიკორას ავიღებთ?', 'რატომ ასეთი რიგი?'];
 }
 
@@ -44,12 +44,13 @@ export default function ClaudeBox() {
   const in3d = useTwinStore((s) => !s.planOpen && !s.mapOpen);
   const ka = useGrafikUi((u) => u.open);
   const kaDialog = useGrafikUi((u) => !!u.dialog);
-  const ka3d = useGrafikUi((u) => u.open && u.tab === '3d');
+  const ka3d = useGrafikUi((u) => u.open && (u.tab === 'factory' || u.tab === 'site'));
   const en = useSuggestions();
   const kaSuggestions = useGrafikSuggestions();
   const suggestions = ka ? kaSuggestions : en;
   const [text, setText] = useState('');
-  if (open || sheet || kaDialog) return null;
+  // The real plant keeps the chat open beside it: no box there.
+  if (open || sheet || kaDialog || ka) return null;
   const ask = (q: string) => {
     if (!q.trim()) return;
     const a = useAgent.getState();

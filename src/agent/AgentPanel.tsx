@@ -21,11 +21,9 @@ const STARTERS = [
 
 /** The plant calendar speaks Georgian: so does the chat while it is open. */
 const STARTERS_KA = [
-  'რა ჩამოვასხათ დღეს?',
-  'ნიკორა შემოდის, ვადა 1 ივლისი. რა მოხდება, თუ ავიღებთ?',
-  'როდის მორჩება ყველა პროექტი?',
-  'დღეს დენი გაითიშა: გრძივი ვერ ჩამოვასხით',
-  'რომელი ყალიბია ყველაზე დატვირთული?',
+  'ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?',
+  'ფონიჭალა შემოვიდა',
+  'ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?',
 ];
 
 export default function AgentPanel() {
@@ -65,7 +63,7 @@ export default function AgentPanel() {
         <Sparkles size={16} />
         <div>
           <b>Claude</b>
-          <span>{ka ? 'გეგმავს კალკულატორით და ყოველ ცვლილებამდე გეკითხებათ.' : "Plans with the calculator, asks before it changes anything. The plant's numbers are sample data."}</span>
+          {!ka && <span>Plans with the calculator, asks before it changes anything. The plant's numbers are sample data.</span>}
         </div>
         {messages.length > 0 && (
           <button type="button" className="ui-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
@@ -79,11 +77,7 @@ export default function AgentPanel() {
       <div className="agent-list" ref={list} aria-live="polite">
         {messages.length === 0 && (
           <div className="agent-empty">
-            <p>
-              {ka
-                ? 'უთხარით Claude-ს, რა მოხდა (პროექტი შემოვიდა, დენი გაითიშა), ან ჰკითხეთ „რა მოხდება, თუ…“. გეგმავს კალკულატორით და ცვლის მხოლოდ მაშინ, როცა იტყვით „კი“.'
-                : 'Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.'}
-            </p>
+            {!ka && <p>Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.</p>}
             <div className="agent-starters">
               {(ka ? STARTERS_KA : STARTERS).map((s) => (
                 <button key={s} type="button" onClick={() => submit(s)}>

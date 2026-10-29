@@ -129,6 +129,27 @@
   height: 34px;
   font-size: 13.5px;
 }
+.gk-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.gk-icon.is-on {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.gk-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+/* Claude docked on the right; the screens beside it, not under it. */
+.gk-layer.has-chat .gk-body {
+  margin-right: 400px;
+}
 
 /* Body */
 .gk-body {
@@ -1873,4 +1894,26 @@
   .gk-assume-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* The screens: one switch. */
+.gk-tabs.gk-seg {
+  height: 36px;
+  margin-left: 16px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+.gk-tabs.gk-seg button {
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0 16px;
+}
+.gk-tabs.gk-seg button.is-on {
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(31, 29, 26, 0.15);
+}
+.gk-body > .gk-screen + .gk-screen {
+  margin-top: 40px;
 }

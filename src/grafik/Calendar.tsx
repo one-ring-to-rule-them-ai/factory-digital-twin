@@ -30,7 +30,7 @@ export default function CalendarScreen() {
   if (!s.projects.length) {
     return (
       <Empty
-        title="საწარმო ჯერ ცარიელია"
+        title="პროექტი ჯერ არ არის"
         actions={
           <>
             <button type="button" className="ui-btn ui-btn-primary gk-big-btn" onClick={() => ui.setDialog({ kind: 'add' })}>
@@ -42,7 +42,6 @@ export default function CalendarScreen() {
           </>
         }
       >
-        დაამატეთ პირველი პროექტი Buildable-დან ან რაოდენობებით, ან ატვირთეთ ჟურნალი (ჩასხმები.xlsx). მერე კალენდარი თავისით აეწყობა.
       </Empty>
     );
   }
@@ -237,7 +236,7 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
                     : ''}
               </span>
               {p.ref && (
-                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('3d'))} title="3D-ში ნახვა" aria-label="3D">
+                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="3D-ში ნახვა" aria-label="3D">
                   <Box size={15} />
                 </button>
               )}

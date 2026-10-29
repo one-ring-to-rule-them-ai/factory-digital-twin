@@ -10,11 +10,11 @@ import { Html, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import clsx from 'clsx';
-import { AlertTriangle, Info, Loader2, Pause, Play, SkipBack } from 'lucide-react';
+import { Loader2, Pause, Play, SkipBack } from 'lucide-react';
 import { REAL_HALL } from '@/data/realHall';
 import { projectData, type ProjectData } from '@/data/projectData';
 import { buildSiteFrom } from '@/data/sites';
-import { TYPE_IDS, typeName, type TypeId } from '@/data/realPlant';
+import { typeName, type TypeId } from '@/data/realPlant';
 import { loftGeometry } from '@/scene/site/siteModel';
 import { buildFlow, setupOf, type Flow, type HallMold, type SiteInput } from './flow';
 import { useGrafik } from './useGrafik';
@@ -50,6 +50,7 @@ const SITE = { x: 330, z: -330 };
 async function loadData(ref: string): Promise<ProjectData> {
   if (projectData[ref]) return projectData[ref]!;
   if (ref === 'nikora') return (await import('@/data/projects/nikora.json')).default as unknown as ProjectData;
+  if (ref === 'ponichala') return (await import('@/data/projects/ponichala.json')).default as unknown as ProjectData;
   throw new Error(ref);
 }
 
@@ -83,16 +84,8 @@ export default function World3D() {
   const [p, setP] = useState(0.5);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [info, setInfo] = useState(true);
-  const [view, setView] = useState<View>('factory');
-  // Once the site is there, show both (the factory and the building) at first.
-  const shownSite = useRef(false);
-  useEffect(() => {
-    if (site && site !== 'loading' && !shownSite.current) {
-      shownSite.current = true;
-      setView(ui.focus && ui.tab === '3d' ? 'site' : 'all');
-    }
-  }, [site, ui.focus, ui.tab]);
+  // The top bar picks the factory or the site; the site view needs a Buildable project.
+  const view: View = ui.tab === 'site' && site ? 'site' : 'factory';
   const last = (flow?.dates.length ?? 1) - 1;
   useEffect(() => {
     if (k > last) setK(last);
@@ -191,44 +184,17 @@ export default function World3D() {
           </div>
         </div>
         <div className="gk-world-side">
-          <div className="gk-seg" role="radiogroup" aria-label="ხედი">
-            {(
-              [
-                ['factory', 'ქარხანა'],
-                ['site', 'ობიექტი'],
-                ['all', 'ორივე'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} type="button" role="radio" aria-checked={view === v} disabled={v !== 'factory' && !siteIn} className={clsx(view === v && 'is-on')} onClick={() => setView(v)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <button type="button" className={clsx('ui-btn gk-world-info', info && 'is-on')} onClick={() => setInfo(!info)} aria-pressed={info}>
-            <Info size={14} /> {info ? 'ინფორმაციის დამალვა' : 'ინფორმაცია'}
-          </button>
-          {buildables.length > 1 && (
-            <select className="gk-world-pick" value={siteId ?? ''} onChange={(e) => setSiteId(e.target.value)} aria-label="ობიექტი">
+          {view === 'site' && buildables.length > 1 && (
+            <div className="gk-seg" role="radiogroup" aria-label="ობიექტი">
               {buildables.map((b) => (
-                <option key={b.id} value={b.id}>
-                  ობიექტი: {b.name}
-                </option>
+                <button key={b.id} type="button" role="radio" aria-checked={siteId === b.id} className={clsx(siteId === b.id && 'is-on')} onClick={() => setSiteId(b.id)}>
+                  <i className="gk-dot" style={{ background: b.color }} /> {b.name}
+                </button>
               ))}
-            </select>
-          )}
-          {info && <Legend flow={flow} colors={Object.fromEntries(s.projects.map((x) => [x.id, x.color]))} names={Object.fromEntries(s.projects.map((x) => [x.id, x.name]))} k={k} />}
-          {info && <Assumed />}
-          {!buildables.length && <p className="gk-world-note">ობიექტის 3D-სთვის დაამატეთ პროექტი Buildable-დან (მაგ. ნიკორა).</p>}
-          {info && flow.warnings.length > 0 && (
-            <div className="gk-world-warn">
-              <AlertTriangle size={14} />
-              <ul>
-                {flow.warnings.slice(0, 4).map((w) => (
-                  <li key={w.text}>{w.text}</li>
-                ))}
-              </ul>
             </div>
           )}
+          {view === 'factory' && <Legend flow={flow} colors={Object.fromEntries(s.projects.map((x) => [x.id, x.color]))} names={Object.fromEntries(s.projects.map((x) => [x.id, x.name]))} k={k} />}
+          {ui.tab === 'site' && !buildables.length && <p className="gk-world-note">ობიექტი ჯერ არ არის</p>}
         </div>
       </div>
       <div className="gk-world-bar">
@@ -257,59 +223,18 @@ export default function World3D() {
   );
 }
 
+/** Today in the molds: one chip per project, its colour and pieces. */
 function Legend({ flow, colors, names, k }: { flow: Flow; colors: Record<string, string>; names: Record<string, string>; k: number }) {
   const inMolds = new Map<string, number>();
   for (const c of flow.casts[k] ?? []) inMolds.set(c.project, (inMolds.get(c.project) ?? 0) + 1);
-  const types = flow.site ? TYPE_IDS.filter((t) => flow.site!.type.includes(t)) : [];
+  if (!inMolds.size) return null;
   return (
     <div className="gk-world-legend">
-      <b>ყალიბებში დღეს</b>
-      {[...inMolds].length ? (
-        [...inMolds].map(([id, n]) => (
-          <span key={id}>
-            <i style={{ background: colors[id] }} /> {names[id] ?? id} · {n}
-          </span>
-        ))
-      ) : (
-        <span className="gk-muted">არაფერი (დასვენება ან გეგმა ცარიელია)</span>
-      )}
-      {types.length > 0 && (
-        <>
-          <b>შენობა: ტიპები</b>
-          <span className="gk-world-types">
-            {types.map((t) => (
-              <span key={t}>
-                <i style={{ background: TYPE_COLOR[t] }} /> {typeName(t)}
-              </span>
-            ))}
-          </span>
-          <span className="gk-muted">მკვეთრი: აწყობილია · გამჭვირვალე: ჯერ არა</span>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** What we assume: shown with the "ვარაუდი" tag; changed in the plant screen. */
-function Assumed() {
-  const s = useGrafik((x) => x.state)!;
-  const setup = setupOf(s.setup);
-  const molds = TYPE_IDS.filter((t) => setup.molds[t] && (setup.molds[t]!.count ?? 0) > 0);
-  return (
-    <div className="gk-world-assumed">
-      <b>
-        <em className="gk-ask">? ვარაუდი</em> სანამ ქარხანა გვეტყვის
-      </b>
-      <span>ყალიბები (მათ ფაილში არ არის): {molds.map((t) => `${typeName(t)} ${setup.molds[t]!.count}${setup.molds[t]!.slots > 1 ? `×${setup.molds[t]!.slots}` : ''}`).join(', ') || '—'}</span>
-      <span>
-        მანქანები: {setup.trucks.count} × {setup.trucks.tonnes} ტ, დღეში {setup.trucks.tripsPerDay} რეისი
-      </span>
-      <span>
-        ამწე: {setup.crane.hoursPerDay} სთ დღეში · ეზოში მინიმუმ {setup.yardDays} დღე · ობიექტზე მაქს. {setup.laydown}
-      </span>
-      <button type="button" className="gk-link" onClick={() => useGrafikUi.getState().setTab('plant')}>
-        შეცვლა
-      </button>
+      {[...inMolds].map(([id, n]) => (
+        <span key={id}>
+          <i style={{ background: colors[id] }} /> {names[id] ?? id} <b>{n}</b>
+        </span>
+      ))}
     </div>
   );
 }

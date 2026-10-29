@@ -12,7 +12,13 @@ import { GrafikError, addGrafik, buildableInput, ensureStarted, rowsArg } from '
 import { catchUp } from '@/grafik/catchup';
 import { buildFlow, setupOf, type Flow, type FlowSetup } from '@/grafik/flow';
 import { buildSiteFrom } from '@/data/sites';
-import { BUILDABLE } from './buildable';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { BUILDABLE, buildableProjects } from './buildable';
+import { readSheets } from './sheet';
+import { readJournal } from './journal';
+import { journalInsight } from './insight';
+import { startGrafik } from './api';
 export { catchUp };
 import { nextColor, projectId } from '@/grafik/model';
 
@@ -337,7 +343,60 @@ GRAFIK_DOORS['grafik-site'] = {
   },
 };
 
+GRAFIK_DOORS['grafik-journal'] = {
+  change: false,
+  usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
+  help: "What the plant's own casting journal says about the plant (changes nothing): for each type the pieces a working day over the whole journal against the plant's own number (ofPlan %), the pieces on a day it was cast, the days it was cast, the most in a day; working days with nothing cast; pieces by month; each project made / left. Exact counts from the file.",
+  run: async ({ store }, i) => {
+    const s = state(store);
+    const file = i.flags.file ?? 'files/ჩასხმები.xlsx';
+    const [sheet] = await readSheets(readFileSync(resolve(process.cwd(), file)));
+    if (!sheet) throw new GrafikError(400, 'ფაილში ფურცელი არ არის.');
+    const j = readJournal(sheet, { file, today: s.today });
+    const x = journalInsight(j, s.plant);
+    if (!x) throw new GrafikError(400, 'ჟურნალში ჩასხმა ვერ ვიპოვე.');
+    return {
+      file,
+      from: d(x.from),
+      to: d(x.to),
+      workdays: x.workdays,
+      workdaysNothingCast: x.idleWorkdays,
+      sundaysCast: x.sundaysCast,
+      pieces: x.pieces,
+      byType: x.types.map((t) => ({ type: t.name, plantSaysPerDay: t.planPerDay, guessedPace: isGuessed(t.type, t.planPerDay), realPerWorkday: t.perWorkday, ofPlanPercent: t.ofPlan, perDayWhenCast: t.perCastDay, daysCast: t.daysCast, mostInADay: t.mostInADay, pieces: t.pieces })),
+      byMonth: x.months,
+      projects: x.projects,
+      unreadRows: j.info.problems.length,
+      note: 'Working day = not a Sunday. A type not cast on a day may have had nothing to cast (no order): the journal does not say why.',
+    };
+  },
+};
+
+GRAFIK_DOORS['grafik-buildable'] = {
+  change: false,
+  usage: 'pourline grafik-buildable',
+  help: 'The projects that can come in from Buildable (read-only exports): id, name, pieces, pieces the plant makes by type, concrete m³, and whether it is already in the calendar.',
+  run: ({ store }) => {
+    const s = state(store);
+    return buildableProjects().map((p) => ({ id: p.id, name: p.name, buildableName: p.fullName, pieces: p.pieces, plantPieces: p.plantPieces, m3: p.m3, byType: p.byType.map((t) => ({ type: typeName(t.type), n: t.n })), inCalendar: s.projects.some((x) => x.ref === p.id) }));
+  },
+};
+
+GRAFIK_DOORS['grafik-start'] = {
+  change: true,
+  usage: 'pourline grafik-start [--date YYYY-MM-DD]',
+  help: "Start the calendar again from zero on a date (default today): every project and closed day goes; the plant's numbers stay. Asks approval.",
+  run: ({ store }, i) => {
+    const date = i.flags.date && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.date) ? i.flags.date : new Date().toISOString().slice(0, 10);
+    const s = startGrafik(store, 'zero', date, 'claude');
+    return { started: d(s.today), projects: s.projects.length };
+  },
+};
+
 export const GRAFIK_LABELS: Record<string, string> = {
+  'grafik-journal': 'ჟურნალს ვკითხულობ',
+  'grafik-buildable': 'Buildable-ს ვუყურებ',
+  'grafik-start': 'თავიდან ვიწყებ',
   grafik: 'კალენდარს ვკითხულობ',
   'grafik-day': 'დღის სიას ვუყურებ',
   'grafik-whatif': 'კალენდარზე ვცდი',
@@ -362,6 +421,7 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
     return { title: `დღის დახურვა: ${formatKa(date, { weekday: true })}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
   }
   if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
+  if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
   return null;
 }

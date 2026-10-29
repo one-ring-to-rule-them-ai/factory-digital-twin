@@ -5,15 +5,20 @@
  * calendar casts what the first bay needs first.
  */
 import nikoraJson from '@/data/projects/nikora.json';
-import { projectData, type ProjectData } from '@/data/projectData';
+import ponichalaJson from '@/data/projects/ponichala.json';
+import type { ProjectData } from '@/data/projectData';
 import { buildSiteFrom, erectionByBay } from '@/data/sites';
 import { typeById, typeOfBuildable, type TypeId } from '@/data/realPlant';
 import type { GrafikLine } from '@/grafik/model';
 
-export const BUILDABLE: Record<string, ProjectData> = { nikora: nikoraJson as unknown as ProjectData, ...projectData };
+/** The client's two real projects (Maxima and Movie Studio were the sample plant's). */
+export const BUILDABLE: Record<string, ProjectData> = {
+  ponichala: ponichalaJson as unknown as ProjectData,
+  nikora: nikoraJson as unknown as ProjectData,
+};
 
 /** Short names the plant uses. */
-const SHORT: Record<string, string> = { nikora: 'ნიკორა', maxima: 'მაქსიმა', 'movie-studio': 'კინოსტუდია' };
+const SHORT: Record<string, string> = { nikora: 'ნიკორა', ponichala: 'ფონიჭალა' };
 
 export interface BuildableProject {
   id: string;
