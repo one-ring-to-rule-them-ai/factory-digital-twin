@@ -49,10 +49,7 @@ export default function CalendarScreen() {
     <div className="gk-screen">
       <div className="gk-head">
         <div>
-          <h2>ყალიბების კალენდარი</h2>
-          <p className="gk-sub">
-            რომელი ტიპი, რომელ დღეს, რომელი პროექტისთვის. პირველია ის, ვისი ვადაც უფრო ახლოსაა, და დღის ზედმეტი ადგილი შემდეგს ეთმობა.
-          </p>
+          <h2>გეგმა-გრაფიკი</h2>
         </div>
         <div className="gk-head-actions">
           <div className="gk-seg" role="radiogroup" aria-label="პერიოდი">

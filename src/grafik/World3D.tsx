@@ -711,10 +711,10 @@ function Camera({ view, site }: { view: View; site: SiteInput | null }) {
   const { camera } = useThree();
   const goal = useMemo(() => {
     const b = site ? siteBounds(site.data) : { w: 150, l: 300, h: 20 };
-    if (view === 'factory') return { pos: new THREE.Vector3(70, 82, 92), target: new THREE.Vector3(6, 0, -6) };
+    if (view === 'factory') return { pos: new THREE.Vector3(84, 100, 112), target: new THREE.Vector3(10, 0, -12) };
     if (view === 'site') {
       const d = Math.max(b.w, b.l);
-      return { pos: new THREE.Vector3(SITE.x + d * 0.62, d * 0.55, SITE.z + d * 0.75), target: new THREE.Vector3(SITE.x, b.h * 0.3, SITE.z) };
+      return { pos: new THREE.Vector3(SITE.x + d * 0.8, d * 0.72, SITE.z + d * 0.95), target: new THREE.Vector3(SITE.x, b.h * 0.3, SITE.z) };
     }
     return { pos: new THREE.Vector3(SITE.x / 2 + 360, 460, SITE.z / 2 + 420), target: new THREE.Vector3(SITE.x / 2, 0, SITE.z / 2) };
   }, [view, site]);
