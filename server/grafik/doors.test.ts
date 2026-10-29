@@ -167,3 +167,17 @@ describe('the plant calendar from today: the journal', () => {
     expect(s.plant.offDays).toEqual([0, 6]);
   });
 });
+
+describe('grafik-try', () => {
+  it('a second beam mold brings Nikora in on time; nothing is saved', () => {
+    const store = new CompanyStore(join(dir, 'try.db'));
+    startCompany(store, '2026-10-01');
+    startGrafik(store, 'zero', '2026-10-30', 'owner');
+    const before = store.grafik().lastEventId;
+    const r = door(store, 'pourline grafik-try --buildable nikora --due 2027-07-01 --pace "კოჭი:2"');
+    const n = r.projects.find((p: { name: string }) => p.name === 'ნიკორა');
+    expect(n.lateNow).toBeGreaterThan(0);
+    expect(n.lateWithChange).toBe(0);
+    expect(store.grafik().lastEventId).toBe(before);
+  });
+});

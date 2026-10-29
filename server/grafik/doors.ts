@@ -3,7 +3,7 @@
  * "what if" are free; the doors that change the calendar (grafik-add, grafik-done, grafik-extra,
  * grafik-due) are asked for approval in the chat first. Answers are in JSON with Georgian dates.
  */
-import { TYPE_IDS, isGuessed, typeById, typeName, type TypeId } from '@/data/realPlant';
+import { TYPE_IDS, isGuessed, typeById, typeName, type RealPlant, type TypeId } from '@/data/realPlant';
 import { dayOf, nextWorkday, shifts, whyFinish, type DailyPlan } from '@/plan/daily';
 import { REASONS, grafikPlan, leftOf, totalOf, type DayItem, type GrafikState, type MissReason, type ProjectInput } from '@/grafik/model';
 import { formatKa, formatN, WEEKDAYS } from '@/grafik/words';
@@ -343,6 +343,59 @@ GRAFIK_DOORS['grafik-site'] = {
   },
 };
 
+/** The plant with --pace "კოჭი:2,სვეტი:4" and --sundays work|off applied (nothing saved). */
+function plantWith(s: GrafikState, i: DoorInput): RealPlant {
+  const rates = { ...s.plant.rates };
+  for (const part of (i.flags.pace ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const [t, n] = part.split(':');
+    const v = Number(n);
+    if (!Number.isFinite(v) || v < 0) throw new GrafikError(400, `ტემპი: --pace "კოჭი:2" (${part})`);
+    rates[typeArg(t?.trim())] = Math.round(v * 10) / 10;
+  }
+  const sundays = i.flags.sundays;
+  const offDays = sundays === 'work' ? s.plant.offDays.filter((x) => x !== 0) : sundays === 'off' ? [...new Set([...s.plant.offDays, 0])] : s.plant.offDays;
+  return { rates, offDays };
+}
+
+GRAFIK_DOORS['grafik-try'] = {
+  change: false,
+  usage: 'pourline grafik-try [--pace "კოჭი:2,სვეტი:4"] [--sundays work|off] [--buildable nikora [--due YYYY-MM-DD]]',
+  help: 'Try a way without changing anything: other paces (a second mold = double that pace), working Sundays; with or without a project that has not come in yet. Every project\'s finish and days late now and with the change. Changes nothing; to keep it: grafik-plant (same flags).',
+  run: ({ store }, i) => {
+    const s = state(store);
+    const cand = i.flags.buildable || i.flags.name ? candidate(s, i) : null;
+    const plant = plantWith(s, i);
+    const now = grafikPlan(s, cand ? { with: [cand] } : {});
+    const tried = grafikPlan(s, { ...(cand ? { with: [cand] } : {}), plant });
+    const ids = [...s.projects.map((p) => p.id), ...(cand ? [cand.id] : [])];
+    const name = (id: string) => s.projects.find((p) => p.id === id)?.name ?? cand?.name ?? id;
+    return {
+      change: { pace: i.flags.pace ?? null, sundays: i.flags.sundays ?? null },
+      projects: ids.map((id) => ({
+        name: name(id),
+        customerDate: d(s.projects.find((p) => p.id === id)?.due ?? (cand?.id === id ? cand.due : null)),
+        finishNow: d(now.projects[id]?.finish),
+        lateNow: now.projects[id]?.late ?? null,
+        finishWithChange: d(tried.projects[id]?.finish),
+        lateWithChange: tried.projects[id]?.late ?? null,
+        decidedByWithChange: decidedBy(cand && cand.id === id ? { ...s, plant, projects: [...s.projects, { ...cand, order: 999, baseline: null }] } : { ...s, plant }, tried, id),
+      })),
+    };
+  },
+};
+
+GRAFIK_DOORS['grafik-plant'] = {
+  change: true,
+  usage: 'pourline grafik-plant [--pace "კოჭი:2"] [--sundays work|off] [--why "..."]',
+  help: "Keep a change of the plant's paces or Sundays (e.g. after a second beam mold, or working Sundays). Asks approval.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const plant = plantWith(s, i);
+    addGrafik(store, [{ type: 'grafik.plant', data: plant, why: why(i) }], 'claude');
+    return { paces: Object.fromEntries(TYPE_IDS.filter((t) => typeById[t].inPlant).map((t) => [typeName(t), plant.rates[t] ?? 0])), sundaysOff: plant.offDays.includes(0) };
+  },
+};
+
 GRAFIK_DOORS['grafik-journal'] = {
   change: false,
   usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
@@ -394,6 +447,8 @@ GRAFIK_DOORS['grafik-start'] = {
 };
 
 export const GRAFIK_LABELS: Record<string, string> = {
+  'grafik-try': 'ვარიანტს ვცდი',
+  'grafik-plant': 'ქარხნის ციფრებს ვცვლი',
   'grafik-journal': 'ჟურნალს ვკითხულობ',
   'grafik-buildable': 'Buildable-ს ვუყურებ',
   'grafik-start': 'თავიდან ვიწყებ',
@@ -421,6 +476,7 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
     return { title: `დღის დახურვა: ${formatKa(date, { weekday: true })}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
   }
   if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
+  if (door === 'grafik-plant') return { title: `ქარხანა: ${[flags.pace ? `ტემპი ${flags.pace}` : '', flags.sundays === 'work' ? 'კვირაობითაც ვმუშაობთ' : flags.sundays === 'off' ? 'კვირა დასვენებაა' : ''].filter(Boolean).join(', ')}`, detail: reason };
   if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
   return null;
