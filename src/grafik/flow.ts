@@ -204,7 +204,11 @@ const sectionOf = (s: string): [number, number] | null => {
   return m ? ([Number(m[1]), Number(m[2])].sort((a, b) => a - b) as [number, number]) : null;
 };
 
-export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, site: SiteInput | null): Flow {
+/**
+ * `taken`: truck trips other sites already have, per day (the fleet is shared): this site gets
+ * what is left, and the trips it uses are added in.
+ */
+export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, site: SiteInput | null, taken?: number[]): Flow {
   const molds = hallMolds(setup);
   const byType = new Map<TypeId, HallMold[]>();
   for (const m of molds) byType.set(m.type, [...(byType.get(m.type) ?? []), m]);
@@ -401,8 +405,10 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
         const onSite = (j: number) => sf!.installed[j] >= 0 || (sf!.plant[j] && sf!.shipped[j] >= 0);
         let r = 0;
         const ready = window.filter((i) => sf!.cast[i] !== -1 && (sf!.ready[i] === -1 || k >= sf!.ready[i] + setup.yardDays));
-        for (let t = 0; t < setup.trucks.count * setup.trucks.tripsPerDay && room > 0; t++) {
-          const trip: Trip = { truck: t % setup.trucks.count, trip: Math.floor(t / setup.trucks.count), pieces: [], tonnes: 0 };
+        const free = setup.trucks.count * setup.trucks.tripsPerDay - (taken?.[k] ?? 0);
+        for (let t = 0; t < free && room > 0; t++) {
+          const n = t + (taken?.[k] ?? 0);
+          const trip: Trip = { truck: n % setup.trucks.count, trip: Math.floor(n / setup.trucks.count), pieces: [], tonnes: 0 };
           for (; r < ready.length && room > 0; r++) {
             const i = ready[r]!;
             if (sf.shipped[i] >= 0 || !pcs[i]!.restsOn.every(onSite)) continue;
@@ -420,6 +426,7 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
           trips.push(trip);
         }
         shippedAll += trips.reduce((a, t) => a + t.pieces.length, 0);
+        if (taken) taken[k] = (taken[k] ?? 0) + trips.length;
 
         // The crane: what is on site (and what is built on site), first in the erection order first,
         // once everything it rests on is up.
@@ -474,6 +481,17 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
   }
   // Keep the days up to the last one that matters.
   return { from: s.today, dates, molds, casts, site: sf, yard, totals, warnings };
+}
+
+/**
+ * Every site's flow with one shared fleet: the nearest customer's date takes its trucks first
+ * (no date: last). By project id, in that order.
+ */
+export function buildFlows(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sites: readonly SiteInput[]): Map<string, { site: SiteInput; flow: Flow }> {
+  const due = (id: string) => s.projects.find((p) => p.id === id)?.due ?? '9999';
+  const taken: number[] = [];
+  const ordered = [...sites].sort((a, b) => due(a.project).localeCompare(due(b.project)));
+  return new Map(ordered.map((site) => [site.project, { site, flow: buildFlow(s, plan, setup, site, taken) }]));
 }
 
 /** The day index of an ISO date in a flow (clamped). */

@@ -3,7 +3,7 @@ import nikoraJson from '@/data/projects/nikora.json';
 import type { ProjectData } from '@/data/projectData';
 import { buildSiteFrom, erectionByBay } from '@/data/sites';
 import { buildableProject } from '../../server/grafik/buildable';
-import { DEFAULT_SETUP, buildFlow, hallMolds, setupOf, type Flow } from './flow';
+import { DEFAULT_SETUP, buildFlow, buildFlows, hallMolds, setupOf, type Flow } from './flow';
 import { siteZones } from './zones';
 import { buildGrafik, grafikPlan, mergeSetup, type GrafikEvent, type GrafikEventData, type GrafikEventType, type GrafikState } from './model';
 
@@ -165,4 +165,18 @@ it("starts the site from what it reported: the pieces up stay up, the held ones 
   expect(held).toHaveLength(2);
   for (const i of held) expect(sf.installed[i]).toBe(0);
   expect(f.totals[0]!.installed).toBeGreaterThanOrEqual(42);
+});
+
+it('sites share one fleet: together they never send more trips a day than the trucks can make', () => {
+  const s = state([ev('grafik.project', { id: 'nikora2', name: 'ნიკორა 2', due: '2027-09-01', color: '#FFD966', source: 'buildable', ref: 'nikora', lines: nikoraLines() })]);
+  const def2 = buildSiteFrom('nikora', nikora, { projectId: 'nikora2' });
+  const flows = buildFlows(s, grafikPlan(s), setupOf(s.setup), [
+    { project: 'nikora', def, data: nikora },
+    { project: 'nikora2', def: def2, data: nikora },
+  ]);
+  const cap = DEFAULT_SETUP.trucks.count * DEFAULT_SETUP.trucks.tripsPerDay;
+  const a = flows.get('nikora')!.flow.site!.trips;
+  const b = flows.get('nikora2')!.flow.site!.trips;
+  for (let k = 0; k < Math.max(a.length, b.length); k++) expect((a[k]?.length ?? 0) + (b[k]?.length ?? 0)).toBeLessThanOrEqual(cap);
+  expect(b.some((d) => d.length > 0)).toBe(true);
 });

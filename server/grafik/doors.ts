@@ -10,7 +10,7 @@ import { formatKa, formatN, WEEKDAYS } from '@/grafik/words';
 import type { CompanyStore } from '../company/store';
 import { GrafikError, addGrafik, buildableInput, ensureStarted, rowsArg } from './api';
 import { catchUp } from '@/grafik/catchup';
-import { buildFlow, setupOf, type Flow, type FlowSetup } from '@/grafik/flow';
+import { buildFlows, setupOf, type Flow, type FlowSetup } from '@/grafik/flow';
 import { buildSiteFrom } from '@/data/sites';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -269,12 +269,13 @@ export const GRAFIK_DOORS: Record<string, Door> = {
 };
 
 /** The site of a Buildable project in the calendar, as the 3D view plays it. */
+/** A site's flow, with every other site sharing the fleet (as the app shows it). */
 function siteRun(s: GrafikState, id: string, setup: FlowSetup) {
   const p = s.projects.find((x) => x.id === id);
-  const data = p?.ref ? BUILDABLE[p.ref] : undefined;
-  if (!p || !data) return null;
-  const site = { project: p.id, data, def: buildSiteFrom(p.ref!, data, { projectId: p.id }) };
-  return { p, site, flow: buildFlow(s, grafikPlan(s), setup, site) };
+  if (!p || !p.ref || !BUILDABLE[p.ref]) return null;
+  const sites = s.projects.filter((x) => x.ref && BUILDABLE[x.ref]).map((x) => ({ project: x.id, data: BUILDABLE[x.ref!]!, def: buildSiteFrom(x.ref!, BUILDABLE[x.ref!]!, { projectId: x.id }) }));
+  const r = buildFlows(s, grafikPlan(s), setup, sites).get(p.id)!;
+  return { p, site: r.site, flow: r.flow };
 }
 
 /** When a site's pieces are up: the first, half, all (dates), and what holds it. */

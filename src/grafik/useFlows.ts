@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { projectData, type ProjectData } from '@/data/projectData';
 import { buildSiteFrom } from '@/data/sites';
-import { buildFlow, setupOf, type Flow, type SiteInput } from './flow';
+import { buildFlow, buildFlows, setupOf, type Flow, type SiteInput } from './flow';
 import { useGrafik } from './useGrafik';
 import { usePlanOf } from './parts';
 
@@ -62,7 +62,8 @@ export function useFlows(): Flows | null {
   return useMemo(() => {
     if (!s || !plan) return null;
     const setup = setupOf(s.setup, s.plant.rates);
-    const bySite = new Map(sites.map((site) => [site.project, { site, flow: buildFlow(s, plan, setup, site) }]));
+    // One fleet for every site (flow.ts, buildFlows).
+    const bySite = buildFlows(s, plan, setup, sites);
     const plant = [...bySite.values()][0]?.flow ?? buildFlow(s, plan, setup, null);
     const last = Math.max(plant.dates.length, ...[...bySite.values()].map((x) => x.flow.dates.length)) - 1;
     return { plant, sites: bySite, last };
