@@ -1917,3 +1917,33 @@
 .gk-body > .gk-screen + .gk-screen {
   margin-top: 40px;
 }
+
+/* The site by place: one row per work zone. */
+.gk-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgba(31, 29, 26, 0.12);
+}
+.gk-zone {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.gk-zone small {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+.gk-zone .gk-progress i {
+  background: var(--green);
+}
+.gk-zone.is-on b {
+  color: var(--orange-ink, #a8430a);
+}

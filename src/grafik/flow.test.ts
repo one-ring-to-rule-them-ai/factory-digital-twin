@@ -4,6 +4,7 @@ import type { ProjectData } from '@/data/projectData';
 import { buildSiteFrom, erectionByBay } from '@/data/sites';
 import { buildableProject } from '../../server/grafik/buildable';
 import { DEFAULT_SETUP, buildFlow, hallMolds, setupOf, type Flow } from './flow';
+import { siteZones } from './zones';
 import { buildGrafik, grafikPlan, mergeSetup, type GrafikEvent, type GrafikEventData, type GrafikEventType, type GrafikState } from './model';
 
 const nikora = nikoraJson as unknown as ProjectData;
@@ -139,4 +140,18 @@ describe('the 3D flow: the calendar, day by day', () => {
 it('an assumed mold type gets enough molds for its pace', () => {
   expect(setupOf(undefined, { beam: 2 }).molds.beam).toEqual({ count: 2, slots: 1 });
   expect(setupOf(undefined, { purlin: 12 }).molds.purlin).toEqual({ count: 2, slots: 6 });
+});
+
+it("cuts the site into work zones of about the same number of the plant's pieces, each going up in order", () => {
+  const f = run(state());
+  const zones = siteZones(nikora, f.site!);
+  expect(zones).toHaveLength(4);
+  const sizes = zones.map((z) => z.total);
+  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+  expect(sizes.reduce((a, b) => a + b, 0)).toBe(f.site!.plant.filter(Boolean).length);
+  for (const z of zones) {
+    expect(z.first).toBeGreaterThanOrEqual(0);
+    expect(z.upBy(f.dates.length)).toBe(z.total);
+    expect(z.upBy(z.first - 1)).toBe(0);
+  }
 });

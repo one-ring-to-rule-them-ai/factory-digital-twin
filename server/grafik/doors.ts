@@ -15,6 +15,7 @@ import { buildSiteFrom } from '@/data/sites';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BUILDABLE, buildableProjects } from './buildable';
+import { siteZones } from '@/grafik/zones';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
 import { journalInsight } from './insight';
@@ -272,7 +273,7 @@ function siteRun(s: GrafikState, id: string, setup: FlowSetup) {
   const data = p?.ref ? BUILDABLE[p.ref] : undefined;
   if (!p || !data) return null;
   const site = { project: p.id, data, def: buildSiteFrom(p.ref!, data, { projectId: p.id }) };
-  return { p, flow: buildFlow(s, grafikPlan(s), setup, site) };
+  return { p, site, flow: buildFlow(s, grafikPlan(s), setup, site) };
 }
 
 /** When a site's pieces are up: the first, half, all (dates), and what holds it. */
@@ -396,6 +397,24 @@ GRAFIK_DOORS['grafik-plant'] = {
   },
 };
 
+GRAFIK_DOORS['grafik-zones'] = {
+  change: false,
+  usage: 'pourline grafik-zones [project] [--zones 4]',
+  help: "The site's plan by place: the building in a few work zones along its long side (named by grid axes), each with its pieces and the days its first and last piece go up. Changes nothing.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
+    if (!id) throw new GrafikError(400, 'Buildable-ის პროექტი კალენდარში არ არის.');
+    const r = siteRun(s, id, setupOf(s.setup, s.plant.rates));
+    if (!r?.flow.site) throw new GrafikError(400, 'ამ პროექტს 3D ობიექტი არ აქვს.');
+    const at = (k: number) => (k >= 0 ? d(r.flow.dates[k]) : null);
+    return {
+      project: r.p.name,
+      zones: siteZones(r.site.data, r.flow.site, Math.max(1, Math.min(12, Number(i.flags.zones ?? 4) || 4))).map((z) => ({ axes: z.name, pieces: z.total, firstUp: at(z.first), allUp: at(z.last) })),
+    };
+  },
+};
+
 GRAFIK_DOORS['grafik-journal'] = {
   change: false,
   usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
@@ -448,6 +467,7 @@ GRAFIK_DOORS['grafik-start'] = {
 
 export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-try': 'ვარიანტს ვცდი',
+  'grafik-zones': 'ობიექტს ზონებად ვუყურებ',
   'grafik-plant': 'ქარხნის ციფრებს ვცვლი',
   'grafik-journal': 'ჟურნალს ვკითხულობ',
   'grafik-buildable': 'Buildable-ს ვუყურებ',

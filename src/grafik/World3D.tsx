@@ -21,6 +21,7 @@ import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { formatKa, formatN } from './words';
 import { usePlanOf } from './parts';
+import { siteZones } from './zones';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -193,6 +194,7 @@ export default function World3D() {
               ))}
             </div>
           )}
+          {view === 'site' && siteIn && flow.site && <Zones site={siteIn} flow={flow} k={k} />}
           {view === 'factory' && <Legend flow={flow} colors={Object.fromEntries(s.projects.map((x) => [x.id, x.color]))} names={Object.fromEntries(s.projects.map((x) => [x.id, x.name]))} k={k} />}
           {ui.tab === 'site' && !buildables.length && <p className="gk-world-note">ობიექტი ჯერ არ არის</p>}
         </div>
@@ -219,6 +221,30 @@ export default function World3D() {
           </span>
         </label>
       </div>
+    </div>
+  );
+}
+
+/** The site by place: each zone's share up today and the days it starts and ends. */
+function Zones({ site, flow, k }: { site: SiteInput; flow: Flow; k: number }) {
+  const zones = useMemo(() => siteZones(site.data, flow.site!), [site, flow]);
+  const day = (i: number) => (i >= 0 ? formatKa(flow.dates[i]!) : '—');
+  return (
+    <div className="gk-zones">
+      {zones.map((z) => {
+        const up = z.upBy(k);
+        return (
+          <div key={z.name} className={clsx('gk-zone', up === z.total && 'is-done', up > 0 && up < z.total && 'is-on')}>
+            <b>{z.name}</b>
+            <i className="gk-progress">
+              <i style={{ width: `${(up / Math.max(1, z.total)) * 100}%` }} />
+            </i>
+            <small>
+              {day(z.first)} → {day(z.last)}
+            </small>
+          </div>
+        );
+      })}
     </div>
   );
 }
