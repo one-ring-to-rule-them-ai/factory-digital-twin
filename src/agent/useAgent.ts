@@ -169,7 +169,9 @@ export const useAgent = create<AgentState>()((set, get) => ({
             // parallel."): it goes; an answer it wrote before calling a tool stays.
             const cut = got.lastIndexOf('\n\n');
             const tail = cut < 0 ? got : got.slice(cut + 2);
-            if (tail && tail.length < 80 && !/[ა-ჰ]/.test(tail)) {
+            const latin = (tail.match(/[a-zA-Z]/g) ?? []).length;
+            const ka = (tail.match(/[ა-ჰ]/g) ?? []).length;
+            if (tail && tail.length < 160 && latin > ka * 2 && useGrafikUi.getState().open) {
               got = cut < 0 ? '' : got.slice(0, cut);
               write({ text: got });
             }
