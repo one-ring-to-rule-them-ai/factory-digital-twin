@@ -30,15 +30,15 @@ export function Status({ p, plan, small }: { p: Pick<GrafikProject, 'id' | 'due'
   );
 }
 
-/** "+2 დღე პირველ გეგმასთან" when the finish moved from the first plan. */
+/** "+2 დღე" when the finish moved from the first plan (the first plan's date on hover). */
 export function Moved({ p, plan }: { p: Pick<GrafikProject, 'id' | 'baseline'>; plan: DailyPlan }) {
   const f = plan.projects[p.id]?.finish;
   if (!p.baseline || !f) return null;
   const d = daysBetween(p.baseline, f);
-  if (!d) return <span className="gk-moved">პირველი გეგმით</span>;
+  if (!d) return null;
   return (
     <span className={clsx('gk-moved', d > 0 ? 'is-later' : 'is-sooner')} title={`პირველი გეგმით: ${formatKa(p.baseline, { weekday: true })}`}>
-      {moveWords(d)} პირველ გეგმასთან
+      {moveWords(d)}
     </span>
   );
 }
