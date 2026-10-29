@@ -4,7 +4,7 @@
  * grafik-due) are asked for approval in the chat first. Answers are in JSON with Georgian dates.
  */
 import { TYPE_IDS, isGuessed, typeById, typeName, type RealPlant, type TypeId } from '@/data/realPlant';
-import { dayOf, nextWorkday, shifts, whyFinish, type DailyPlan } from '@/plan/daily';
+import { dayOf, nextWorkday, shifts, weekday, whyFinish, type DailyPlan } from '@/plan/daily';
 import { REASONS, grafikPlan, leftOf, totalOf, type DayItem, type GrafikState, type MissReason, type ProjectInput } from '@/grafik/model';
 import { formatKa, formatN, WEEKDAYS } from '@/grafik/words';
 import type { CompanyStore } from '../company/store';
@@ -415,6 +415,50 @@ GRAFIK_DOORS['grafik-zones'] = {
   },
 };
 
+GRAFIK_DOORS['grafik-review'] = {
+  change: false,
+  usage: 'pourline grafik-review [--days 14]',
+  help: "The morning review, in facts: projects late; for each mold type the working days in the next N with nothing to cast (idle molds) and from when; the yard at its fullest and when; for each site the days its crane waits for pieces and when that starts. Changes nothing.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const plan = grafikPlan(s);
+    const span = Math.max(1, Math.min(60, Number(i.flags.days ?? 14) || 14));
+    const days: string[] = [];
+    for (let dd = s.today; days.length < span; dd = nextWorkday(s.plant, dd)) if (!dayOf(plan, s.plant, dd).off) days.push(dd);
+    const idle = TYPE_IDS.filter((t) => typeById[t].inPlant && (s.plant.rates[t] ?? 0) > 0)
+      .map((t) => {
+        const empty = days.filter((dd) => !dayOf(plan, s.plant, dd).casts.some((c) => c.type === t));
+        return { type: typeName(t), idleWorkdays: empty.length, firstIdle: d(empty[0]) };
+      })
+      .filter((x) => x.idleWorkdays > 0);
+    const setup = setupOf(s.setup, s.plant.rates);
+    const sites = s.projects
+      .filter((p) => p.ref)
+      .map((p) => {
+        const r = siteRun(s, p.id, setup);
+        if (!r?.flow.site) return null;
+        const f = r.flow;
+        const all = f.site!.plant.filter(Boolean).length;
+        const waits = f.totals.flatMap((t, k) => (t.installed > 0 && t.installed < all && t.waiting === 0 && !f.site!.lifts[k]!.length && weekday(f.dates[k]!) !== 0 ? [k] : []));
+        // Its own pieces in the yard (the other projects' wait for their own site's trucks).
+        const own = (k: number) => f.yard[k]?.[p.id] ?? 0;
+        const most = f.dates.reduce((m, _, k) => (own(k) > own(m) ? k : m), 0);
+        return { project: p.name, craneWaitsDays: waits.length, craneFirstWaits: d(f.dates[waits[0] ?? -1]), yardMost: own(most), yardMostOn: d(f.dates[most]) };
+      })
+      .filter(Boolean);
+    return {
+      today: d(s.today),
+      late: plan.order.flatMap((id) => {
+        const o = plan.projects[id]!;
+        return o.late ? [{ project: s.projects.find((p) => p.id === id)?.name ?? id, finish: d(o.finish), daysLate: o.late, decidedBy: decidedBy(s, plan, id) }] : [];
+      }),
+      idleMoldsNextWorkdays: { workdays: span, types: idle },
+      sites,
+      assumed: 'Yard size, trucks and the crane are assumptions (see grafik-site).',
+    };
+  },
+};
+
 GRAFIK_DOORS['grafik-journal'] = {
   change: false,
   usage: 'pourline grafik-journal [--file files/ჩასხმები.xlsx]',
@@ -467,6 +511,7 @@ GRAFIK_DOORS['grafik-start'] = {
 
 export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-try': 'ვარიანტს ვცდი',
+  'grafik-review': 'დილის მიმოხილვას ვამზადებ',
   'grafik-zones': 'ობიექტს ზონებად ვუყურებ',
   'grafik-plant': 'ქარხნის ციფრებს ვცვლი',
   'grafik-journal': 'ჟურნალს ვკითხულობ',

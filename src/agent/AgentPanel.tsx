@@ -21,6 +21,7 @@ const STARTERS = [
 
 /** The plant calendar speaks Georgian: so does the chat while it is open. */
 const STARTERS_KA = [
+  'დილის მიმოხილვა',
   'ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?',
   'ფონიჭალა შემოვიდა',
   'ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?',
