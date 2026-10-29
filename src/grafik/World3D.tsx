@@ -22,7 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
-import { BatchingPlant, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, YardGantry } from './Scenery';
+import { BatchingPlant, FloorMarks, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, WallSign, Workers, YardGantry } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -231,6 +231,9 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <TreeRing area={{ x0: -60, x1: 70, z0: -110, z1: 70 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
           <Hall labels={false} />
           <PlantHall w={HALL_W} l={HALL_L} />
+          <FloorMarks w={HALL_W} l={HALL_L} />
+          <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="ბეტონის ქარხანა" width={34} />
+          <CastWorkers flow={flow} k={k} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
           <ParkedTrucks at={[HALL_W / 2 + 14, YARD_AREA.z1 + 14]} n={3} />
           <YardGantry area={{ x0: YARD.x0 - HALL_W / 2 - 1, x1: YARD.x1 - HALL_W / 2 + 1, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) }} />
@@ -248,6 +251,7 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
           <SiteBuilding flow={flow} site={site} k={k} p={p} />
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
+          <SiteWorkers flow={flow} site={site} k={k} />
           <Trucks flow={flow} site={site} k={k} p={p} path={path} labels={false} />
         </>
       )}
@@ -343,6 +347,41 @@ function moldPose(m: HallMold) {
   const [x, , z] = S(m.x, m.y);
   const isFrame = !!m.section;
   return { x, z, rot: (m.angle * Math.PI) / 180, size: isFrame ? ([m.l, m.h, m.w] as const) : ([m.w, m.h, m.l] as const), along: isFrame ? 'x' : ('z' as 'x' | 'z') };
+}
+
+/** A worker beside each of the first molds being cast today. */
+function CastWorkers({ flow, k }: { flow: Flow; k: number }) {
+  const spots = useMemo(() => {
+    const molds = new Map(flow.molds.map((m) => [m.id, m]));
+    const seen = new Set<string>();
+    const out: { x: number; z: number; r: number }[] = [];
+    for (const c of flow.casts[k] ?? []) {
+      const m = molds.get(c.mold);
+      if (!m || seen.has(m.id) || out.length >= 14) continue;
+      seen.add(m.id);
+      const q = moldPose(m);
+      const side = out.length % 2 ? 1 : -1;
+      out.push({ x: q.x + Math.cos(q.rot) * side * 1.8, z: q.z - Math.sin(q.rot) * side * 1.8, r: out.length });
+    }
+    return out;
+  }, [flow, k]);
+  return <Workers spots={spots} />;
+}
+
+/** The crew on site: by the crane's hook and near where today's pieces go up. */
+function SiteWorkers({ flow, site, k }: { flow: Flow; site: SiteInput; k: number }) {
+  const spots = useMemo(() => {
+    const d = site.data;
+    const [x0, y0, , x1, y1] = d.bounds;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const lifts = flow.site?.lifts[k] ?? [];
+    return lifts.slice(0, 8).map((i, n) => {
+      const c = d.pieces[i]!.centre;
+      return { x: SITE.x + (c[0] - cx) + (n % 2 ? 1.5 : -1.5), z: SITE.z - (c[1] - cy) + 1.2, r: n };
+    });
+  }, [flow, site, k]);
+  return <Workers spots={spots} />;
 }
 
 /** A casting form: a steel bed and two low side rails (open on top); an assumed one on an ochre bed. */

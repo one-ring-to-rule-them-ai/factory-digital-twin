@@ -4,7 +4,7 @@
  * concrete plant's silos, the site's fence and cabins, and trees around both. Scenery only: what
  * is cast, stored, carried and put up is drawn by World3D from the flow.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { createRng } from '@/lib/rng';
@@ -221,6 +221,77 @@ export function YardGantry({ area }: { area: Area }) {
         <Box p={[(area.x0 + area.x1) / 2, H, 0]} s={[span + 1.5, 1.1, 1.4]} m={mat.yellow} />
         <Box p={[(area.x0 + area.x1) / 2, H + 1.1, 0]} s={[2.2, 1, 2]} m={mat.orange} />
       </group>
+    </group>
+  );
+}
+
+/** Stencilled name on a wall (canvas text), facing +x. */
+export function WallSign({ at, text, width = 30 }: { at: [number, number, number]; text: string; width?: number }) {
+  // Drawn again once the Georgian web font is in (a canvas does not wait for it).
+  const [fontsIn, setFontsIn] = useState(false);
+  useEffect(() => void document.fonts?.ready.then(() => setFontsIn(true)), []);
+  const texture = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 96;
+    const g = c.getContext('2d')!;
+    g.font = "800 58px 'Noto Sans Georgian', Inter, system-ui, sans-serif";
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = palette.charcoal;
+    g.fillText(text, 512, 52);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, fontsIn]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <mesh position={at} rotation={[0, Math.PI / 2, 0]} raycast={() => null}>
+      <planeGeometry args={[width, (width * 96) / 1024]} />
+      <meshBasicMaterial map={texture} transparent opacity={0.85} toneMapped={false} depthWrite={false} />
+    </mesh>
+  );
+}
+
+const laneMat = new THREE.MeshBasicMaterial({ color: '#e0b21c' });
+
+/** Yellow dashed walkways along the hall and across its ends. */
+export function FloorMarks({ w, l }: { w: number; l: number }) {
+  const dashes = useMemo<InstanceSpec[]>(() => {
+    const out: InstanceSpec[] = [];
+    for (const x of [-w / 2 + 1.2, w / 2 - 1.2]) for (let z = -l / 2 + 2; z < l / 2 - 2; z += 3) out.push({ p: [x, 0.02, z], s: [0.18, 0.02, 1.8] });
+    for (const z of [-l / 2 + 2.5, l / 2 - 2.5]) for (let x = -w / 2 + 2; x < w / 2 - 2; x += 3) out.push({ p: [x, 0.02, z], s: [1.8, 0.02, 0.18] });
+    return out;
+  }, [w, l]);
+  return <StaticInstances items={dashes} material={laneMat} />;
+}
+
+const vestMat = new THREE.MeshLambertMaterial({ color: '#ff7a1a', flatShading: true });
+const skinMat = new THREE.MeshLambertMaterial({ color: '#d9a77f', flatShading: true });
+const helmetMat = new THREE.MeshLambertMaterial({ color: '#f5f2ea', flatShading: true });
+const legMat = new THREE.MeshLambertMaterial({ color: '#3b4652', flatShading: true });
+const headGeo = new THREE.SphereGeometry(0.2, 8, 6);
+
+/** People at work: hi-vis vest, helmet; they sway a little while they work. */
+export function Workers({ spots }: { spots: { x: number; z: number; r: number }[] }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    g.current?.children.forEach((c, i) => {
+      c.rotation.y = spots[i]!.r + Math.sin(clock.elapsedTime * 1.3 + i) * 0.5;
+    });
+  });
+  return (
+    <group ref={g}>
+      {spots.map((sp, i) => (
+        <group key={i} position={[sp.x, 0, sp.z]} rotation={[0, sp.r, 0]}>
+          <Box p={[0, 0, 0]} s={[0.42, 0.85, 0.28]} m={legMat} />
+          <Box p={[0, 0.85, 0]} s={[0.5, 0.65, 0.32]} m={vestMat} />
+          <mesh geometry={headGeo} material={skinMat} position={[0, 1.7, 0]} />
+          <mesh geometry={headGeo} material={helmetMat} position={[0, 1.8, 0]} scale={[1.1, 0.6, 1.1]} />
+        </group>
+      ))}
     </group>
   );
 }
