@@ -73,45 +73,59 @@ const apronMat = new THREE.MeshLambertMaterial({ color: '#e4e0d8' });
 const gravelMat = new THREE.MeshLambertMaterial({ color: '#bfb8ac' });
 
 /**
- * The hall around their layout (x across -w/2..w/2, z along -l/2..l/2): precast back walls (the far
- * long side and the far end) with a dark door portal, open front sides with a low curb, columns
- * every 6 m, the crane runway on both long sides and the overhead crane, which runs along the hall
- * through the day.
+ * The plant building, x across (x0 the back wall .. x1 the open front), z along (-l/2 the far end ..
+ * l/2 the end towards the yard): bays of the given widths side by side (their 18 m hall, and a
+ * second bay where the molds their layout does not have stand). Precast panel walls at the back
+ * and the far end with dark caps, a low curb on the open sides, columns every 6 m on every bay
+ * line, a crane runway and an overhead crane in each bay.
  */
-export function PlantHall({ w, l }: { w: number; l: number }) {
+export function PlantHall({ x0, bays, l }: { x0: number; bays: number[]; l: number }) {
   const H = 9;
+  const lines = useMemo(() => bays.reduce((a, b) => [...a, a[a.length - 1]! + b], [x0]), [x0, bays]);
+  const x1 = lines[lines.length - 1]!;
+  const w = x1 - x0;
   const panelsLong = useMemo(() => texturedMaterial(wallPanelTexture, palette.concreteLight, l / 3), [l]);
   const panelsEnd = useMemo(() => texturedMaterial(wallPanelTexture, palette.concreteLight, w / 3), [w]);
   useEffect(() => () => void [panelsLong, panelsEnd].forEach((m) => (m.map?.dispose(), m.dispose())), [panelsLong, panelsEnd]);
   const cols = useMemo<InstanceSpec[]>(() => {
     const out: InstanceSpec[] = [];
-    for (let z = -l / 2; z <= l / 2 + 0.01; z += 6) out.push({ p: [-w / 2, 0, z], s: [0.6, H, 0.6] }, { p: [w / 2, 0, z], s: [0.6, H, 0.6] });
+    for (let z = -l / 2; z <= l / 2 + 0.01; z += 6) for (const x of lines) out.push({ p: [x, 0, z], s: [0.6, H, 0.6] });
     return out;
-  }, [w, l]);
+  }, [lines, l]);
+  const cx = (x0 + x1) / 2;
   return (
     <group>
-      <Box p={[-w / 2 - 0.3, 0, 0]} s={[0.4, H, l]} m={panelsLong} />
-      <Box p={[0, 0, -l / 2 - 0.3]} s={[w + 0.8, H, 0.4]} m={panelsEnd} />
-      <Box p={[-w / 2 - 0.3, H, 0]} s={[0.7, 0.35, l + 0.6]} m={mat.charcoal} />
-      <Box p={[0, H, -l / 2 - 0.3]} s={[w + 1.2, 0.35, 0.7]} m={mat.charcoal} />
-      <Box p={[-w / 2 - 0.35, 0, l * 0.18]} s={[0.5, 6, 6]} m={mat.charcoal} />
-      <Box p={[w / 2 + 0.2, 0, 0]} s={[0.4, 1, l]} m={mat.hazard} />
-      <Box p={[0, 0, l / 2 + 0.2]} s={[w * 0.35, 1, 0.4]} m={mat.hazard} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.03, 0]} material={floorMat}>
+        <planeGeometry args={[w, l]} />
+      </mesh>
+      <Box p={[x0 - 0.3, 0, 0]} s={[0.4, H, l]} m={panelsLong} />
+      <Box p={[cx, 0, -l / 2 - 0.3]} s={[w + 0.8, H, 0.4]} m={panelsEnd} />
+      <Box p={[x0 - 0.3, H, 0]} s={[0.7, 0.35, l + 0.6]} m={mat.charcoal} />
+      <Box p={[cx, H, -l / 2 - 0.3]} s={[w + 1.2, 0.35, 0.7]} m={mat.charcoal} />
+      <Box p={[x0 - 0.35, 0, -l * 0.18]} s={[0.5, 6, 6]} m={mat.charcoal} />
+      <Box p={[x1 + 0.2, 0, 0]} s={[0.4, 1, l]} m={mat.hazard} />
       <StaticInstances items={cols} material={mat.concrete} />
-      <Box p={[-w / 2, H - 0.8, 0]} s={[0.7, 0.8, l]} m={mat.yellowDark} />
-      <Box p={[w / 2, H - 0.8, 0]} s={[0.7, 0.8, l]} m={mat.yellowDark} />
-      <OverheadCrane w={w} l={l} y={H} />
+      {lines.map((x) => (
+        <Box key={x} p={[x, H - 0.8, 0]} s={[0.7, 0.8, l]} m={mat.yellowDark} />
+      ))}
+      {bays.map((bw, i) => (
+        <group key={i} position={[lines[i]! + bw / 2, 0, 0]}>
+          <OverheadCrane w={bw} l={l} y={H} seed={i} />
+        </group>
+      ))}
     </group>
   );
 }
 
+const floorMat = new THREE.MeshLambertMaterial({ color: '#cfc9be' });
+
 /** The overhead crane: a yellow bridge across the hall with its trolley; it runs the hall's length once a day. */
-function OverheadCrane({ w, l, y }: { w: number; l: number; y: number }) {
+function OverheadCrane({ w, l, y, seed = 0 }: { w: number; l: number; y: number; seed?: number }) {
   const g = useRef<THREE.Group>(null);
   const trolley = useRef<THREE.Group>(null);
   useFrame(() => {
     const { p, k } = useGrafikTime.getState();
-    const t = (Math.sin((p + k * 0.37) * Math.PI * 2) + 1) / 2;
+    const t = (Math.sin((p + k * 0.37 + seed * 0.4) * Math.PI * 2) + 1) / 2;
     if (g.current) g.current.position.z = -l / 2 + 6 + t * (l - 12);
     if (trolley.current) trolley.current.position.x = (Math.sin((p + k * 0.21) * Math.PI * 4) * w) / 3;
   });
@@ -292,6 +306,102 @@ export function Workers({ spots }: { spots: { x: number; z: number; r: number }[
           <mesh geometry={headGeo} material={helmetMat} position={[0, 1.8, 0]} scale={[1.1, 0.6, 1.1]} />
         </group>
       ))}
+    </group>
+  );
+}
+
+/** A rebar cage: long bars at the corners and stirrups along it (thin bars). */
+function Cage({ at, l, w = 0.6, h = 0.6, r = 0 }: { at: [number, number]; l: number; w?: number; h?: number; r?: number }) {
+  const bars = useMemo<InstanceSpec[]>(() => {
+    const out: InstanceSpec[] = [];
+    for (const [x, y] of [
+      [-w / 2, 0.3],
+      [w / 2, 0.3],
+      [-w / 2, 0.3 + h],
+      [w / 2, 0.3 + h],
+    ] as const)
+      out.push({ p: [x, y, 0], s: [0.05, 0.05, l] });
+    for (let z = -l / 2 + 0.2; z <= l / 2; z += 0.4) {
+      out.push({ p: [0, 0.3, z], s: [w, 0.04, 0.04] }, { p: [0, 0.3 + h, z], s: [w, 0.04, 0.04] }, { p: [-w / 2, 0.3, z], s: [0.04, h, 0.04] }, { p: [w / 2, 0.3, z], s: [0.04, h, 0.04] });
+    }
+    return out;
+  }, [l, w, h]);
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, r, 0]}>
+      <StaticInstances items={bars} material={mat.rebar} />
+      <Box p={[0, 0, -l / 3]} s={[w + 0.4, 0.3, 0.3]} m={mat.timber} />
+      <Box p={[0, 0, l / 3]} s={[w + 0.4, 0.3, 0.3]} m={mat.timber} />
+    </group>
+  );
+}
+
+/** The bending machine's turning plate. */
+function Bender({ at }: { at: [number, number] }) {
+  const disk = useRef<THREE.Mesh>(null);
+  useFrame((_, dt) => {
+    if (disk.current) disk.current.rotation.y += dt * 1.6;
+  });
+  return (
+    <group position={[at[0], 0, at[1]]}>
+      <Box p={[0, 0, 0]} s={[1.4, 0.9, 1.4]} m={mat.yellow} />
+      <mesh ref={disk} geometry={geo.cylinder} material={mat.steelLight} position={[0, 1, 0]} scale={[1.1, 0.12, 1.1]} />
+      <Box p={[0, 0.9, -0.2]} s={[0.12, 0.35, 0.12]} m={mat.charcoal} />
+    </group>
+  );
+}
+
+/**
+ * The rebar shop behind the molds (their work zone): bars on racks, the cutting machine, the
+ * bending tables, cages being tied on trestles and finished ones stacked, and the people at each.
+ * Scenery only, not simulated.
+ */
+export function RebarShop({ area }: { area: Area }) {
+  const { x0, x1, z0 } = area;
+  const cx = (x0 + x1) / 2;
+  const bars = useMemo<InstanceSpec[]>(() => {
+    const out: InstanceSpec[] = [];
+    for (let i = 0; i < 14; i++) out.push({ p: [x0 + 1.4 + (i % 7) * 0.12, 0.5 + Math.floor(i / 7) * 0.12, z0 + 8], s: [0.06, 0.06, 12] });
+    for (let i = 0; i < 14; i++) out.push({ p: [x0 + 3 + (i % 7) * 0.12, 0.5 + Math.floor(i / 7) * 0.12, z0 + 8], s: [0.06, 0.06, 12] });
+    return out;
+  }, [x0, z0]);
+  const workers = useMemo(
+    () => [
+      { x: x0 + 5.2, z: z0 + 4, r: -1.2 },
+      { x: cx - 1.5, z: z0 + 5, r: 0.4 },
+      { x: cx + 1.8, z: z0 + 5.5, r: 2.4 },
+      { x: cx - 1.4, z: z0 + 14, r: 1.5 },
+      { x: cx + 2.6, z: z0 + 16, r: -1.6 },
+      { x: x1 - 3, z: z0 + 22, r: 3 },
+      { x: cx, z: z0 + 20.5, r: 0.2 },
+    ],
+    [x0, x1, z0, cx],
+  );
+  return (
+    <group>
+      {/* bars on their racks */}
+      {[z0 + 3, z0 + 8, z0 + 13].map((z) => (
+        <group key={z}>
+          <Box p={[x0 + 1.8, 0, z]} s={[0.25, 0.5, 0.25]} m={mat.steel} />
+          <Box p={[x0 + 3.4, 0, z]} s={[0.25, 0.5, 0.25]} m={mat.steel} />
+        </group>
+      ))}
+      <StaticInstances items={bars} material={mat.rebar} />
+      {/* cutting machine */}
+      <Box p={[x0 + 5, 0, z0 + 2.4]} s={[2.2, 1.1, 1.4]} m={mat.steelLight} />
+      <Box p={[x0 + 5, 1.1, z0 + 2.4]} s={[0.9, 0.5, 1]} m={mat.orange} />
+      {/* bending tables */}
+      {[cx - 1.5, cx + 1.8].map((x) => (
+        <group key={x}>
+          <Box p={[x, 0, z0 + 3.5]} s={[1.2, 0.85, 7]} m={mat.timber} />
+          <Bender at={[x, z0 + 7.8]} />
+        </group>
+      ))}
+      {/* cages tied on trestles, finished ones stacked */}
+      <Cage at={[cx + 0.6, z0 + 15]} l={9} />
+      <Cage at={[cx - 2.4, z0 + 15]} l={7} w={0.8} />
+      <Cage at={[x1 - 2, z0 + 20]} l={6} w={0.5} h={0.5} />
+      <Cage at={[x1 - 3.2, z0 + 20]} l={6} w={0.5} h={0.5} />
+      <Workers spots={workers} />
     </group>
   );
 }

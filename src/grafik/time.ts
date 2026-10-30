@@ -34,6 +34,8 @@ export const useGrafikTime = create<GrafikTime>()((set, get) => ({
   },
 }));
 
+if (import.meta.env.DEV) (globalThis as unknown as { __grafikTime?: typeof useGrafikTime }).__grafikTime = useGrafikTime;
+
 /** Runs the clock while playing: one day a second at 1×. Mount once. */
 export function useGrafikClock() {
   const playing = useGrafikTime((t) => t.playing);

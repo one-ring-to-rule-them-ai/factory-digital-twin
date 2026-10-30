@@ -22,7 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
-import { BatchingPlant, FloorMarks, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, WallSign, Workers, YardGantry } from './Scenery';
+import { BatchingPlant, FloorMarks, RebarShop, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, WallSign, Workers, YardGantry } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -48,13 +48,23 @@ const HALL_L = REAL_HALL.building.length / 1000;
 /** Their hall coordinates (x across, y along, metres) in the scene (x right, z towards the viewer). */
 const S = (x: number, y: number): [number, number, number] => [x - HALL_W / 2, 0, -(y - HALL_L / 2)];
 /** The yard, past the hall's far end (their coordinates). */
-const YARD = { x0: -2, x1: 38, y0: HALL_L + 8, y1: HALL_L + 44 };
+/** The yard, before the hall's mold end (their coordinates): the pieces go out that way. */
+const YARD = { x0: -2, x1: 38, y0: -44, y1: -8 };
 /** The site's centre in the scene: not to scale with the real distance, close enough to watch. */
 const SITE = { x: 330, z: -330 };
+/** Their work zone (W1 in their layout), in the scene: the rebar shop. */
+const WORK_ZONE = (() => {
+  const w = REAL_HALL.objects.find((o) => o.id === 'W1');
+  const cx = (w?.x ?? 9000) / 1000 - HALL_W / 2;
+  const cy = (w?.y ?? 76426) / 1000;
+  const len = (w?.length ?? 30000) / 1000;
+  const wid = (w?.width ?? 18000) / 1000;
+  return { x0: cx - wid / 2 + 1, x1: cx + wid / 2 - 1, z0: -(cy + len / 2 - HALL_L / 2), z1: -(cy - len / 2 - HALL_L / 2) };
+})();
 /** The yard and the road out of the plant, in the scene (for keeping trees off them). */
 /** The yard's gravel: room for four blocks of stacks side by side (a full yard grows to the side). */
 const YARD_AREA = { x0: YARD.x0 - HALL_W / 2 - 2, x1: YARD.x0 - HALL_W / 2 + 41 * 4, z0: -(YARD.y1 - HALL_L / 2) - 2, z1: -(YARD.y0 - HALL_L / 2) + 2 };
-const ROAD_AREA = { x0: YARD.x1 - HALL_W / 2 - 4, x1: 600, z0: -(YARD.y1 - HALL_L / 2) - 4, z1: -(YARD.y0 - HALL_L / 2) + 4 };
+const ROAD_AREA = { x0: YARD.x0 - HALL_W / 2 + 10, x1: YARD.x0 - HALL_W / 2 + 26, z0: -(YARD.y0 - HALL_L / 2), z1: 400 };
 
 /** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
 export default function World3D({ flows, place }: { flows: Flows; place: 'factory' | 'site' }) {
@@ -91,7 +101,7 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
           <color attach="background" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc']} />
           <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.7]} />
           <directionalLight position={[view === 'site' ? SITE.x - 160 : -90, 220, view === 'site' ? SITE.z + 200 : 160]} intensity={1.9} color="#fff6ea" />
-          <Scene flow={flow} site={site} k={k} p={p} view={view} colors={colors} names={names} />
+          <Scene flow={flow} site={site} k={k} p={p} view={view} colors={colors} names={names} leaving={[...flows.sites.values()].map((x) => x.flow)} />
           <Camera view={view} site={site} />
         </Canvas>
         <div className="gk-world-top">
@@ -209,7 +219,7 @@ const concreteMat = new THREE.MeshLambertMaterial({ color: '#bdb7ad' });
 const tmp = new THREE.Object3D();
 const tmpColor = new THREE.Color();
 
-function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: SiteInput | null; k: number; p: number; view: View; colors: Record<string, string>; names: Record<string, string> }) {
+function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow; site: SiteInput | null; k: number; p: number; view: View; colors: Record<string, string>; names: Record<string, string>; leaving: Flow[] }) {
   const siteBox = useMemo(() => (site ? siteBounds(site.data) : null), [site]);
   const gate: [number, number] = siteBox ? [SITE.x - siteBox.w / 2 - 30, SITE.z] : [SITE.x, SITE.z];
   const path = useMemo<[number, number][]>(() => {
@@ -220,6 +230,14 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
       [gate[0], gate[1]],
     ];
   }, [gate[0], gate[1]]);
+  // From the plant: out of the yard's front edge and down the road, off towards the sites.
+  const exitPath = useMemo<[number, number][]>(
+    () => [
+      [YARD_AREA.x0 + 24, YARD_AREA.z1 - 2],
+      [YARD_AREA.x0 + 24, YARD_AREA.z1 + 70],
+    ],
+    [],
+  );
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SITE.x / 2, -0.12, SITE.z / 2]} material={floorMat}>
@@ -227,22 +245,26 @@ function Scene({ flow, site, k, p, view, colors, names }: { flow: Flow; site: Si
       </mesh>
       {view === 'factory' && (
         <>
-          <Ground area={{ x0: -200, x1: 320, z0: -200, z1: 140 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 26, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
-          <TreeRing area={{ x0: -60, x1: 70, z0: -110, z1: 70 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
+          <Ground area={{ x0: -220, x1: 340, z0: -200, z1: 260 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 30, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
+          <TreeRing area={{ x0: -60, x1: 70, z0: -70, z1: 110 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
           <Hall labels={false} />
-          <PlantHall w={HALL_W} l={HALL_L} />
+          <PlantHall x0={-HALL_W / 2} bays={[HALL_W, 20]} l={HALL_L} />
           <FloorMarks w={HALL_W} l={HALL_L} />
+          <RebarShop area={WORK_ZONE} />
           <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="ბეტონის ქარხანა" width={34} />
           <CastWorkers flow={flow} k={k} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
-          <ParkedTrucks at={[HALL_W / 2 + 14, YARD_AREA.z1 + 14]} n={3} />
+          <ParkedTrucks at={[-HALL_W / 2 - 22, YARD_AREA.z0 + 6]} n={3} />
+          {leaving.map((f, i) => (
+            <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} />
+          ))}
           <YardGantry area={{ x0: YARD.x0 - HALL_W / 2 - 1, x1: YARD.x1 - HALL_W / 2 + 1, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) }} />
           <Molds molds={flow.molds} labels={false} />
           <Casts flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
           <Yard flow={flow} site={site} k={k} p={p} colors={colors} names={names} labels={false} />
         </>
       )}
-      <Road path={path} />
+      <Road path={view === 'factory' ? exitPath : path} />
       {view === 'site' && site && siteBox && (
         <>
           <Ground area={{ x0: SITE.x - siteBox.w, x1: SITE.x + siteBox.w, z0: SITE.z - siteBox.l, z1: SITE.z + siteBox.l }} gravel={[{ x0: SITE.x - siteBox.w / 2 - 55, x1: SITE.x + siteBox.w / 2 + 15, z0: SITE.z - siteBox.l / 2 - 15, z1: SITE.z + siteBox.l / 2 + 15 }]} />
@@ -579,7 +601,7 @@ const cabMat = new THREE.MeshLambertMaterial({ color: '#ee6a1f' });
 const bedMat = new THREE.MeshLambertMaterial({ color: '#4a4f55' });
 
 /** Today's trips: each truck goes loaded, unloads, comes back; its trips spread over the day. */
-function Trucks({ flow, k, p, path, labels }: { flow: Flow; site: SiteInput; k: number; p: number; path: [number, number][]; labels: boolean }) {
+function Trucks({ flow, k, p, path, labels }: { flow: Flow; site: SiteInput | null; k: number; p: number; path: [number, number][]; labels: boolean }) {
   const trips = flow.site?.trips[k] ?? [];
   const perTruck = Math.max(1, ...trips.map((t) => t.trip + 1));
   return (
@@ -587,8 +609,9 @@ function Trucks({ flow, k, p, path, labels }: { flow: Flow; site: SiteInput; k: 
       {trips.map((t) => {
         const slot = 0.92 / perTruck;
         const t0 = 0.04 + t.trip * slot;
-        const f = (p - t0) / slot;
-        if (f < 0 || f > 1) return null;
+        // Before its trip it stands at the start of the road, being loaded.
+        const f = Math.max(0, (p - t0) / slot);
+        if (f > 1) return null;
         const go = f < 0.45;
         const at = go ? along(path, f / 0.45) : f < 0.55 ? along(path, 1) : along(path, 1 - (f - 0.55) / 0.45);
         const side = (t.truck - 1) * 3.2;
@@ -751,8 +774,8 @@ function Camera({ view, site }: { view: View; site: SiteInput | null }) {
       const target = new THREE.Vector3(SITE.x - 15, 0, SITE.z);
       return { pos: iso(target), target, zoom: Math.min(size.width, size.height) / (Math.max(b.w, b.l) * 0.95 + 30) };
     }
-    const target = new THREE.Vector3(18, 0, -28);
-    return { pos: iso(target), target, zoom: Math.min(size.width, size.height) / 125 };
+    const target = new THREE.Vector3(10, 0, 30);
+    return { pos: iso(target), target, zoom: Math.min(size.width, size.height) / 92 };
   }, [view, site, size.width, size.height]);
   const moving = useRef(1);
   useEffect(() => {

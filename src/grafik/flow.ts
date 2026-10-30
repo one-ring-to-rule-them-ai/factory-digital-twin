@@ -114,7 +114,7 @@ export function hallMolds(setup: FlowSetup): HallMold[] {
       h: (p ? p.frame_height : (o.height ?? 600)) / 1000,
     });
   }
-  // Assumed molds: outside the hall's long wall, one row per type.
+  // Assumed molds: in a second bay beside the hall's long side, one row per type.
   let y = 4;
   const x0 = REAL_HALL.building.width / 1000 + 6;
   for (const t of TYPE_IDS) {
@@ -206,9 +206,9 @@ const sectionOf = (s: string): [number, number] | null => {
 
 /**
  * `taken`: truck trips other sites already have, per day (the fleet is shared): this site gets
- * what is left, and the trips it uses are added in.
+ * what is left (at most `limit` a day), and the trips it uses are added in.
  */
-export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, site: SiteInput | null, taken?: number[]): Flow {
+export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, site: SiteInput | null, taken?: number[], limit?: number): Flow {
   const molds = hallMolds(setup);
   const byType = new Map<TypeId, HallMold[]>();
   for (const m of molds) byType.set(m.type, [...(byType.get(m.type) ?? []), m]);
@@ -405,7 +405,7 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
         const onSite = (j: number) => sf!.installed[j] >= 0 || (sf!.plant[j] && sf!.shipped[j] >= 0);
         let r = 0;
         const ready = window.filter((i) => sf!.cast[i] !== -1 && (sf!.ready[i] === -1 || k >= sf!.ready[i] + setup.yardDays));
-        const free = setup.trucks.count * setup.trucks.tripsPerDay - (taken?.[k] ?? 0);
+        const free = Math.min(limit ?? Infinity, setup.trucks.count * setup.trucks.tripsPerDay - (taken?.[k] ?? 0));
         for (let t = 0; t < free && room > 0; t++) {
           const n = t + (taken?.[k] ?? 0);
           const trip: Trip = { truck: n % setup.trucks.count, trip: Math.floor(n / setup.trucks.count), pieces: [], tonnes: 0 };
@@ -485,13 +485,16 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
 
 /**
  * Every site's flow with one shared fleet: the nearest customer's date takes its trucks first
- * (no date: last). By project id, in that order.
+ * (no date: last), each up to its share of the day's trips, so every site gets trucks. By project
+ * id, in that order.
  */
 export function buildFlows(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sites: readonly SiteInput[]): Map<string, { site: SiteInput; flow: Flow }> {
   const due = (id: string) => s.projects.find((p) => p.id === id)?.due ?? '9999';
   const taken: number[] = [];
   const ordered = [...sites].sort((a, b) => due(a.project).localeCompare(due(b.project)));
-  return new Map(ordered.map((site) => [site.project, { site, flow: buildFlow(s, plan, setup, site, taken) }]));
+  // Each site but the last may take its share of the day's trips (rounded up); the last takes what is left.
+  const share = Math.ceil((setup.trucks.count * setup.trucks.tripsPerDay) / Math.max(1, ordered.length));
+  return new Map(ordered.map((site, i) => [site.project, { site, flow: buildFlow(s, plan, setup, site, taken, i < ordered.length - 1 ? share : undefined) }]));
 }
 
 /** The day index of an ISO date in a flow (clamped). */
