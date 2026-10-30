@@ -56,7 +56,7 @@ function dateArg(s: GrafikState, a: string | undefined): string {
 /** A project by id or name (or the start of its name). */
 function projectArg(s: GrafikState, a: string | undefined) {
   const q = (a ?? '').trim().toLowerCase();
-  const p = s.projects.find((x) => x.id === q || x.name.toLowerCase() === q) ?? s.projects.find((x) => x.name.toLowerCase().startsWith(q));
+  const p = s.projects.find((x) => x.id === q || x.ref === q || x.name.toLowerCase() === q) ?? s.projects.find((x) => x.name.toLowerCase().startsWith(q));
   if (!q || !p) throw new GrafikError(400, `ასეთი პროექტი არ არის: ${a ?? ''} (${s.projects.map((x) => x.name).join(', ') || 'პროექტები ჯერ არ არის'})`);
   return p;
 }
