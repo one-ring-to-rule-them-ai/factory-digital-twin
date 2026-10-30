@@ -3,7 +3,7 @@
  * Claude works through Pourline's doors on the server; when it wants to change the company it
  * asks here first (an approval card: Yes / No). When it opens a screen or a draft, the app follows.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X } from 'lucide-react';
 import { useAgent, type ChatMessage } from './useAgent';
@@ -166,6 +166,8 @@ function Approval({ m }: { m: ChatMessage }) {
   );
 }
 
+const LIST_LINE = /^\s*([-*•]|\d+\.)\s+/;
+
 /** Plain text with paragraphs, "- " lists, "| a | b |" tables and **bold**: what the agent writes. */
 function Rich({ text }: { text: string }) {
   const blocks = text.trim().split(/\n{2,}/);
@@ -174,15 +176,22 @@ function Rich({ text }: { text: string }) {
       {blocks.map((b, i) => {
         const lines = b.split('\n');
         if (lines.length > 1 && lines.every((l) => l.trim().startsWith('|'))) return <Table key={i} lines={lines} />;
-        if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l)))
-          return (
-            <ul key={i}>
-              {lines.map((l, j) => (
-                <li key={j}>{bold(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>
-              ))}
-            </ul>
-          );
-        return <p key={i}>{lines.map((l, j) => (j ? [<br key={j} />, bold(l)] : bold(l)))}</p>;
+        // Lines before the list (its title) are a paragraph of their own.
+        const first = lines.findIndex((l) => LIST_LINE.test(l));
+        const text = first < 0 ? lines : lines.slice(0, first);
+        const items = first < 0 ? [] : lines.slice(first);
+        return (
+          <Fragment key={i}>
+            {text.length > 0 && <p>{text.map((l, j) => (j ? [<br key={j} />, bold(l)] : bold(l)))}</p>}
+            {items.length > 0 && (
+              <ul>
+                {items.map((l, j) => (
+                  <li key={j}>{bold(l.replace(LIST_LINE, ''))}</li>
+                ))}
+              </ul>
+            )}
+          </Fragment>
+        );
       })}
     </>
   );
