@@ -33,6 +33,8 @@ export interface DailyProject {
   due: string | null;
   /** The order it came in (ties on the date go to the earlier one). */
   order: number;
+  /** Its place in an order set by hand (first: 0); those with one go before those without. */
+  rank?: number;
   lines: readonly DailyLine[];
 }
 
@@ -103,9 +105,10 @@ export function nextWorkday(plant: Pick<DailyPlant, 'offDays'>, iso: string): st
   return d;
 }
 
-/** First to last: nearest customer's date first (no date last), then the order they came in. */
+/** First to last: the order set by hand, then the nearest customer's date (no date last), then the order they came in. */
 export function priority(projects: readonly DailyProject[]): DailyProject[] {
-  return [...projects].sort((a, b) => (a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31') || a.order - b.order);
+  const r = (p: DailyProject) => p.rank ?? Infinity;
+  return [...projects].sort((a, b) => (r(a) < r(b) ? -1 : r(a) > r(b) ? 1 : 0) || (a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31') || a.order - b.order);
 }
 
 export function planDaily(plant: DailyPlant, projects: readonly DailyProject[], opts: DailyOptions): DailyPlan {
@@ -161,7 +164,10 @@ export function planDaily(plant: DailyPlant, projects: readonly DailyProject[], 
             const m = marks[0]!;
             const take = Math.min(cap, m.n);
             cast.n += take;
-            cast.marks.push({ mark: m.mark, n: take });
+            // A mark may come in several lines (one per site zone): one entry a day.
+            const same = cast.marks.find((x) => x.mark === m.mark);
+            if (same) same.n += take;
+            else cast.marks.push({ mark: m.mark, n: take });
             cast.m3 = cast.m3 !== null && m.m3 != null ? cast.m3 + take * m.m3 : null;
             m.n -= take;
             cap -= take;

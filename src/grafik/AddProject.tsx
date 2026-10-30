@@ -179,8 +179,12 @@ function WhatIf({ s, cand, onBack }: { s: GrafikState; cand: ProjectInput; onBac
   const accept = async () => {
     const ok = await useGrafik.getState().add([{ type: 'grafik.project', data: cand }], 'ინახება');
     if (ok) {
-      useGrafikUi.getState().setDialog(null);
-      useGrafikUi.getState().setTab('calendar');
+      // The new project's plan comes first: how its site goes up, where it stands at the plant.
+      const ui = useGrafikUi.getState();
+      ui.setDialog(null);
+      ui.setFocus(cand.id);
+      ui.setPlan('order');
+      ui.setTab('calendar');
     }
   };
   return (

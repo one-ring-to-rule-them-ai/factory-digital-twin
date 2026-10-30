@@ -2003,3 +2003,178 @@
   margin: 80px auto;
   font-size: 15px;
 }
+
+/* The plan's orders: the plant's and each site's, and what they give. */
+.gk-order {
+  display: grid;
+  gap: 18px;
+  max-width: 1180px;
+}
+.gk-order-sec {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.gk-order-sec h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.gk-order-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gk-order-row:empty {
+  display: none;
+}
+.gk-step {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--paper);
+}
+.gk-step-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.gk-step-name i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.gk-step-name b {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 11.5px;
+}
+.gk-step-name small {
+  color: var(--muted);
+}
+.gk-step-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+}
+.gk-step-btn:hover:not(:disabled) {
+  background: var(--paper-3);
+}
+.gk-step-btn:disabled {
+  opacity: 0.25;
+}
+.gk-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--paper-3);
+  font-size: 13.5px;
+}
+.gk-order-reset {
+  height: 32px;
+}
+.gk-gantt {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.gk-gantt-head,
+.gk-gantt-row {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  align-items: center;
+  min-height: 24px;
+}
+.gk-gantt-row.is-first {
+  border-top: 1px solid var(--rule);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.gk-gantt-name {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.gk-gantt-name b {
+  min-width: 56px;
+}
+.gk-gantt-name small {
+  color: var(--muted);
+}
+.gk-gantt-track {
+  position: relative;
+  height: 18px;
+}
+.gk-gantt-head .gk-gantt-track i {
+  position: absolute;
+  top: 0;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+  transform: translateX(2px);
+}
+.gk-gantt-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 1px dashed var(--rule);
+}
+.gk-gantt em {
+  position: absolute;
+  height: 8px;
+  border-radius: 4px;
+}
+.gk-gantt-track em.is-cast {
+  top: 1px;
+}
+.gk-gantt-track em.is-up {
+  top: 9px;
+}
+.gk-gantt em.is-cast {
+  background: color-mix(in srgb, var(--c) 55%, white);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 80%, black);
+}
+.gk-gantt em.is-up {
+  background: color-mix(in srgb, var(--c) 70%, black);
+}
+.gk-gantt-key {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.gk-gantt-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gk-gantt-key em {
+  position: static;
+  display: inline-block;
+  width: 22px;
+}

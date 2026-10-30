@@ -1,14 +1,15 @@
 /**
  * Projects from Buildable (the read-only exports in src/data/projects): each piece the plant makes
  * as a line of the plant's type and mark, with its concrete from the design's shape. Steel and
- * walls cast in place are left out. Lines go in the order the site needs them (bay by bay), so the
- * calendar casts what the first bay needs first.
+ * walls cast in place are left out. Lines go in the order the site needs them (sequence.ts), so the
+ * calendar casts what goes up first first.
  */
 import nikoraJson from '@/data/projects/nikora.json';
 import ponichalaJson from '@/data/projects/ponichala.json';
 import ponichalaAJson from '@/data/projects/ponichala-a.json';
 import type { ProjectData } from '@/data/projectData';
-import { buildSiteFrom, erectionByBay } from '@/data/sites';
+import { buildSiteFrom } from '@/data/sites';
+import { DEFAULT_SEQUENCE, sequenceOrder, zonesOf, type Sequence } from '@/grafik/sequence';
 import { typeById, typeOfBuildable, type TypeId } from '@/data/realPlant';
 import type { GrafikLine } from '@/grafik/model';
 
@@ -36,12 +37,15 @@ export interface BuildableProject {
   byType: { type: TypeId; n: number }[];
 }
 
-export function buildableProject(id: string): BuildableProject | null {
+export function buildableProject(id: string, seq: Sequence = DEFAULT_SEQUENCE): BuildableProject | null {
   const d = BUILDABLE[id];
   if (!d) return null;
   const vol = new Map(d.shapes.map((s) => [s.id, s.volumeM3]));
-  // The order the site puts the building up in (bay by bay): a mark's place is its first piece's.
-  const order = erectionByBay(buildSiteFrom(id, d, { projectId: id }).pieces);
+  // The order the site puts the building up in: a mark's place (in each zone) is its first piece's.
+  // A mark is a line per zone, so the plant casts the first zone's pieces before the next zone's.
+  const def = buildSiteFrom(id, d, { projectId: id });
+  const order = sequenceOrder(def, seq);
+  const zone = zonesOf(def, seq).of;
   const place = new Int32Array(d.pieces.length);
   order.forEach((i, k) => (place[i] = k));
   const lines = new Map<string, GrafikLine & { stage: number }>();
@@ -50,7 +54,7 @@ export function buildableProject(id: string): BuildableProject | null {
     const type = typeOfBuildable(p.kind, p.mark);
     if (!type || !typeById[type].inPlant) continue;
     const m3 = vol.get(p.shape);
-    const key = `${type}|${p.mark}`;
+    const key = `${type}|${p.mark}|${zone[pi]}`;
     const l = lines.get(key) ?? { type, mark: p.mark, total: 0, left: 0, stage: place[pi]!, ...(m3 ? { m3: Math.round(m3 * 1000) / 1000 } : {}) };
     l.total++;
     l.left++;
@@ -71,5 +75,8 @@ export function buildableProject(id: string): BuildableProject | null {
     byType: [...byType].map(([type, n]) => ({ type, n })),
   };
 }
+
+/** The lines (a mark per zone) in the order the site needs them with this sequence: the plant casts them so. */
+export const castOrder = (id: string, seq: Sequence) => buildableProject(id, seq)?.lines.map(({ type, mark, total, m3 }) => ({ type, mark, total, ...(m3 ? { m3 } : {}) })) ?? [];
 
 export const buildableProjects = () => Object.keys(BUILDABLE).map((id) => buildableProject(id)!);

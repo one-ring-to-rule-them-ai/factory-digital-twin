@@ -22,6 +22,7 @@ import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
+import { sequenceOf } from './sequence';
 import { BatchingPlant, FloorMarks, RebarShop, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, WallSign, Workers, YardGantry } from './Scenery';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
@@ -163,7 +164,8 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
 
 /** The site by place: each zone's share up today and the days it starts and ends. */
 function Zones({ site, flow, k }: { site: SiteInput; flow: Flow; k: number }) {
-  const zones = useMemo(() => siteZones(site.data, flow.site!), [site, flow]);
+  const seq = useGrafik((x) => (x.state ? sequenceOf(x.state, site.project) : null));
+  const zones = useMemo(() => (seq ? siteZones(site.def, flow.site!, seq) : []), [site, flow, seq]);
   const day = (i: number) => (i >= 0 ? formatKa(flow.dates[i]!) : '—');
   return (
     <div className="gk-zones">

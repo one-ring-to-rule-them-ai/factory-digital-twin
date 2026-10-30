@@ -15,7 +15,8 @@ import { buildSiteFrom } from '@/data/sites';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BUILDABLE, buildableProjects } from './buildable';
-import { siteZones } from '@/grafik/zones';
+import { siteSteps, siteZones } from '@/grafik/zones';
+import { STEPS, STEP_WORDS, cleanSequence, sequenceOf, stepsIn, type Step } from '@/grafik/sequence';
 import { drawingDiff } from './revision';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
@@ -401,8 +402,8 @@ GRAFIK_DOORS['grafik-plant'] = {
 
 GRAFIK_DOORS['grafik-zones'] = {
   change: false,
-  usage: 'pourline grafik-zones [project] [--zones 4]',
-  help: "The site's plan by place: the building in a few work zones along its long side (named by grid axes), each with its pieces and the days its first and last piece go up. Changes nothing.",
+  usage: 'pourline grafik-zones [project]',
+  help: "The site's plan by place and step, as its order of going up sets it (grafik-sequence): each work zone (named by grid axes) and each step in it (footings, columns, …), with its pieces and the days its first and last piece go up. Changes nothing.",
   run: ({ store }, i) => {
     const s = state(store);
     const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
@@ -412,7 +413,9 @@ GRAFIK_DOORS['grafik-zones'] = {
     const at = (k: number) => (k >= 0 ? d(r.flow.dates[k]) : null);
     return {
       project: r.p.name,
-      zones: siteZones(r.site.data, r.flow.site, Math.max(1, Math.min(12, Number(i.flags.zones ?? 4) || 4))).map((z) => ({ axes: z.name, pieces: z.total, firstUp: at(z.first), allUp: at(z.last) })),
+      order: sequenceWords(s, id, r.site.def),
+      zones: siteZones(r.site.def, r.flow.site, sequenceOf(s, id)).map((z) => ({ axes: z.name, pieces: z.total, firstUp: at(z.first), allUp: at(z.last) })),
+      steps: siteSteps(r.site.def, r.flow.site, sequenceOf(s, id)).map((z) => ({ axes: z.name, step: STEP_WORDS[z.step], pieces: z.total, firstUp: at(z.first), allUp: at(z.last) })),
     };
   },
 };
@@ -520,7 +523,7 @@ GRAFIK_DOORS['grafik-revise'] = {
     const s = state(store);
     const p = projectArg(s, i.args[0]);
     if (!i.flags.to || !BUILDABLE[i.flags.to]) throw new GrafikError(400, `--to: ${Object.keys(BUILDABLE).join(', ')}`);
-    const fresh = buildableInput(s, i.flags.to, p.due);
+    const fresh = buildableInput(s, i.flags.to, p.due, p.id);
     const cast = castByMark(p);
     const lines = fresh.lines.map((l) => {
       const k = `${l.type}|${l.mark}`;
@@ -605,6 +608,8 @@ export const GRAFIK_LABELS: Record<string, string> = {
   'grafik-extra': 'დამატებით სამუშაოს ვწერ',
   'grafik-due': 'ვადას ვწერ',
   'grafik-site': 'ობიექტს 3D-ში ვამოწმებ',
+  'grafik-sequence': 'აწყობის რიგს ვწერ',
+  'grafik-priority': 'ჩამოსხმის რიგს ვწერ',
 };
 
 /** What the user approves for a calendar door (in Georgian, as the calendar speaks). */
@@ -624,6 +629,71 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
   if (door === 'grafik-site-done') return { title: `ობიექტი ${args[0] ?? ''}: დღეს აიწყო ${flags.up ?? 0}${Number(flags.missed) > 0 ? `, ვერ ${flags.missed}${flags.reason ? ` (${flags.reason})` : ''}` : ''}`, detail: reason };
   if (door === 'grafik-revise') return { title: `ახალი ნახაზი: ${args[0] ?? ''} → ${flags.to ?? ''}`, detail: reason };
   if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
+  if (door === 'grafik-sequence')
+    return {
+      title: `აწყობის რიგი: ${args[0] ?? ''}${flags.by ? (flags.by === 'step' ? ', ეტაპ-ეტაპ' : ', ზონა-ზონა') : ''}${flags.zones ? `, ${flags.zones} ზონა` : ''}${flags.from === 'end' ? ', ბოლოდან' : ''}${flags.steps ? ` · ${flags.steps.split(',').join(' → ')}` : ''}`,
+      detail: reason,
+    };
+  if (door === 'grafik-priority') return { title: `ჩამოსხმის რიგი: ${!args[0] || args[0] === 'none' ? 'ვადის მიხედვით' : args[0].split(',').join(' → ')}`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
   return null;
 }
+
+/** A site's order of going up, in words. */
+function sequenceWords(s: GrafikState, id: string, def: Parameters<typeof stepsIn>[0]) {
+  const q = sequenceOf(s, id);
+  return { by: q.by === 'zone' ? 'ზონა-ზონა' : 'ეტაპ-ეტაპ', zones: q.zones, fromEnd: q.reverse, steps: stepsIn(def, q).map((x) => STEP_WORDS[x]) };
+}
+
+const stepArg = (a: string): Step => {
+  const x = a.trim();
+  const st = STEPS.find((k) => k === x || STEP_WORDS[k] === x);
+  if (!st) throw new GrafikError(400, `ასეთი ეტაპი არ ვიცით: ${x} (${STEPS.map((k) => STEP_WORDS[k]).join(', ')})`);
+  return st;
+};
+
+GRAFIK_DOORS['grafik-sequence'] = {
+  change: true,
+  usage: 'pourline grafik-sequence <project> [--by zone|step] [--zones N] [--from start|end] [--steps "საძირკველი,სვეტი,კოჭი,..."] [--why "..."]',
+  help: "Set the order a site goes up in: zone by zone (each zone whole before the next) or step by step (each step across the building), how many zones along it and from which end, and the steps in order. The plant then casts in that order. A new project's first thing to set. Asks approval.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const p = projectArg(s, i.args[0]);
+    const was = sequenceOf(s, p.id);
+    const seq = cleanSequence({
+      by: i.flags.by ?? was.by,
+      zones: i.flags.zones ?? was.zones,
+      reverse: i.flags.from ? i.flags.from === 'end' : was.reverse,
+      steps: i.flags.steps ? i.flags.steps.split(/[,→>]+/).filter((x) => x.trim()).map(stepArg) : was.steps,
+    });
+    if (!seq) throw new GrafikError(400, '--by zone|step, --zones 1-50');
+    const before = grafikPlan(s);
+    addGrafik(store, [{ type: 'grafik.sequence', data: { project: p.id, seq }, ...(why(i) ? { why: why(i) } : {}) }], 'claude');
+    const after = store.grafik();
+    const r = p.ref && BUILDABLE[p.ref] ? siteRun(after, p.id, setupOf(after.setup, after.plant.rates)) : null;
+    const at = (k: number) => (r && k >= 0 ? d(r.flow.dates[k]) : null);
+    return {
+      project: p.name,
+      order: r ? sequenceWords(after, p.id, r.site.def) : seq,
+      moved: shifts(before, grafikPlan(after)).filter((x) => x.days).map((x) => ({ name: s.projects.find((q) => q.id === x.id)?.name ?? x.id, before: d(x.before), after: d(x.after), days: x.days })),
+      zones: r?.flow.site ? siteZones(r.site.def, r.flow.site, seq).map((z) => ({ axes: z.name, pieces: z.total, firstUp: at(z.first), allUp: at(z.last) })) : [],
+    };
+  },
+};
+
+GRAFIK_DOORS['grafik-priority'] = {
+  change: true,
+  usage: 'pourline grafik-priority "<project>,<project>,..." | none [--why "..."]',
+  help: "Set which project the plant casts first, by hand (first first; the rest after them by customer's date). none: by customer's date again. Every project's finish before and after. Asks approval.",
+  run: ({ store }, i) => {
+    const s = state(store);
+    const order = !i.args[0] || i.args[0] === 'none' ? [] : i.args[0].split(',').filter((x) => x.trim()).map((x) => projectArg(s, x).id);
+    const before = grafikPlan(s);
+    addGrafik(store, [{ type: 'grafik.priority', data: { order }, ...(why(i) ? { why: why(i) } : {}) }], 'claude');
+    const after = grafikPlan(store.grafik());
+    return {
+      order: after.order.map((id) => s.projects.find((q) => q.id === id)?.name ?? id),
+      moved: shifts(before, after).filter((x) => x.days).map((x) => ({ name: s.projects.find((q) => q.id === x.id)?.name ?? x.id, before: d(x.before), after: d(x.after), days: x.days })),
+    };
+  },
+};

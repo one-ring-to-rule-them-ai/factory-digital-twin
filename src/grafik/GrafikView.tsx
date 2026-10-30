@@ -4,7 +4,7 @@
  * the plan (the calendar); ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
 import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, Settings, Sparkles } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
@@ -18,6 +18,7 @@ import { TimeBar } from './TimeBar';
 import { useFlows } from './useFlows';
 import { useGrafikClock, useGrafikTime } from './time';
 import TodayScreen from './Today';
+import OrderScreen from './Order';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -167,13 +168,15 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
 
 /** The plan: the calendar, or today's list to tick by hand (what Claude also does from the chat). */
 function PlanScreens() {
-  const [which, setWhich] = useState<'calendar' | 'today'>('calendar');
+  const which = useGrafikUi((u) => u.plan);
+  const setWhich = useGrafikUi((u) => u.setPlan);
   return (
     <>
       <div className="gk-seg gk-plan-switch" role="radiogroup" aria-label="გეგმა">
         {(
           [
-            ['calendar', 'კალენდარი'],
+            ['order', 'რიგი'],
+            ['calendar', 'ჩამოსხმა'],
             ['today', 'დღეს'],
           ] as const
         ).map(([v, label]) => (
@@ -182,7 +185,7 @@ function PlanScreens() {
           </button>
         ))}
       </div>
-      {which === 'calendar' ? <CalendarScreen /> : <TodayScreen />}
+      {which === 'order' ? <OrderScreen /> : which === 'calendar' ? <CalendarScreen /> : <TodayScreen />}
     </>
   );
 }

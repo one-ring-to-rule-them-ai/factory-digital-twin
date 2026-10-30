@@ -17,6 +17,9 @@ interface GrafikUi {
   dialog: GrafikDialog;
   /** A project picked on the calendar: its cells stand out, and the site view shows its site. */
   focus: string | null;
+  /** The plan's screen: the orders, the casting calendar, today. */
+  plan: 'order' | 'calendar' | 'today';
+  setPlan(p: GrafikUi['plan']): void;
   setOpen(open: boolean, tab?: string): void;
   setTab(tab: string): void;
   setDialog(d: GrafikDialog): void;
@@ -45,6 +48,8 @@ export const useGrafikUi = create<GrafikUi>()((set) => ({
   ...fromUrl(),
   dialog: null,
   focus: null,
+  plan: 'calendar',
+  setPlan: (plan) => set({ plan }),
   setOpen: (open, tab) => set((s) => ({ open, tab: tab ? tabOf(tab) : s.tab, dialog: open ? s.dialog : null })),
   setTab: (tab) => set({ tab: tabOf(tab) }),
   setDialog: (dialog) => set({ dialog }),

@@ -146,14 +146,22 @@ export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'z
  * rule as erectionOrder; only the preference changes (bay first, then the step).
  */
 export function erectionByBay(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'zone' | 'kind'>[]): number[] {
+  return erectionBy(pieces, (i) => pieces[i]!.zone * 1000 + KIND_RANK[pieces[i]!.kind]);
+}
+
+/**
+ * A valid erection order (a piece only after everything it rests on) that, among the pieces free
+ * to go up, always takes the one with the lowest key (ties: the lower index).
+ */
+export function erectionBy(pieces: readonly Pick<SitePieceDef, 'restsOn'>[], key: (i: number) => number): number[] {
   const n = pieces.length;
   const waitingOn = pieces.map((p) => new Set(p.restsOn).size);
   const carries: number[][] = pieces.map(() => []);
   pieces.forEach((p, i) => new Set(p.restsOn).forEach((s) => carries[s]!.push(i)));
-  const key = (i: number) => pieces[i]!.zone * 1000 + KIND_RANK[pieces[i]!.kind];
-  // A small binary heap keyed by (bay, step, index).
+  const keys = Array.from({ length: n }, (_, i) => key(i));
+  // A small binary heap keyed by (key, index).
   const heap: number[] = [];
-  const less = (a: number, b: number) => key(a) < key(b) || (key(a) === key(b) && a < b);
+  const less = (a: number, b: number) => keys[a]! < keys[b]! || (keys[a] === keys[b] && a < b);
   const push = (i: number) => {
     heap.push(i);
     for (let c = heap.length - 1; c > 0; ) {

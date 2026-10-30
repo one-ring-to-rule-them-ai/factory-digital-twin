@@ -12,7 +12,7 @@
 import { REAL_HALL, type HallObject } from '@/data/realHall';
 import { TYPE_IDS, typeById, typeName, typeOfBuildable, type TypeId } from '@/data/realPlant';
 import type { ProjectData } from '@/data/projectData';
-import { erectionByBay } from '@/data/sites';
+import { sequenceOf, sequenceOrder } from './sequence';
 import type { SiteDef } from '@/types/factory';
 import { addDays, isOff, type DailyPlan } from '@/plan/daily';
 import type { GrafikState, SetupChange } from './model';
@@ -223,13 +223,13 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
   // The site's pieces: which the plant makes, their type, and the order the site needs them in.
   let sf: SiteFlow | null = null;
   const queue = new Map<string, number[]>();
-  /** The site goes up bay by bay; each piece's place in that order. */
+  /** The order the site goes up in (sequence.ts); each piece's place in it. */
   let order: number[] = [];
   const pos = new Int32Array(site?.def.pieces.length ?? 0);
   let pieceSection: (i: number) => { section: [number, number] | null; length: number } = () => ({ section: null, length: 0 });
   if (site) {
     const n = site.def.pieces.length;
-    order = erectionByBay(site.def.pieces);
+    order = sequenceOrder(site.def, sequenceOf(s, site.project));
     order.forEach((i, k) => (pos[i] = k));
     const shapes = new Map(site.data.shapes.map((x) => [x.id, x]));
     const type = site.data.pieces.map((p) => {
@@ -484,14 +484,14 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
 }
 
 /**
- * Every site's flow with one shared fleet: the nearest customer's date takes its trucks first
- * (no date: last), each up to its share of the day's trips, so every site gets trucks. By project
+ * Every site's flow with one shared fleet: the project the plant casts first takes its trucks first, each up to its share of the day's trips, so every site gets trucks. By project
  * id, in that order.
  */
 export function buildFlows(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sites: readonly SiteInput[]): Map<string, { site: SiteInput; flow: Flow }> {
-  const due = (id: string) => s.projects.find((p) => p.id === id)?.due ?? '9999';
+  const first = plan.order;
+  const at = (id: string) => (first.includes(id) ? first.indexOf(id) : first.length);
   const taken: number[] = [];
-  const ordered = [...sites].sort((a, b) => due(a.project).localeCompare(due(b.project)));
+  const ordered = [...sites].sort((a, b) => at(a.project) - at(b.project));
   // Each site but the last may take its share of the day's trips (rounded up); the last takes what is left.
   const share = Math.ceil((setup.trucks.count * setup.trucks.tripsPerDay) / Math.max(1, ordered.length));
   return new Map(ordered.map((site, i) => [site.project, { site, flow: buildFlow(s, plan, setup, site, taken, i < ordered.length - 1 ? share : undefined) }]));

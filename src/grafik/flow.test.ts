@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import nikoraJson from '@/data/projects/nikora.json';
 import type { ProjectData } from '@/data/projectData';
-import { buildSiteFrom, erectionByBay } from '@/data/sites';
+import { buildSiteFrom } from '@/data/sites';
+import { DEFAULT_SEQUENCE, sequenceOrder } from './sequence';
 import { buildableProject } from '../../server/grafik/buildable';
 import { DEFAULT_SETUP, buildFlow, buildFlows, hallMolds, setupOf, type Flow } from './flow';
-import { siteZones } from './zones';
+import { siteSteps, siteZones } from './zones';
 import { buildGrafik, grafikPlan, mergeSetup, type GrafikEvent, type GrafikEventData, type GrafikEventType, type GrafikState } from './model';
 
 const nikora = nikoraJson as unknown as ProjectData;
@@ -67,9 +68,9 @@ describe('the 3D flow: the calendar, day by day', () => {
     expect(site.planned).toBe(plant);
     const castDays = [...site.cast].filter((_d, i) => site.plant[i]);
     expect(castDays.every((d) => d >= 0)).toBe(true);
-    // Within a mark, pieces go in the order the site needs them (bay by bay).
+    // Within a mark, pieces go in the order the site needs them.
     const byMark = new Map<string, number[]>();
-    erectionByBay(def.pieces).forEach((i) => site.plant[i] && byMark.set(def.pieces[i]!.mark, [...(byMark.get(def.pieces[i]!.mark) ?? []), i]));
+    sequenceOrder(def, DEFAULT_SEQUENCE).forEach((i) => site.plant[i] && byMark.set(def.pieces[i]!.mark, [...(byMark.get(def.pieces[i]!.mark) ?? []), i]));
     for (const list of byMark.values()) for (let k = 1; k < list.length; k++) expect(site.cast[list[k]!]!).toBeGreaterThanOrEqual(site.cast[list[k - 1]!]!);
   });
 
@@ -142,18 +143,51 @@ it('an assumed mold type gets enough molds for its pace', () => {
   expect(setupOf(undefined, { purlin: 12 }).molds.purlin).toEqual({ count: 2, slots: 6 });
 });
 
-it("cuts the site into work zones of about the same number of the plant's pieces, each going up in order", () => {
+it("cuts the site into zones in its order of going up, and each zone's steps go up in that order", () => {
   const f = run(state());
-  const zones = siteZones(nikora, f.site!);
+  const zones = siteZones(def, f.site!, DEFAULT_SEQUENCE);
   expect(zones).toHaveLength(4);
-  const sizes = zones.map((z) => z.total);
-  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
-  expect(sizes.reduce((a, b) => a + b, 0)).toBe(f.site!.plant.filter(Boolean).length);
+  expect(zones.reduce((a, z) => a + z.total, 0)).toBe(f.site!.plant.filter(Boolean).length);
   for (const z of zones) {
     expect(z.first).toBeGreaterThanOrEqual(0);
     expect(z.upBy(f.dates.length)).toBe(z.total);
     expect(z.upBy(z.first - 1)).toBe(0);
   }
+  // Zone by zone: each zone starts going up no sooner than the one before it.
+  for (let k = 1; k < zones.length; k++) expect(zones[k]!.first).toBeGreaterThanOrEqual(zones[k - 1]!.first);
+  const steps = siteSteps(def, f.site!, DEFAULT_SEQUENCE);
+  expect(steps[0]!.step).toBe('footing');
+  expect(steps.reduce((a, z) => a + z.total, 0)).toBe(f.site!.plant.filter(Boolean).length);
+});
+
+it('a site set to go up step by step from the far end: all footings first, the far zone first; the plant casts its footings first', () => {
+  const seq = { ...DEFAULT_SEQUENCE, by: 'step' as const, reverse: true };
+  const order = sequenceOrder(def, seq);
+  const kinds = order.map((i) => def.pieces[i]!.kind);
+  const lastFooting = kinds.lastIndexOf('footing');
+  expect(kinds.slice(0, lastFooting + 1).every((k) => k === 'footing')).toBe(true);
+  expect(def.pieces[order[0]!]!.zone).toBeGreaterThanOrEqual(Math.floor((def.zones.length * 3) / 4));
+  const lines = buildableProject('nikora', seq)!.lines;
+  expect(lines[0]!.type).toBe('socket');
+  const s = buildGrafik([
+    { id: 1, at: '', type: 'grafik.started', data: { mode: 'zero', date: '2026-10-30' }, who: 't' },
+    { id: 2, at: '', type: 'grafik.project', data: { id: 'nikora', name: 'ნიკორა', due: null, color: '#9BC2E6', source: 'buildable', ref: 'nikora', lines: buildableProject('nikora')!.lines }, who: 't' },
+    { id: 3, at: '', type: 'grafik.sequence', data: { project: 'nikora', seq, lines: lines.map(({ left: _l, ...l }) => l) }, who: 't' },
+  ] as GrafikEvent[]);
+  expect(s.sequences.nikora).toEqual(seq);
+  expect(s.projects[0]!.lines.map((l) => l.mark)).toEqual(lines.map((l) => l.mark));
+});
+
+it('the plant casts the project set first by hand first, whatever the dates', () => {
+  const p = (id: string, due: string) => ({ id, name: id, due, color: '#9BC2E6', source: 'manual', lines: [{ type: 'column', mark: '', total: 30, left: 30 }] });
+  const ev0 = [
+    { id: 1, at: '', type: 'grafik.started', data: { mode: 'zero', date: '2026-10-30' }, who: 't' },
+    { id: 2, at: '', type: 'grafik.project', data: p('a', '2027-01-01'), who: 't' },
+    { id: 3, at: '', type: 'grafik.project', data: p('b', '2027-06-01'), who: 't' },
+  ] as GrafikEvent[];
+  expect(grafikPlan(buildGrafik(ev0)).order).toEqual(['a', 'b']);
+  const s = buildGrafik([...ev0, { id: 4, at: '', type: 'grafik.priority', data: { order: ['b'] }, who: 't' } as GrafikEvent]);
+  expect(grafikPlan(s).order).toEqual(['b', 'a']);
 });
 
 it("starts the site from what it reported: the pieces up stay up, the held ones go up first", () => {

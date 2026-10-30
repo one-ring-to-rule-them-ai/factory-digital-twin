@@ -10,6 +10,7 @@
 import { defaultPlant, isTypeId, type RealPlant, type TypeId } from '@/data/realPlant';
 import { addDays, isOff, nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/plan/daily';
 import type { FlowSetup } from './flow';
+import type { Sequence } from './sequence';
 
 export type GrafikMode = 'zero' | 'today';
 export type ProjectSource = 'manual' | 'buildable' | 'journal' | 'queue';
@@ -96,6 +97,13 @@ export interface GrafikEventData {
   'grafik.setup': SetupChange;
   /** The site's evening: pieces put up today, and how many planned ones were not (and why). */
   'grafik.siteDay': SiteDay;
+  /**
+   * The order a site goes up in (sequence.ts). `lines` (a mark per zone, first to cast first) are
+   * the project's lines in that order; what was cast of each mark stays cast (its first lines).
+   */
+  'grafik.sequence': { project: string; seq: Sequence; lines?: Omit<GrafikLine, 'left'>[] };
+  /** Which project the plant casts first, by hand (ids, first first); empty: the nearest customer's date first. */
+  'grafik.priority': { order: string[] };
 }
 
 export interface SiteDay {
@@ -129,6 +137,8 @@ export const GRAFIK_EVENTS = [
   'grafik.extraRemoved',
   'grafik.setup',
   'grafik.siteDay',
+  'grafik.sequence',
+  'grafik.priority',
 ] as const satisfies readonly GrafikEventType[];
 
 export interface GrafikEvent<T extends GrafikEventType = GrafikEventType> {
@@ -159,6 +169,10 @@ export interface GrafikState {
   setup: SetupChange;
   /** Each site's progress as reported (project id). */
   sites: Record<string, SiteProgress>;
+  /** Each site's order of going up, as set (project id; the rest go the usual way). */
+  sequences: Record<string, Sequence>;
+  /** The projects' order at the plant, as set by hand (ids); empty: by customer's date. */
+  priority: string[];
   lastEventId: number;
 }
 
@@ -178,6 +192,8 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   journal: null,
   setup: {},
   sites: {},
+  sequences: {},
+  priority: [],
   lastEventId: 0,
 });
 
@@ -212,6 +228,22 @@ function castOff(lines: GrafikLine[], type: TypeId, marks: readonly string[], n:
   return out;
 }
 
+/** The same marks in new lines: what was cast of each mark goes to its first new lines; marks only in the old lines stay as they were, last. */
+function relined(old: readonly GrafikLine[], next: readonly Omit<GrafikLine, 'left'>[]): GrafikLine[] {
+  const key = (l: Pick<GrafikLine, 'type' | 'mark'>) => `${l.type}|${l.mark}`;
+  const cast = new Map<string, number>();
+  for (const l of old) cast.set(key(l), (cast.get(key(l)) ?? 0) + Math.max(0, l.total - l.left));
+  const has = new Set(next.map(key));
+  return [
+    ...next.map((l) => {
+      const c = Math.min(l.total, cast.get(key(l)) ?? 0);
+      cast.set(key(l), (cast.get(key(l)) ?? 0) - c);
+      return { ...l, left: l.total - c };
+    }),
+    ...old.filter((l) => !has.has(key(l))),
+  ];
+}
+
 type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => GrafikState };
 
 const reducers: Reducer = {
@@ -243,6 +275,12 @@ const reducers: Reducer = {
   'grafik.extra': (s, e) => ({ ...s, extra: [...s.extra.filter((x) => !(x.date === e.data.date && x.type === e.data.type)), e.data].sort((a, b) => a.date.localeCompare(b.date)) }),
   'grafik.extraRemoved': (s, e) => ({ ...s, extra: s.extra.filter((x) => !(x.date === e.data.date && x.type === e.data.type)) }),
   'grafik.setup': (s, e) => ({ ...s, setup: mergeSetup(s.setup, e.data) }),
+  'grafik.sequence': (s, e) => {
+    const { project, seq, lines } = e.data;
+    const projects = lines?.length ? s.projects.map((p) => (p.id === project ? { ...p, lines: relined(p.lines, lines) } : p)) : s.projects;
+    return { ...s, projects, sequences: { ...s.sequences, [project]: seq } };
+  },
+  'grafik.priority': (s, e) => ({ ...s, priority: [...e.data.order] }),
 };
 
 /** One change on top of the others (nested parts merge). */
@@ -269,8 +307,8 @@ export function buildGrafik(events: readonly GrafikEvent[]): GrafikState {
 }
 
 /** The projects as the calculator takes them. */
-export const dailyProjects = (s: Pick<GrafikState, 'projects'>, extra: readonly ProjectInput[] = []): DailyProject[] => [
-  ...s.projects.map((p) => ({ id: p.id, name: p.name, due: p.due, order: p.order, lines: p.lines })),
+export const dailyProjects = (s: Pick<GrafikState, 'projects'> & { priority?: string[] }, extra: readonly ProjectInput[] = []): DailyProject[] => [
+  ...s.projects.map((p) => ({ id: p.id, name: p.name, due: p.due, order: p.order, lines: p.lines, ...(s.priority?.includes(p.id) ? { rank: s.priority.indexOf(p.id) } : {}) })),
   ...extra.map((p, k) => ({ id: p.id, name: p.name, due: p.due, order: s.projects.length + 1000 + k, lines: p.lines })),
 ];
 

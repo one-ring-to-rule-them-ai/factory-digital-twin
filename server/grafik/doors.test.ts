@@ -96,6 +96,24 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     expect(r.assumed.trucks.count).toBe(3);
   });
 
+  it("sets how Nikora's site goes up and which project the plant casts first", () => {
+    const left = leftOf(store.grafik().projects.find((p) => p.id === 'ნიკორა' || p.ref === 'nikora')!);
+    const r = door(store, 'pourline grafik-sequence ნიკორა --by step --zones 3 --from end --steps "საძირკველი,სვეტი,ფერმა,კოჭი"');
+    expect(r.order).toMatchObject({ by: 'ეტაპ-ეტაპ', zones: 3, fromEnd: true });
+    expect(r.order.steps.slice(0, 4)).toEqual(['საძირკველი', 'სვეტი', 'ფერმა', 'კოჭი']);
+    expect(r.zones).toHaveLength(3);
+    const p = store.grafik().projects.find((x) => x.ref === 'nikora')!;
+    // The same pieces left, now a line per mark and zone, the footings first.
+    expect(leftOf(p)).toBe(left);
+    expect(p.lines[0]!.type).toBe('socket');
+    const z = door(store, 'pourline grafik-zones ნიკორა');
+    expect(z.steps[0].step).toBe('საძირკველი');
+    const q = door(store, 'pourline grafik-priority "ნიკორა,KMC"');
+    expect(q.order.slice(0, 2)).toEqual(['ნიკორა', 'KMC']);
+    door(store, 'pourline grafik-priority none');
+    expect(store.grafik().priority).toEqual([]);
+  });
+
   it('keeps everything after a restart, and leaves the sample company alone', () => {
     store.close();
     const again = new CompanyStore(file);

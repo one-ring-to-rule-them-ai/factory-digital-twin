@@ -21,6 +21,7 @@ import {
   projectId,
   totalOf,
   type GrafikMode,
+  type GrafikEventData,
   type GrafikState,
   type NewGrafikEvent,
   type ProjectInput,
@@ -29,7 +30,8 @@ import type { CompanyStore } from '../company/store';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
 import { readQueue } from './queue';
-import { buildableProject, buildableProjects } from './buildable';
+import { buildableProject, buildableProjects, castOrder } from './buildable';
+import { STEPS, sequenceOf } from '@/grafik/sequence';
 import { calendarXlsx } from './export';
 
 export class GrafikError extends Error {
@@ -77,6 +79,11 @@ const CLIENT = {
   'grafik.extra': z.object({ date: isoDate, type: typeId, n: z.number().int().min(0).max(10_000), why: z.string().max(300).optional() }),
   'grafik.extraRemoved': z.object({ date: isoDate, type: typeId }),
   'grafik.siteDay': z.object({ project: z.string().min(1).max(60), date: isoDate, up: z.number().int().min(0).max(10_000), missed: z.number().int().min(0).max(10_000), reason: z.string().max(200).optional() }),
+  'grafik.sequence': z.object({
+    project: z.string().min(1).max(60),
+    seq: z.object({ by: z.enum(['zone', 'step']), zones: z.number().int().min(1).max(50), reverse: z.boolean(), steps: z.array(z.enum(STEPS as unknown as [string, ...string[]])).max(20) }),
+  }),
+  'grafik.priority': z.object({ order: z.array(z.string().min(1).max(60)).max(200) }),
   'grafik.setup': z.object({
     molds: z.partialRecord(typeId, z.object({ count: z.number().int().min(0).max(60), slots: z.number().int().min(1).max(60) })).optional(),
     trucks: z.object({ count: z.number().int().min(0).max(60), tonnes: z.number().min(1).max(200), tripsPerDay: z.number().int().min(1).max(20) }).partial().optional(),
@@ -116,10 +123,20 @@ export function withBaselines(s: GrafikState, events: NewGrafikEvent[]): NewGraf
   });
 }
 
+/** A site's new order puts a Buildable project's marks in that order too (the plant casts them so). */
+function withCastOrder(s: GrafikState, events: NewGrafikEvent[]): NewGrafikEvent[] {
+  return events.map((e) => {
+    if (e.type !== 'grafik.sequence') return e;
+    const d = e.data as GrafikEventData['grafik.sequence'];
+    const ref = s.projects.find((p) => p.id === d.project)?.ref;
+    return ref ? ({ ...e, data: { ...d, lines: castOrder(ref, d.seq) } } as NewGrafikEvent) : e;
+  });
+}
+
 /** Add events (checked), with baselines for new projects. */
 export function addGrafik(store: CompanyStore, events: NewGrafikEvent[], who: string) {
   ensureStarted(store);
-  store.addGrafik(withBaselines(store.grafik(), events), who);
+  store.addGrafik(withBaselines(store.grafik(), withCastOrder(store.grafik(), events)), who);
   return store.grafik();
 }
 
@@ -255,10 +272,12 @@ export async function importFile(store: CompanyStore, body: ImportBody, who: str
 }
 
 /** A project from Buildable, as a project the calendar can take (not in yet). */
-export function buildableInput(s: GrafikState, id: string, due: string | null): ProjectInput {
-  const b = buildableProject(id);
+export function buildableInput(s: GrafikState, id: string, due: string | null, into?: string): ProjectInput {
+  const pid0 = into ?? s.projects.find((p) => p.ref === id)?.id;
+  // In the order its site goes up (as set for it, or the usual one).
+  const b = buildableProject(id, pid0 ? sequenceOf(s, pid0) : undefined);
   if (!b) throw new GrafikError(404, `Buildable-ში ასეთი პროექტი არ არის: ${id}`);
-  const pid = s.projects.find((p) => p.ref === id)?.id ?? projectId(b.name, s.projects.map((p) => p.id));
+  const pid = pid0 ?? projectId(b.name, s.projects.map((p) => p.id));
   return { id: pid, name: b.name, due, color: s.projects.find((p) => p.id === pid)?.color ?? nextColor(s.projects), source: 'buildable', ref: id, lines: b.lines };
 }
 
