@@ -128,6 +128,23 @@
 .agent-msg.is-bot li {
   margin: 2px 0;
 }
+.agent-table {
+  width: 100%;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.agent-table th,
+.agent-table td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+.agent-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
 .agent-msg.is-failed {
   color: var(--red);
 }

@@ -166,13 +166,14 @@ function Approval({ m }: { m: ChatMessage }) {
   );
 }
 
-/** Plain text with paragraphs, "- " lists and **bold**: what the agent writes. */
+/** Plain text with paragraphs, "- " lists, "| a | b |" tables and **bold**: what the agent writes. */
 function Rich({ text }: { text: string }) {
   const blocks = text.trim().split(/\n{2,}/);
   return (
     <>
       {blocks.map((b, i) => {
         const lines = b.split('\n');
+        if (lines.length > 1 && lines.every((l) => l.trim().startsWith('|'))) return <Table key={i} lines={lines} />;
         if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l)))
           return (
             <ul key={i}>
@@ -184,6 +185,32 @@ function Rich({ text }: { text: string }) {
         return <p key={i}>{lines.map((l, j) => (j ? [<br key={j} />, bold(l)] : bold(l)))}</p>;
       })}
     </>
+  );
+}
+
+function Table({ lines }: { lines: string[] }) {
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const rows = lines.filter((l) => !/^[\s|:-]+$/.test(l)).map(cells);
+  const [head, ...body] = rows;
+  return (
+    <table className="agent-table">
+      <thead>
+        <tr>
+          {head?.map((c, j) => (
+            <th key={j}>{bold(c)}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {body.map((r, i) => (
+          <tr key={i}>
+            {r.map((c, j) => (
+              <td key={j}>{bold(c)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
