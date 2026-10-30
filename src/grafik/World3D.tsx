@@ -64,6 +64,8 @@ const WORK_ZONE = (() => {
 })();
 /** The yard and the road out of the plant, in the scene (for keeping trees off them). */
 /** The yard's gravel: room for four blocks of stacks side by side (a full yard grows to the side). */
+/** The plant is one wide hall, under one overhead crane. */
+const PLANT_W = HALL_W + 20;
 const YARD_AREA = { x0: YARD.x0 - HALL_W / 2 - 2, x1: YARD.x0 - HALL_W / 2 + 41 * 4, z0: -(YARD.y1 - HALL_L / 2) - 2, z1: -(YARD.y0 - HALL_L / 2) + 2 };
 const ROAD_AREA = { x0: YARD.x0 - HALL_W / 2 + 10, x1: YARD.x0 - HALL_W / 2 + 26, z0: -(YARD.y0 - HALL_L / 2), z1: 400 };
 
@@ -209,7 +211,6 @@ const steel = new THREE.MeshLambertMaterial({ color: '#8f9aa6' });
 const steelDark = new THREE.MeshLambertMaterial({ color: '#5f6a75' });
 const assumedMat = new THREE.MeshLambertMaterial({ color: '#d9b45a' });
 const floorMat = new THREE.MeshLambertMaterial({ color: '#d9d4ca' });
-const hallFloor = new THREE.MeshLambertMaterial({ color: '#cfc9be' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#8f8a84' });
 const laneMat = new THREE.MeshBasicMaterial({ color: '#f4f1ea' });
 const yardMat = new THREE.MeshLambertMaterial({ color: '#c9c2b5' });
@@ -250,8 +251,10 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
           <Ground area={{ x0: -220, x1: 340, z0: -200, z1: 260 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 30, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
           <TreeRing area={{ x0: -60, x1: 70, z0: -70, z1: 110 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
           <Hall labels={false} />
-          <PlantHall x0={-HALL_W / 2} bays={[HALL_W, 20]} l={HALL_L} />
-          <FloorMarks w={HALL_W} l={HALL_L} />
+          <PlantHall x0={-HALL_W / 2} bays={[PLANT_W]} l={HALL_L} />
+          <group position={[PLANT_W / 2 - HALL_W / 2, 0, 0]}>
+            <FloorMarks w={PLANT_W} l={HALL_L} />
+          </group>
           <RebarShop area={WORK_ZONE} />
           <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="ბეტონის ქარხანა" width={34} />
           <CastWorkers flow={flow} k={k} />
@@ -290,22 +293,9 @@ function siteBounds(d: ProjectData) {
 
 /** Their hall: floor, walls, the crane rails, the roads, the work zone. */
 function Hall({ labels }: { labels: boolean }) {
-  const walls = useMemo(() => {
-    const out: [number, number, number, number][] = [];
-    for (let y = 0; y <= HALL_L; y += 6) {
-      out.push([0, y, 0.4, 0.4], [HALL_W, y, 0.4, 0.4]);
-    }
-    return out;
-  }, []);
   const objs = REAL_HALL.objects;
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} material={hallFloor}>
-        <planeGeometry args={[HALL_W, HALL_L]} />
-      </mesh>
-      {walls.map(([x, y], i) => (
-        <mesh key={i} position={[S(x, y)[0], 4, S(x, y)[2]]} material={steelDark} geometry={boxGeo} scale={[0.35, 8, 0.35]} />
-      ))}
       {objs
         .filter((o) => o.type === 'rails')
         .map((o) => (
