@@ -235,7 +235,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
   // From the plant: out of the yard's front edge and down the road, off towards the sites.
   const exitPath = useMemo<[number, number][]>(
     () => [
-      [YARD_AREA.x0 + 24, YARD_AREA.z1 - 2],
+      [YARD_AREA.x0 + 24, YARD_AREA.z1 + 6],
       [YARD_AREA.x0 + 24, YARD_AREA.z1 + 70],
     ],
     [],
@@ -258,7 +258,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
           <ParkedTrucks at={[-HALL_W / 2 - 22, YARD_AREA.z0 + 6]} n={3} />
           {leaving.map((f, i) => (
-            <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} />
+            <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} leave />
           ))}
           <YardGantry area={{ x0: YARD.x0 - HALL_W / 2 - 1, x1: YARD.x1 - HALL_W / 2 + 1, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) }} />
           <Molds molds={flow.molds} labels={false} />
@@ -603,7 +603,8 @@ const cabMat = new THREE.MeshLambertMaterial({ color: '#ee6a1f' });
 const bedMat = new THREE.MeshLambertMaterial({ color: '#4a4f55' });
 
 /** Today's trips: each truck goes loaded, unloads, comes back; its trips spread over the day. */
-function Trucks({ flow, k, p, path, labels }: { flow: Flow; site: SiteInput | null; k: number; p: number; path: [number, number][]; labels: boolean }) {
+/** The day's trucks: on a site's road, there and back; leaving the plant (`leave`), loaded by the yard, then off down the road. */
+function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInput | null; k: number; p: number; path: [number, number][]; labels: boolean; leave?: boolean }) {
   const trips = flow.site?.trips[k] ?? [];
   const perTruck = Math.max(1, ...trips.map((t) => t.trip + 1));
   return (
@@ -614,15 +615,17 @@ function Trucks({ flow, k, p, path, labels }: { flow: Flow; site: SiteInput | nu
         // Before its trip it stands at the start of the road, being loaded.
         const f = Math.max(0, (p - t0) / slot);
         if (f > 1) return null;
-        const go = f < 0.45;
-        const at = go ? along(path, f / 0.45) : f < 0.55 ? along(path, 1) : along(path, 1 - (f - 0.55) / 0.45);
-        const side = (t.truck - 1) * 3.2;
+        // Leaving the plant: loading by the yard for the first half of its slot, then away (back the next trip).
+        if (leave && f > 0.85) return null;
+        const go = leave || f < 0.45;
+        const at = leave ? along(path, Math.max(0, (f - 0.45) / 0.4)) : go ? along(path, f / 0.45) : f < 0.55 ? along(path, 1) : along(path, 1 - (f - 0.55) / 0.45);
+        const side = leave ? (t.truck - 1) * 4.2 : (t.truck - 1) * 3.2;
         return (
           <group key={`${t.truck}-${t.trip}`} position={[at.x + (go ? side : -side), 0, at.z]} rotation={[0, at.yaw + (go || f < 0.55 ? 0 : Math.PI), 0]}>
             <mesh position={[0, 1.6, 4.2]} material={cabMat} geometry={boxGeo} scale={[2.5, 2.6, 2.2]} />
             <mesh position={[0, 1.1, -1]} material={bedMat} geometry={boxGeo} scale={[2.5, 0.4, 9]} />
-            {f < 0.5 &&
-              Array.from({ length: Math.min(6, t.pieces.length) }, (_, j) => <mesh key={j} position={[0, 1.6 + j * 0.45, -1]} material={solidMat} geometry={boxGeo} scale={[2, 0.4, 8]} />)}
+            {(leave || f < 0.5) &&
+              Array.from({ length: leave && f < 0.45 ? Math.ceil(Math.min(6, t.pieces.length) * Math.min(1, f / 0.4 + 0.15)) : Math.min(6, t.pieces.length) }, (_, j) => <mesh key={j} position={[0, 1.6 + j * 0.45, -1]} material={solidMat} geometry={boxGeo} scale={[2, 0.4, 8]} />)}
             {labels && (
               <Html position={[0, 7, 0]} center className="gk-3d-tag" zIndexRange={[5, 0]}>
                 🚚 {t.truck + 1}

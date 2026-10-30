@@ -137,6 +137,7 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
   useGrafikClock();
   useEffect(() => {
     if (flows) useGrafikTime.getState().set({ last: flows.last });
+    if (import.meta.env.DEV) (globalThis as unknown as { __flows?: unknown }).__flows = flows;
   }, [flows]);
   if (!flows)
     return (
