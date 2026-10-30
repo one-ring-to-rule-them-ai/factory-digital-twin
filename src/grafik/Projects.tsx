@@ -4,7 +4,7 @@
  * starting again, are here too.
  */
 import clsx from 'clsx';
-import { Box, FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Box, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { typeName } from '@/data/realPlant';
 import { byType, leftOf, totalOf, type GrafikProject, type ProjectSource } from './model';
 import { useGrafik } from './useGrafik';
@@ -34,9 +34,6 @@ export default function ProjectsScreen() {
           </button>
           <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'import', what: 'queue' })}>
             <FileSpreadsheet size={15} /> რაოდენობები
-          </button>
-          <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="ყველა პროექტი და დღე წაიშლება">
-            <RotateCcw size={15} /> თავიდან
           </button>
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => ui.setDialog({ kind: 'add' })}>
             <Plus size={15} /> პროექტი

@@ -97,6 +97,8 @@ npm install
 npm run dev     # then open http://localhost:5173
 ```
 
+How to test it, step by step: [docs/testing.md](docs/testing.md).
+
 ## Test site
 
 **https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login). It runs on the Azure

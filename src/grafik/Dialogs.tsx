@@ -6,6 +6,8 @@ import { ELEMENT_TYPES, typeName, type TypeId } from '@/data/realPlant';
 import { cleanLine, type GrafikLine } from './model';
 import { useGrafik, type JournalPreview, type Preview, type QueuePreview } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
+import { useGrafikTime } from './time';
+import { useAgent } from '@/agent/useAgent';
 import { formatKa, formatN } from './words';
 
 const close = () => useGrafikUi.getState().setDialog(null);
@@ -165,10 +167,15 @@ export function StartDialog() {
   const go = async () => {
     const ok = await useGrafik.getState().start(mode);
     if (!ok) return;
+    // Nothing of the old calendar stays on screen: the chat, the day shown, the project picked.
+    useAgent.getState().reset();
+    useGrafikTime.getState().set({ k: 0, p: 0.5, playing: false });
+    useGrafikUi.getState().setFocus(null);
+    useGrafikUi.getState().setPlan('calendar');
     if (mode === 'today') useGrafikUi.getState().setDialog({ kind: 'import', what: 'journal' });
     else {
       close();
-      useGrafikUi.getState().setTab('calendar');
+      useGrafikUi.getState().setTab('map');
     }
   };
   return (

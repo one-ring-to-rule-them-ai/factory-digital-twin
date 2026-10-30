@@ -6,7 +6,7 @@
  */
 import { lazy, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
-import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, Settings, Sparkles } from 'lucide-react';
+import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles } from 'lucide-react';
 import { useTwinStore } from '@/store/useTwinStore';
 import { Mark } from '@/ui/primitives';
 import { useAgent } from '@/agent/useAgent';
@@ -83,6 +83,9 @@ function Top() {
         ))}
       </nav>
       <span className="gk-spacer" />
+      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="ყველა პროექტი და დღე წაიშლება">
+        <RotateCcw size={15} /> თავიდან
+      </button>
       <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
       </button>
