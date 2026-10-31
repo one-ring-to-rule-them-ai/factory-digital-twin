@@ -6,14 +6,14 @@
  * anything in the repo; it changes the company only through the doors, and every door that changes
  * it asks the user for approval in the chat first.
  *
- * POST /api/agent  { message, sessionId?, context: { view, who } }
+ * POST /api/agent  { message, sessionId?, context: { view } }
  *   -> newline-delimited JSON events:
  *      { t: 'session', id }        the conversation id (send it back to continue)
  *      { t: 'text', d }            a piece of the answer
- *      { t: 'tool', label }        what Claude is doing now ("Trying it in the simulator")
+ *      { t: 'tool', label }        what Claude is doing now
  *      { t: 'approve', id, title, detail? }   Claude wants to change the company: answer it
  *      { t: 'approved', id, allow }           the answer
- *      { t: 'action', action }     something for the app (open a screen or a draft, read the state again)
+ *      { t: 'action', action }     something for the app (open a screen, read the state again)
  *      { t: 'error', message }     and { t: 'done' }
  * POST /api/agent/answer { id, allow }   the user's answer to an approval
  *
@@ -25,9 +25,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { CompanyStore } from './company/store';
-import { handleCompany, startCompany } from './company/api';
-import { CompanyWorld } from './company/companyWorld';
-import { defaultSimulate } from './company/runner';
+import { handleCompany } from './company/api';
 import { DOORS, parseDoorCommand } from './company/doors';
 import { GRAFIK_LABELS, grafikApproval } from './grafik/doors';
 import { grafikPlan } from '@/grafik/model';
@@ -43,37 +41,20 @@ const DB_FILE = process.env.POURLINE_DB ?? join(homedir(), '.pourline', 'company
 const APPROVAL_MS = 10 * 60_000;
 
 export interface AgentContext {
-  /** What is on screen: 'plan', 'map', 'factory', a site id, or 'draft:<planId>'. */
+  /** What is on screen. */
   view: string;
-  /** Who is talking: the owner or the planner. */
-  who: 'owner' | 'planner';
 }
 
 export type AgentAction =
-  | { type: 'show'; view: string; piece?: { site: string; mark: string }; plan?: string }
-  | { type: 'draft'; planId: string }
+  | { type: 'show'; view: string }
   | { type: 'refresh' };
 
 /** Approvals waiting for the user, by id. */
 const pending = new Map<string, (allow: boolean) => void>();
 
 const LABELS: Record<string, string> = {
-  help: 'Looking at the doors',
-  state: 'Reading the company',
-  projects: 'Looking at Buildable',
-  plan: 'Reading the plan',
-  day: 'Looking at the day',
-  find: 'Looking up pieces',
-  molds: 'Looking at the molds',
-  events: 'Reading what happened',
-  'add-project': 'Trying it in the simulator',
-  replan: 'Planning again',
-  'break-mold': 'Planning around the broken mold',
-  'fix-mold': 'Planning with the mold back',
-  apply: 'Putting the plan in use',
-  discard: 'Dropping the draft',
-  simulate: 'Running the days',
-  show: 'Opening the screen',
+  help: 'კარებს ვათვალიერებ',
+  show: 'ეკრანს ვხსნი',
   ...GRAFIK_LABELS,
 };
 
@@ -101,7 +82,7 @@ function contextLine(store: CompanyStore, ctx: AgentContext): string {
   const cal = g.started
     ? `Plant calendar (გეგმა-გრაფიკი): today ${formatKa(g.today, { weekday: true, year: true })}; projects: ${g.projects.map((p) => `${p.name} (finish ${gp?.projects[p.id]?.finish ? formatKa(gp.projects[p.id]!.finish!, { year: true }) : '—'})`).join(', ') || 'none yet'}.`
     : 'Plant calendar: not started.';
-  return `Talking with: the ${ctx.who}. ${cal} On screen: ${ctx.view}.`;
+  return `${cal} On screen: ${ctx.view}.`;
 }
 
 /** What the user is asked to approve for a door that changes the company. */
@@ -112,18 +93,6 @@ function approvalOf(store: CompanyStore, door: string, args: string[], flags: Re
     if (g) return g;
   } catch {
     // an unknown project: the door itself will say so
-  }
-  if (door === 'apply') {
-    const d = store.state().drafts.find((x) => x.planId === args[0]);
-    return { title: `Use this plan: ${d?.label ?? args[0]}`, detail: why ?? d?.why };
-  }
-  if (door === 'discard') {
-    const d = store.state().drafts.find((x) => x.planId === args[0]);
-    return { title: `Drop the draft: ${d?.label ?? args[0]}`, detail: why };
-  }
-  if (door === 'simulate') {
-    const n = Number(args[0] ?? 1);
-    return { title: `Run the factory and the sites ${n} ${n === 1 ? 'day' : 'days'} on (simulator)`, detail: why };
   }
   return { title: `pourline ${[door, ...args].join(' ')}`, detail: why };
 }
@@ -141,14 +110,10 @@ export async function runTurn(
     if (name === 'Bash') {
       const cmd = String((toolInput as { command?: unknown }).command ?? '');
       const parsed = parseDoorCommand(cmd);
-      if (!parsed) return { behavior: 'deny', message: 'Here Bash runs only Pourline doors: one command like `pourline state` (no pipes, no cd). See `pourline help`.' };
+      if (!parsed) return { behavior: 'deny', message: 'Here Bash runs only Pourline doors: one command like `pourline grafik` (no pipes, no cd). See `pourline help`.' };
       const door = DOORS[parsed.door];
       send({ t: 'tool', label: LABELS[parsed.door] ?? 'Working' });
-      if (parsed.door === 'show') {
-        const view = parsed.input.args[0] ?? 'map';
-        const site = parsed.input.flags.site ?? (view === 'maxima' || view === 'movie-studio' ? view : undefined);
-        act({ type: 'show', view, ...(site && parsed.input.flags.mark ? { piece: { site, mark: parsed.input.flags.mark } } : {}), ...(parsed.input.flags.plan ? { plan: parsed.input.flags.plan } : {}) });
-      }
+      if (parsed.door === 'show') act({ type: 'show', view: parsed.input.args[0] ?? 'map' });
       if (!door?.change) return { behavior: 'allow', updatedInput: toolInput };
       // A door that changes the company: the user approves it in the chat first.
       const id = randomUUID();
@@ -212,7 +177,7 @@ export async function runTurn(
       else if (ev.type === 'content_block_start' && ev.content_block.type === 'text') send({ t: 'text', d: '\n\n' });
       else if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') send({ t: 'tool', label: 'Working' });
     } else if (m.type === 'user' && m.parent_tool_use_id === null) {
-      // A door's answer: a new draft opens in the app; a change has the app read the state again.
+      // A door's answer: a change has the app read the state again.
       const content = (m.message as { content?: unknown }).content;
       const texts = Array.isArray(content)
         ? content.flatMap((b: { type?: string; content?: unknown }) =>
@@ -220,9 +185,7 @@ export async function runTurn(
           )
         : [];
       for (const text of texts) {
-        const draft = /"draft":\s*\{\s*"planId":\s*"(plan-[\w-]+)"/.exec(text);
-        if (draft) act({ type: 'draft', planId: draft[1]! });
-        else if (/"(applied|discarded|today|added|closed|set|customerDate)":/.test(text)) act({ type: 'refresh' });
+        if (/"(today|added|closed|set|customerDate)":/.test(text)) act({ type: 'refresh' });
       }
     } else if (m.type === 'result') {
       if (m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });
@@ -241,12 +204,9 @@ async function readBody(req: http.IncomingMessage, max = 64_000): Promise<string
 
 function serve() {
   const company = new CompanyStore(DB_FILE);
-  if (!company.state().started) startCompany(company);
-  const world = new CompanyWorld(company, defaultSimulate());
-  if (world.check()) console.log('The simulator plays the decisions differently now: wrote its facts again');
   const server = http.createServer(async (req, res) => {
     if (req.url?.startsWith('/api/company/')) {
-      await handleCompany({ store: company, world }, req, res);
+      await handleCompany(company, req, res);
       return;
     }
     if (req.method === 'GET' && req.url === '/api/agent/health') {
@@ -279,7 +239,6 @@ function serve() {
       if (typeof input.message !== 'string' || !input.message.trim()) throw new Error('empty');
       input.context = {
         view: String(input.context?.view ?? 'map').slice(0, 80),
-        who: input.context?.who === 'planner' ? 'planner' : 'owner',
       };
     } catch {
       res.writeHead(400).end();

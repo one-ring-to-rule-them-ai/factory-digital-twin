@@ -1,14 +1,11 @@
 /**
- * Pourline: the client's real plant and its sites, in Georgian, over the rest of the app (the old
- * sample plant opens with ?view=sample). Three screens: the factory and a site (3D, day by day) and
- * the plan (the calendar); ⚙ holds the projects and the plant's numbers. Claude sits on the right,
+ * Pourline: the client's real plant and its sites, in Georgian. The map, the factory and a site
+ * (3D, day by day) and the plan; ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
 import { lazy, Suspense, useEffect } from 'react';
 import clsx from 'clsx';
 import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles } from 'lucide-react';
-import { useTwinStore } from '@/store/useTwinStore';
-import { Mark } from '@/ui/primitives';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
 import { useGrafikUi, type GrafikTab } from './useGrafikUi';
@@ -34,13 +31,21 @@ const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
   { id: 'calendar', label: 'გეგმა', icon: CalendarDays },
 ];
 
+function Mark({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden className="ui-mark">
+      <rect width="26" height="26" rx="3" fill="var(--orange)" />
+      <path d="M4 9h18l-1 8H5z" fill="var(--ink)" />
+      {[8.2, 13, 17.8].map((x) => (
+        <circle key={x} cx={x} cy="13" r="1.9" fill="var(--orange)" />
+      ))}
+    </svg>
+  );
+}
+
 export default function GrafikView() {
-  const open = useGrafikUi((u) => u.open);
   const chat = useAgent((a) => a.open);
   useEffect(() => {
-    if (!open) return;
-    // The sample plant's 3D stops drawing while this covers it.
-    useTwinStore.getState().setMapOpen(true);
     useAgent.getState().setOpen(true);
     const stop = pollGrafik();
     const onKey = (e: KeyboardEvent) => {
@@ -53,8 +58,7 @@ export default function GrafikView() {
       stop();
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
-  if (!open) return null;
+  }, []);
   return (
     <div className={clsx('gk-layer', chat && 'has-chat')} lang="ka">
       <Top />

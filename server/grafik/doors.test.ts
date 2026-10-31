@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CompanyStore } from '../company/store';
-import { startCompany } from '../company/api';
 import { parseDoorCommand } from '../company/doors';
 import { GRAFIK_DOORS, catchUp } from './doors';
 import { addGrafik, checkGrafikEvent, importFile, startGrafik } from './api';
@@ -23,8 +22,6 @@ const KMC = '--name KMC --rows "სოკეტი:47,სვეტი 60x60:24,�
 describe('the plant calendar, through the doors (as Claude uses it)', () => {
   const file = join(dir, 'company.db');
   const store = new CompanyStore(file);
-  startCompany(store, '2026-10-01');
-  const companyEvents = store.state().eventCount;
   startGrafik(store, 'zero', '2026-10-30', 'owner');
 
   it('starts from zero with the plant as the questionnaire describes it', () => {
@@ -114,18 +111,13 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     expect(store.grafik().priority).toEqual([]);
   });
 
-  it('keeps everything after a restart, and leaves the sample company alone', () => {
+  it('keeps everything after a restart', () => {
     store.close();
     const again = new CompanyStore(file);
     const g = again.grafik();
     expect(g.projects.map((p) => p.name)).toEqual(['ნიკორა', 'KMC']);
     expect(g.today).toBe('2026-10-31');
     expect(g.extra).toEqual([{ date: '2026-10-31', type: 'purlin', n: 24, why: 'two shifts on Saturday' }]);
-    expect(again.state().eventCount).toBe(companyEvents);
-    expect(again.events().some((e) => e.type.startsWith('grafik.'))).toBe(false);
-    // Starting the sample company again does not touch the calendar.
-    startCompany(again, '2026-11-01');
-    expect(again.grafik().projects).toHaveLength(2);
     again.close();
   });
 });
@@ -189,7 +181,6 @@ describe('the plant calendar from today: the journal', () => {
 describe('grafik-try', () => {
   it('a second beam mold brings Nikora in on time; nothing is saved', () => {
     const store = new CompanyStore(join(dir, 'try.db'));
-    startCompany(store, '2026-10-01');
     startGrafik(store, 'zero', '2026-10-30', 'owner');
     const before = store.grafik().lastEventId;
     const r = door(store, 'pourline grafik-try --buildable nikora --due 2027-07-01 --pace "კოჭი:2"');

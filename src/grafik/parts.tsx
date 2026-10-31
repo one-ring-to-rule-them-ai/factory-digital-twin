@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Check } from 'lucide-react';
 import { grafikPlan, type GrafikProject, type GrafikState } from './model';
-import { formatKa, formatN, lateWords, moveWords } from './words';
+import { formatKa, lateWords, moveWords } from './words';
 import { daysBetween, type DailyPlan } from '@/plan/daily';
 
 /** The plan from today (fresh whenever the state changes; a few milliseconds). */
@@ -42,10 +42,6 @@ export function Moved({ p, plan }: { p: Pick<GrafikProject, 'id' | 'baseline'>; 
     </span>
   );
 }
-
-export const Day = ({ iso, weekday = false, year }: { iso: string | null | undefined; weekday?: boolean; year?: boolean }) => <>{iso ? formatKa(iso, { weekday, year }) : '—'}</>;
-
-export const N = ({ n }: { n: number }) => <>{formatN(n)}</>;
 
 export function Empty({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (

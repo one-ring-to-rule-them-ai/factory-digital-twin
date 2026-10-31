@@ -1,14 +1,13 @@
 /**
  * გეგმა-გრაფიკი: the real plant's calendar. Its own events (type `grafik.*`) in the company's
  * event store; the state is built from them by this pure fold (the same on the server, in the app
- * and in tests), from the newest `grafik.started` on. It does not depend on the simulated company:
- * starting the sample world again leaves it as it is.
+ * and in tests), from the newest `grafik.started` on.
  *
  * Two ways to start: from zero (an empty plant, projects come in one by one) or from today (the
  * plant's journal says what each project still has to cast).
  */
 import { defaultPlant, isTypeId, type RealPlant, type TypeId } from '@/data/realPlant';
-import { addDays, isOff, nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/plan/daily';
+import { nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/plan/daily';
 import type { FlowSetup } from './flow';
 import type { Sequence } from './sequence';
 
@@ -205,9 +204,6 @@ export function nextColor(projects: readonly Pick<GrafikProject, 'color'>[]): st
   return PROJECT_COLORS.find((c) => !projects.some((p) => p.color === c)) ?? PROJECT_COLORS[projects.length % PROJECT_COLORS.length]!;
 }
 
-/** The first working day on or after `iso`. */
-export const workdayFrom = (plant: RealPlant, iso: string) => (isOff(plant, iso) ? nextWorkday(plant, iso) : iso);
-
 function upsert(s: GrafikState, p: ProjectInput): GrafikState {
   const old = s.projects.find((x) => x.id === p.id);
   const next: GrafikProject = { ...p, baseline: old?.baseline ?? p.baseline ?? null, order: old?.order ?? p.order ?? s.projects.reduce((m, x) => Math.max(m, x.order), -1) + 1 };
@@ -359,9 +355,3 @@ export function cleanLine(l: unknown): GrafikLine | null {
   return { type: x.type, mark: String(x.mark ?? '').slice(0, 40), total: Math.max(total, left), left, ...(Number.isFinite(m3) && m3 > 0 ? { m3 } : {}) };
 }
 
-/** Days from `a` up to and including `b`. */
-export function dateRange(a: string, b: string): string[] {
-  const out: string[] = [];
-  for (let d = a; d <= b && out.length < 3700; d = addDays(d, 1)) out.push(d);
-  return out;
-}

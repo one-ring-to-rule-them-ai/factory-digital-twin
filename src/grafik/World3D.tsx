@@ -14,7 +14,7 @@ import clsx from 'clsx';
 import { REAL_HALL } from '@/data/realHall';
 import type { ProjectData } from '@/data/projectData';
 import { typeName, type TypeId } from '@/data/realPlant';
-import { loftGeometry } from '@/scene/site/siteModel';
+import { loftGeometry } from '@/scene/loft';
 import type { Flow, HallMold, SiteInput } from './flow';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
@@ -761,7 +761,7 @@ function Crane({ at, height }: { at: [number, number]; height: number }) {
 function Camera({ view, site }: { view: View; site: SiteInput | null }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera, size } = useThree();
-  // Isometric, as the sample plant: the camera looks down from the south-east; the zoom fits the place.
+  // Isometric: the camera looks down from the south-east; the zoom fits the place.
   const goal = useMemo(() => {
     const iso = (target: THREE.Vector3) => target.clone().add(new THREE.Vector3(300, 300, 300));
     if (view === 'site' && site) {

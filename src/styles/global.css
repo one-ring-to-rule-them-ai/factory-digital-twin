@@ -64,11 +64,6 @@ button {
   inset: 0;
 }
 
-.scene-layer {
-  position: absolute;
-  inset: 0;
-}
-
 /* Overlay: transparent to the pointer except for its panels. */
 .hud {
   position: absolute;

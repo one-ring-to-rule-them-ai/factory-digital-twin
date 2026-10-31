@@ -1,15 +1,11 @@
 /**
  * The chat with Claude and its link to the server (server/agent.ts, /api/agent). The server
  * streams the answer as newline-delimited JSON. When Claude wants to change the company (apply a
- * plan, run days on), an approval card comes in and waits for the user's yes or no. Actions it
- * sends (open a screen, open a draft, read the company again) are carried out here.
+ * add a project, close a day), an approval card comes in and waits for the user's yes or no. Actions it
+ * sends (open a screen, read the state again) are carried out here.
  */
 import { create } from 'zustand';
-import { useTwinStore } from '@/store/useTwinStore';
-import { usePlan } from '@/plan/usePlan';
-import { useCompany } from '@/company/useCompany';
-import { useCompanyUi } from '@/company/useCompanyUi';
-import { useGrafikUi, type GrafikTab } from '@/grafik/useGrafikUi';
+import { useGrafikUi } from '@/grafik/useGrafikUi';
 import { useGrafik } from '@/grafik/useGrafik';
 
 export interface ChatMessage {
@@ -38,60 +34,21 @@ interface AgentState {
 }
 
 type AgentAction =
-  | { type: 'show'; view: string; piece?: { site: string; mark: string }; plan?: string }
-  | { type: 'draft'; planId: string }
+  | { type: 'show'; view: string }
   | { type: 'refresh' };
 
 let seq = 0;
 let abort: AbortController | null = null;
 
-/** What is on screen and who is talking, for Claude. */
+/** What is on screen, for Claude. */
 function context() {
-  const s = useTwinStore.getState();
-  const ui = useCompanyUi.getState().open;
   const g = useGrafikUi.getState();
-  const view = g.open ? `plant calendar (გეგმა-გრაფიკი): ${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.tab}` : ui && typeof ui === 'object' ? `draft:${ui.draft}` : ui === 'new' ? 'new project' : s.planOpen ? 'factory plan' : s.mapOpen ? 'map' : s.place;
-  return { view, who: useCompany.getState().who };
+  return { view: `${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.tab}` };
 }
 
 export function runAction(a: AgentAction) {
-  const twin = useTwinStore.getState();
-  if (a.type === 'refresh') {
-    void useGrafik.getState().load();
-    return void useCompany.getState().load();
-  }
-  if (a.type === 'show' && a.view.startsWith('grafik')) {
-    const tab = a.view.split('-')[1] as GrafikTab | undefined;
-    useGrafikUi.getState().setOpen(true, tab && ['calendar', 'today', '3d', 'projects', 'plant'].includes(tab) ? tab : 'calendar');
-    void useGrafik.getState().load();
-    return;
-  }
-  useGrafikUi.getState().setOpen(false);
-  if (a.type === 'draft') {
-    void useCompany.getState().load().then(() => useCompanyUi.getState().setOpen({ draft: a.planId }));
-    return;
-  }
-  if (a.view === 'draft') {
-    const id = a.plan ?? useCompany.getState().state?.drafts.at(-1)?.planId;
-    if (id) useCompanyUi.getState().setOpen({ draft: id });
-    return;
-  }
-  useCompanyUi.getState().setOpen(null);
-  if (a.view === 'plan' || a.view === 'people') {
-    usePlan.getState().setTab(a.view);
-    twin.setPlanOpen(true);
-  } else if (a.view === 'map') {
-    twin.setPlanOpen(false);
-    twin.setMapOpen(true);
-  } else {
-    twin.setPlanOpen(false);
-    twin.setPlace(a.view === 'factory' ? 'factory' : a.view);
-    if (a.piece) {
-      const def = twin.factory.sites?.find((d) => d.id === a.piece!.site);
-      const i = def?.pieces.findIndex((p) => p.mark.toLowerCase() === a.piece!.mark.toLowerCase()) ?? -1;
-      if (i >= 0) useTwinStore.getState().select({ kind: 'sitePiece', id: `${a.piece.site}:${i}` });
-    }
-  }
+  if (a.type === 'show') useGrafikUi.getState().setTab(a.view.replace(/^grafik-?/, '') || 'calendar');
+  void useGrafik.getState().load();
 }
 
 export const useAgent = create<AgentState>()((set, get) => ({
@@ -171,7 +128,7 @@ export const useAgent = create<AgentState>()((set, get) => ({
             const tail = cut < 0 ? got : got.slice(cut + 2);
             const latin = (tail.match(/[a-zA-Z]/g) ?? []).length;
             const ka = (tail.match(/[ა-ჰ]/g) ?? []).length;
-            if (tail && tail.length < 160 && latin > ka * 2 && useGrafikUi.getState().open) {
+            if (tail && tail.length < 160 && latin > ka * 2) {
               got = cut < 0 ? '' : got.slice(0, cut);
               write({ text: got });
             }
@@ -207,7 +164,6 @@ export const useAgent = create<AgentState>()((set, get) => ({
         messages: s.messages.map((m): ChatMessage => (m.approval && (m.approval.answer === 'ask' || m.approval.answer === 'sending') ? { ...m, approval: { ...m.approval, answer: 'no' } } : m)),
       }));
       abort = null;
-      void useCompany.getState().load();
     }
   },
 }));

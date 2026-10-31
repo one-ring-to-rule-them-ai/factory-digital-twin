@@ -1,0 +1,149 @@
+/* Buttons, type and the frame the app shares. */
+.ui-hud {
+  --top: 52px;
+  --rail-w: 300px;
+  --panel-w: 372px;
+  --status-h: 32px;
+  line-height: 1.35;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+.ui-hud button {
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+}
+.ui-hud button:disabled {
+  cursor: default;
+}
+.ui-hud :focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+.ui-hud time,
+.ui-hud kbd {
+  font-family: var(--mono);
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px !important;
+  border-radius: var(--radius);
+  font-weight: 700;
+  border: 1px solid var(--rule-strong) !important;
+  background: var(--paper) !important;
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+}
+.ui-btn:hover:not(:disabled) {
+  background: var(--paper-2) !important;
+}
+.ui-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.ui-btn:disabled {
+  opacity: 0.45;
+}
+.ui-btn-primary {
+  color: var(--ink) !important;
+  background: var(--orange) !important;
+  border-color: #d55a14 !important;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.14);
+}
+.ui-btn-primary:hover:not(:disabled) {
+  background: #f27a33 !important;
+}
+
+.ui-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  display: grid !important;
+  place-items: center;
+  color: var(--ink-2) !important;
+  border: 1px solid var(--rule) !important;
+  flex: none;
+}
+.ui-icon-btn:hover {
+  background: var(--paper-2) !important;
+  color: var(--ink) !important;
+  border-color: var(--rule-strong) !important;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.ui-hud time {
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+@media (max-width: 1180px) {
+}
+
+.ui-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-right: 12px;
+  border-right: 1px solid var(--rule);
+}
+.ui-brand b {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+@keyframes ui-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes co-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes co-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes co-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes plan-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes plan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -11,13 +11,11 @@ import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { useFlows } from './useFlows';
 import { usePlanOf } from './parts';
-import { formatKa, formatN } from './words';
+import { MONTHS_SHORT, formatKa, formatN } from './words';
 import { STEP_WORDS, sequenceOf, stepOf, stepsIn, zonesOf, type Sequence } from './sequence';
 import { siteSteps } from './zones';
 import type { GrafikState } from './model';
 import type { Flow, SiteInput } from './flow';
-
-const MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
 
 export default function OrderScreen() {
   const s = useGrafik((x) => x.state);
@@ -190,7 +188,7 @@ function Gantt({ site, flow, seq, color }: { site: SiteInput; flow: Flow; seq: S
   const w = (a: number, b: number) => `${(Math.max(1, b - a + 1) / n) * 100}%`;
   const months = useMemo(() => {
     const out: { k: number; label: string }[] = [];
-    flow.dates.slice(0, n).forEach((d, k) => d.endsWith('-01') && out.push({ k, label: MONTHS[Number(d.slice(5, 7)) - 1]! }));
+    flow.dates.slice(0, n).forEach((d, k) => d.endsWith('-01') && out.push({ k, label: MONTHS_SHORT[Number(d.slice(5, 7)) - 1]! }));
     return out;
   }, [flow.dates, n]);
   let zone = -1;

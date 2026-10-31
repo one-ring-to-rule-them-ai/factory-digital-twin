@@ -6,7 +6,7 @@
  * (more cast than planned): what is left is counted per mark, never below zero; rows the app
  * cannot read are listed, not dropped quietly.
  */
-import { isTypeId, typeOfMark, typeName, TYPE_IDS, type TypeId } from '@/data/realPlant';
+import { isTypeId, typeOfMark, TYPE_IDS, type TypeId } from '@/data/realPlant';
 import { addDays, daysBetween, weekday } from '@/plan/daily';
 import type { GrafikLine, JournalInfo } from '@/grafik/model';
 import { cellNumber, cellText, type CellValue, type Sheet } from './sheet';
@@ -169,9 +169,3 @@ export function paceOf(facts: readonly JournalFact[], lastDate: string | null, w
   return { pace, most };
 }
 
-/** "სვეტი 72, გრძივი 756" for a project's lines (what is left). */
-export const linesText = (lines: readonly GrafikLine[]) => {
-  const m = new Map<TypeId, number>();
-  for (const l of lines) if (l.left > 0) m.set(l.type, (m.get(l.type) ?? 0) + l.left);
-  return [...m].map(([t, n]) => `${typeName(t)} ${n}`).join(', ');
-};

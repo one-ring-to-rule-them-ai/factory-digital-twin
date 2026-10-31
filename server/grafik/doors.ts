@@ -108,7 +108,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
       const s = state(store);
       const plan = grafikPlan(s);
       return {
-        what: "The real plant's calendar, from the plant's own numbers (not the simulated sample plant).",
+        what: "The real plant's calendar, from the plant's own numbers.",
         mode: s.started?.mode === 'today' ? "from today's state (the journal)" : 'from zero',
         today: d(s.today),
         plantPerDay: Object.fromEntries(TYPE_IDS.filter((t) => typeById[t].inPlant).map((t) => [typeName(t), s.plant.rates[t] ?? 0])),

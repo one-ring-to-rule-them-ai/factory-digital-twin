@@ -2,7 +2,6 @@
 import { create } from 'zustand';
 
 export type GrafikTab = 'map' | 'factory' | 'site' | 'calendar' | 'plant';
-export const GRAFIK_TABS: readonly GrafikTab[] = ['map', 'factory', 'site', 'calendar', 'plant'];
 
 export type GrafikDialog =
   | { kind: 'add' }
@@ -12,7 +11,6 @@ export type GrafikDialog =
   | null;
 
 interface GrafikUi {
-  open: boolean;
   tab: GrafikTab;
   dialog: GrafikDialog;
   /** A project picked on the calendar: its cells stand out, and the site view shows its site. */
@@ -20,7 +18,6 @@ interface GrafikUi {
   /** The plan's screen: the orders, the casting calendar, today. */
   plan: 'order' | 'calendar' | 'today';
   setPlan(p: GrafikUi['plan']): void;
-  setOpen(open: boolean, tab?: string): void;
   setTab(tab: string): void;
   setDialog(d: GrafikDialog): void;
   setFocus(id: string | null): void;
@@ -35,13 +32,11 @@ export function tabOf(name: string | undefined): GrafikTab {
   return 'map';
 }
 
-/** The real plant is the app; ?view=sample opens the old sample plant instead. */
+/** A link to one screen: ?view=grafik-site. */
 const fromUrl = () => {
-  if (typeof window === 'undefined') return { open: true, tab: 'map' as GrafikTab };
+  if (typeof window === 'undefined') return { tab: 'map' as GrafikTab };
   const v = new URLSearchParams(window.location.search).get('view') ?? '';
-  if (v === 'sample') return { open: false, tab: 'map' as GrafikTab };
-  const m = /^grafik(?:-([a-z0-9]+))?$/.exec(v);
-  return { open: true, tab: tabOf(m?.[1]) };
+  return { tab: tabOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]) };
 };
 
 export const useGrafikUi = create<GrafikUi>()((set) => ({
@@ -50,7 +45,6 @@ export const useGrafikUi = create<GrafikUi>()((set) => ({
   focus: null,
   plan: 'calendar',
   setPlan: (plan) => set({ plan }),
-  setOpen: (open, tab) => set((s) => ({ open, tab: tab ? tabOf(tab) : s.tab, dialog: open ? s.dialog : null })),
   setTab: (tab) => set({ tab: tabOf(tab) }),
   setDialog: (dialog) => set({ dialog }),
   setFocus: (focus) => set({ focus }),

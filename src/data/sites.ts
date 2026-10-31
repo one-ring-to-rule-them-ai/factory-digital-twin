@@ -1,55 +1,12 @@
-/**
- * Building sites the twin follows: two real precast buildings (Movie Studio, Maxima) erected from
- * the plant's pieces. Their piece lists come from the read-only design export (projectData.ts);
- * the site's crane, crew and pacing are sample values.
- *
- * `plantWithSites` is the sample plant with these two sites: their precast pieces join the
- * production plan, trucks deliver them, and each site erects them in a valid order.
- */
+/** A building site from a Buildable export: its pieces, zones and the order they go up in. */
 import type {
-  FactoryDef,
   PieceType,
-  ProjectDef,
   SiteDef,
   SitePieceDef,
   SitePieceKind,
   SitePieceSource,
 } from '@/types/factory';
-import { projectData, type ProjectData } from './projectData';
-import { samplePlant } from './samplePlant';
-
-/** Plain names of the piece kinds. */
-export const sitePieceLabel: Record<SitePieceKind, string> = {
-  footing: 'Footing',
-  column: 'Column',
-  groundBeam: 'Ground beam',
-  beam: 'Beam',
-  roofBeam: 'Roof beam',
-  gutter: 'Gutter beam',
-  purlin: 'Purlin',
-  wall: 'Wall',
-  slab: 'Ground slab',
-  girt: 'Steel girt',
-  steelColumn: 'Steel column',
-  steelBeam: 'Steel beam',
-  plate: 'Steel plate',
-};
-
-export const sitePiecePlural: Record<SitePieceKind, string> = {
-  footing: 'footings',
-  column: 'columns',
-  groundBeam: 'ground beams',
-  beam: 'beams',
-  roofBeam: 'roof beams',
-  gutter: 'gutter beams',
-  purlin: 'purlins',
-  wall: 'walls',
-  slab: 'ground slabs',
-  girt: 'steel girts',
-  steelColumn: 'steel columns',
-  steelBeam: 'steel beams',
-  plate: 'steel plates',
-};
+import type { ProjectData } from './projectData';
 
 /** Erection rank: lower kinds go up first (used to break ties in the erection order). */
 export const KIND_RANK: Record<SitePieceKind, number> = {
@@ -80,17 +37,6 @@ export const FACTORY_TYPE: Partial<Record<SitePieceKind, PieceType>> = {
   roofBeam: 'beam',
   gutter: 'beam',
   purlin: 'hollowCoreSlab',
-};
-
-/** The mold a precast kind is cast in, in plain words (footings use the special stair & box molds). */
-export const SITE_MOLD_WORDS: Partial<Record<SitePieceKind, string>> = {
-  footing: 'Special mold (stair & box)',
-  column: 'Column mold',
-  groundBeam: 'Beam mold',
-  beam: 'Beam mold',
-  roofBeam: 'Beam mold',
-  gutter: 'Beam mold',
-  purlin: 'Long-line slab bed',
 };
 
 export const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
@@ -138,15 +84,6 @@ export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'z
   }
   if (out.length !== n) throw new Error('Pieces rest on each other in a loop; no erection order exists');
   return out;
-}
-
-/**
- * Bay by bay: a valid erection order in which each bay goes up whole (its footings, columns, beams,
- * roof) before the next bay starts, as a precast frame usually goes up on site. The same "rests on"
- * rule as erectionOrder; only the preference changes (bay first, then the step).
- */
-export function erectionByBay(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'zone' | 'kind'>[]): number[] {
-  return erectionBy(pieces, (i) => pieces[i]!.zone * 1000 + KIND_RANK[pieces[i]!.kind]);
 }
 
 /**
@@ -221,12 +158,6 @@ function sourceOf(p: ProjectData['pieces'][number]): SitePieceSource {
   return 'factory';
 }
 
-export function buildSite(slug: string, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
-  const d = projectData[slug];
-  if (!d) throw new Error(`No project data for ${slug}`);
-  return buildSiteFrom(slug, d, opts);
-}
-
 /** A site from a design export that may not be in projectData (a project loaded on demand: Nikora). */
 export function buildSiteFrom(slug: string, d: ProjectData, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
   const index = new Map(d.pieces.map((p, i) => [p.id, i]));
@@ -267,29 +198,3 @@ export function buildSiteFrom(slug: string, d: ProjectData, opts: { name?: strin
     before: opts.before,
   };
 }
-
-export const SITE_PROJECTS: ProjectDef[] = [
-  { id: 'site-movie-studio', name: 'Movie Studio', site: 'Site · 18 km', travelMinutes: 40, siteId: 'movie-studio' },
-  { id: 'site-maxima', name: 'Maxima', site: 'Site · 12 km', travelMinutes: 30, siteId: 'maxima' },
-];
-
-/** The two sites as the live app runs them: Movie Studio well under way, Maxima just started. */
-export const sampleSites: SiteDef[] = [
-  buildSite('movie-studio', { projectId: 'site-movie-studio', before: { installed: 150, delivered: 14 } }),
-  buildSite('maxima', { projectId: 'site-maxima', before: { installed: 36, delivered: 10 } }),
-];
-
-/** The sample plant with the two building sites. */
-export const plantWithSites: FactoryDef = {
-  ...samplePlant,
-  projects: [...samplePlant.projects, ...SITE_PROJECTS],
-  sites: sampleSites,
-};
-
-/** The same plant and sites with both buildings starting from an empty site (the "build from zero" demo). */
-export const plantFromZero: FactoryDef = {
-  ...plantWithSites,
-  sites: sampleSites.map((s) => ({ ...s, before: undefined })),
-};
-
-export const siteById = (f: FactoryDef, id: string) => f.sites?.find((s) => s.id === id);

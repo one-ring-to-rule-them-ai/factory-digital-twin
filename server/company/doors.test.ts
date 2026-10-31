@@ -3,11 +3,11 @@ import { parseDoorCommand, plainCommand } from './doors';
 
 describe('doors from Bash', () => {
   it('parses a door with arguments and flags, quotes kept whole', () => {
-    expect(parseDoorCommand('pourline add-project maxima --date 2026-12-04 --why "the customer asked; by phone"')).toEqual({
-      door: 'add-project',
-      input: { args: ['maxima'], flags: { date: '2026-12-04', why: 'the customer asked; by phone' } },
+    expect(parseDoorCommand('pourline grafik-add nikora --date 2026-12-04 --why "the customer asked; by phone"')).toEqual({
+      door: 'grafik-add',
+      input: { args: ['nikora'], flags: { date: '2026-12-04', why: 'the customer asked; by phone' } },
     });
-    expect(parseDoorCommand("pourline simulate 3 --why='run on'")?.input).toEqual({ args: ['3'], flags: { why: 'run on' } });
+    expect(parseDoorCommand("pourline grafik-day 3 --why='run on'")?.input).toEqual({ args: ['3'], flags: { why: 'run on' } });
     expect(parseDoorCommand('pourline')?.door).toBe('help');
   });
   it('refuses anything that would run something else', () => {

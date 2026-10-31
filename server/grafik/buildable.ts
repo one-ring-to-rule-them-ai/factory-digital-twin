@@ -13,7 +13,7 @@ import { DEFAULT_SEQUENCE, sequenceOrder, zonesOf, type Sequence } from '@/grafi
 import { typeById, typeOfBuildable, type TypeId } from '@/data/realPlant';
 import type { GrafikLine } from '@/grafik/model';
 
-/** The client's two real projects (Maxima and Movie Studio were the sample plant's). */
+/** The client's two real projects, and the older version of one. */
 export const BUILDABLE: Record<string, ProjectData> = {
   ponichala: ponichalaJson as unknown as ProjectData,
   nikora: nikoraJson as unknown as ProjectData,

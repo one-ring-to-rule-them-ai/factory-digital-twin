@@ -15,7 +15,7 @@ import { useGrafikUi } from './useGrafikUi';
 import { useGrafikTime } from './time';
 import { formatN } from './words';
 import type { Flows } from './useFlows';
-import '@/map/map.css';
+import './map.css';
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 

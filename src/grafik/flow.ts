@@ -29,7 +29,7 @@ export interface FlowSetup {
   laydown: number;
 }
 
-/** Our assumptions until the plant tells us (the crane's minutes are the sample site's). */
+/** Our assumptions until the plant tells us (the crane's minutes too). */
 export const DEFAULT_SETUP: FlowSetup = {
   molds: { truss: { count: 2, slots: 1 }, gutter: { count: 2, slots: 1 }, purlin: { count: 2, slots: 6 }, tt: { count: 2, slots: 1 }, beam: { count: 1, slots: 1 }, slab: { count: 1, slots: 1 } },
   trucks: { count: 3, tonnes: 45, tripsPerDay: 2 },
@@ -500,6 +500,3 @@ export function buildFlows(s: GrafikState, plan: DailyPlan, setup: FlowSetup, si
   const share = Math.ceil((setup.trucks.count * setup.trucks.tripsPerDay) / Math.max(1, ordered.length));
   return new Map(ordered.map((site, i) => [site.project, { site, flow: buildFlow(s, plan, setup, site, taken, i < ordered.length - 1 ? share : undefined) }]));
 }
-
-/** The day index of an ISO date in a flow (clamped). */
-export const dayIndex = (f: Flow, iso: string) => Math.max(0, Math.min(f.dates.length - 1, f.dates.indexOf(iso) >= 0 ? f.dates.indexOf(iso) : 0));

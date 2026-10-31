@@ -1,5 +1,5 @@
 /**
- * The look of the places, in the style of the sample plant's 3D (flat-shaded low-poly, warm
+ * The look of the places, in one style (flat-shaded low-poly, warm
  * concrete, safety yellow): the plant's hall walls of precast panels, its overhead crane, the
  * concrete plant's silos, the site's fence and cabins, and trees around both. Scenery only: what
  * is cast, stored, carried and put up is drawn by World3D from the flow.
