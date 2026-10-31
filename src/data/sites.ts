@@ -1,55 +1,12 @@
-/**
- * Building sites the twin follows: two real precast buildings (Movie Studio, Maxima) erected from
- * the plant's pieces. Their piece lists come from the read-only design export (projectData.ts);
- * the site's crane, crew and pacing are sample values.
- *
- * `plantWithSites` is the sample plant with these two sites: their precast pieces join the
- * production plan, trucks deliver them, and each site erects them in a valid order.
- */
+/** A building site from a Buildable export: its pieces, zones and the order they go up in. */
 import type {
-  FactoryDef,
   PieceType,
-  ProjectDef,
   SiteDef,
   SitePieceDef,
   SitePieceKind,
   SitePieceSource,
 } from '@/types/factory';
-import { projectData, type ProjectData } from './projectData';
-import { samplePlant } from './samplePlant';
-
-/** Plain names of the piece kinds. */
-export const sitePieceLabel: Record<SitePieceKind, string> = {
-  footing: 'Footing',
-  column: 'Column',
-  groundBeam: 'Ground beam',
-  beam: 'Beam',
-  roofBeam: 'Roof beam',
-  gutter: 'Gutter beam',
-  purlin: 'Purlin',
-  wall: 'Wall',
-  slab: 'Ground slab',
-  girt: 'Steel girt',
-  steelColumn: 'Steel column',
-  steelBeam: 'Steel beam',
-  plate: 'Steel plate',
-};
-
-export const sitePiecePlural: Record<SitePieceKind, string> = {
-  footing: 'footings',
-  column: 'columns',
-  groundBeam: 'ground beams',
-  beam: 'beams',
-  roofBeam: 'roof beams',
-  gutter: 'gutter beams',
-  purlin: 'purlins',
-  wall: 'walls',
-  slab: 'ground slabs',
-  girt: 'steel girts',
-  steelColumn: 'steel columns',
-  steelBeam: 'steel beams',
-  plate: 'steel plates',
-};
+import type { ProjectData } from './projectData';
 
 /** Erection rank: lower kinds go up first (used to break ties in the erection order). */
 export const KIND_RANK: Record<SitePieceKind, number> = {
@@ -82,18 +39,7 @@ export const FACTORY_TYPE: Partial<Record<SitePieceKind, PieceType>> = {
   purlin: 'hollowCoreSlab',
 };
 
-/** The mold a precast kind is cast in, in plain words (footings use the special stair & box molds). */
-export const SITE_MOLD_WORDS: Partial<Record<SitePieceKind, string>> = {
-  footing: 'Special mold (stair & box)',
-  column: 'Column mold',
-  groundBeam: 'Beam mold',
-  beam: 'Beam mold',
-  roofBeam: 'Beam mold',
-  gutter: 'Beam mold',
-  purlin: 'Long-line slab bed',
-};
-
-const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
+export const LIFT_MINUTES: SiteDef['crane']['liftMinutes'] = {
   default: 30,
   footing: 40,
   column: 45,
@@ -140,6 +86,57 @@ export function erectionOrder(pieces: readonly Pick<SitePieceDef, 'restsOn' | 'z
   return out;
 }
 
+/**
+ * A valid erection order (a piece only after everything it rests on) that, among the pieces free
+ * to go up, always takes the one with the lowest key (ties: the lower index).
+ */
+export function erectionBy(pieces: readonly Pick<SitePieceDef, 'restsOn'>[], key: (i: number) => number): number[] {
+  const n = pieces.length;
+  const waitingOn = pieces.map((p) => new Set(p.restsOn).size);
+  const carries: number[][] = pieces.map(() => []);
+  pieces.forEach((p, i) => new Set(p.restsOn).forEach((s) => carries[s]!.push(i)));
+  const keys = Array.from({ length: n }, (_, i) => key(i));
+  // A small binary heap keyed by (key, index).
+  const heap: number[] = [];
+  const less = (a: number, b: number) => keys[a]! < keys[b]! || (keys[a] === keys[b] && a < b);
+  const push = (i: number) => {
+    heap.push(i);
+    for (let c = heap.length - 1; c > 0; ) {
+      const p = (c - 1) >> 1;
+      if (!less(heap[c]!, heap[p]!)) break;
+      [heap[c], heap[p]] = [heap[p]!, heap[c]!];
+      c = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]!;
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let c = 0; ; ) {
+        const l = 2 * c + 1;
+        const r = l + 1;
+        let m = c;
+        if (l < heap.length && less(heap[l]!, heap[m]!)) m = l;
+        if (r < heap.length && less(heap[r]!, heap[m]!)) m = r;
+        if (m === c) break;
+        [heap[c], heap[m]] = [heap[m]!, heap[c]!];
+        c = m;
+      }
+    }
+    return top;
+  };
+  for (let i = 0; i < n; i++) if (waitingOn[i] === 0) push(i);
+  const out: number[] = [];
+  while (heap.length) {
+    const i = pop();
+    out.push(i);
+    for (const c of carries[i]!) if (--waitingOn[c]! === 0) push(c);
+  }
+  if (out.length !== n) throw new Error('Pieces rest on each other in a loop; no erection order exists');
+  return out;
+}
+
 /** Bays along the building's long side, from its grid. */
 function zonesOf(d: ProjectData) {
   const along = d.bounds[3] - d.bounds[0] >= d.bounds[4] - d.bounds[1] ? 'x' : 'y';
@@ -161,9 +158,8 @@ function sourceOf(p: ProjectData['pieces'][number]): SitePieceSource {
   return 'factory';
 }
 
-export function buildSite(slug: string, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
-  const d = projectData[slug];
-  if (!d) throw new Error(`No project data for ${slug}`);
+/** A site from a design export that may not be in projectData (a project loaded on demand: Nikora). */
+export function buildSiteFrom(slug: string, d: ProjectData, opts: { name?: string; projectId: string; before?: SiteDef['before'] }): SiteDef {
   const index = new Map(d.pieces.map((p, i) => [p.id, i]));
   const shapes = new Map(d.shapes.map((s) => [s.id, s]));
   const { zones, zoneOf } = zonesOf(d);
@@ -202,29 +198,3 @@ export function buildSite(slug: string, opts: { name?: string; projectId: string
     before: opts.before,
   };
 }
-
-export const SITE_PROJECTS: ProjectDef[] = [
-  { id: 'site-movie-studio', name: 'Movie Studio', site: 'Site · 18 km', travelMinutes: 40, siteId: 'movie-studio' },
-  { id: 'site-maxima', name: 'Maxima', site: 'Site · 12 km', travelMinutes: 30, siteId: 'maxima' },
-];
-
-/** The two sites as the live app runs them: Movie Studio well under way, Maxima just started. */
-export const sampleSites: SiteDef[] = [
-  buildSite('movie-studio', { projectId: 'site-movie-studio', before: { installed: 150, delivered: 14 } }),
-  buildSite('maxima', { projectId: 'site-maxima', before: { installed: 36, delivered: 10 } }),
-];
-
-/** The sample plant with the two building sites. */
-export const plantWithSites: FactoryDef = {
-  ...samplePlant,
-  projects: [...samplePlant.projects, ...SITE_PROJECTS],
-  sites: sampleSites,
-};
-
-/** The same plant and sites with both buildings starting from an empty site (the "build from zero" demo). */
-export const plantFromZero: FactoryDef = {
-  ...plantWithSites,
-  sites: sampleSites.map((s) => ({ ...s, before: undefined })),
-};
-
-export const siteById = (f: FactoryDef, id: string) => f.sites?.find((s) => s.id === id);

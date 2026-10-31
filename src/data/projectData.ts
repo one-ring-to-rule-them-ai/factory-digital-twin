@@ -1,9 +1,7 @@
 /**
- * The two real precast buildings exported read-only from Buildable (see projects/README.md).
+ * The shape of a real precast building exported read-only from Buildable (see projects/README.md).
  * Units: metres, z up, x / y in plan as in the design.
  */
-import movieStudioJson from './projects/movie-studio.json';
-import maximaJson from './projects/maxima.json';
 import type { SitePieceKind } from '@/types/factory';
 
 export interface ProjectShape {
@@ -46,8 +44,3 @@ export interface ProjectData {
   shapes: ProjectShape[];
   pieces: ProjectPiece[];
 }
-
-export const projectData: Record<string, ProjectData> = {
-  'movie-studio': movieStudioJson as unknown as ProjectData,
-  maxima: maximaJson as unknown as ProjectData,
-};

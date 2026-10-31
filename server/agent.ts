@@ -6,14 +6,14 @@
  * anything in the repo; it changes the company only through the doors, and every door that changes
  * it asks the user for approval in the chat first.
  *
- * POST /api/agent  { message, sessionId?, context: { view, who } }
+ * POST /api/agent  { message, sessionId?, context: { view } }
  *   -> newline-delimited JSON events:
  *      { t: 'session', id }        the conversation id (send it back to continue)
  *      { t: 'text', d }            a piece of the answer
- *      { t: 'tool', label }        what Claude is doing now ("Trying it in the simulator")
+ *      { t: 'tool', label }        what Claude is doing now
  *      { t: 'approve', id, title, detail? }   Claude wants to change the company: answer it
  *      { t: 'approved', id, allow }           the answer
- *      { t: 'action', action }     something for the app (open a screen or a draft, read the state again)
+ *      { t: 'action', action }     something for the app (open a screen, read the state again)
  *      { t: 'error', message }     and { t: 'done' }
  * POST /api/agent/answer { id, allow }   the user's answer to an approval
  *
@@ -25,11 +25,11 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { CompanyStore } from './company/store';
-import { handleCompany, startCompany } from './company/api';
-import { CompanyWorld } from './company/companyWorld';
-import { defaultSimulate } from './company/runner';
-import { DOORS, moldCode, parseDoorCommand } from './company/doors';
-import { dateOfDay, formatDate, worldDay } from '@/company/model';
+import { handleCompany } from './company/api';
+import { DOORS, parseDoorCommand } from './company/doors';
+import { GRAFIK_LABELS, grafikApproval } from './grafik/doors';
+import { grafikPlan } from '@/grafik/model';
+import { formatKa } from '@/grafik/words';
 
 const PORT = Number(process.env.AGENT_PORT ?? 8787);
 const MODEL = process.env.AGENT_MODEL ?? 'claude-opus-5-5';
@@ -41,78 +41,58 @@ const DB_FILE = process.env.POURLINE_DB ?? join(homedir(), '.pourline', 'company
 const APPROVAL_MS = 10 * 60_000;
 
 export interface AgentContext {
-  /** What is on screen: 'plan', 'map', 'factory', a site id, or 'draft:<planId>'. */
+  /** What is on screen. */
   view: string;
-  /** Who is talking: the owner or the planner. */
-  who: 'owner' | 'planner';
 }
 
 export type AgentAction =
-  | { type: 'show'; view: string; piece?: { site: string; mark: string }; plan?: string }
-  | { type: 'draft'; planId: string }
+  | { type: 'show'; view: string }
   | { type: 'refresh' };
 
 /** Approvals waiting for the user, by id. */
 const pending = new Map<string, (allow: boolean) => void>();
 
 const LABELS: Record<string, string> = {
-  help: 'Looking at the doors',
-  state: 'Reading the company',
-  projects: 'Looking at Buildable',
-  plan: 'Reading the plan',
-  day: 'Looking at the day',
-  find: 'Looking up pieces',
-  molds: 'Looking at the molds',
-  events: 'Reading what happened',
-  'add-project': 'Trying it in the simulator',
-  replan: 'Planning again',
-  'break-mold': 'Planning around the broken mold',
-  'fix-mold': 'Planning with the mold back',
-  apply: 'Putting the plan in use',
-  discard: 'Dropping the draft',
-  simulate: 'Running the days',
-  show: 'Opening the screen',
+  help: 'კარებს ვათვალიერებ',
+  show: 'ეკრანს ვხსნი',
+  ...GRAFIK_LABELS,
 };
 
-const APPEND = `You are Claude inside Pourline: the head and the planner of a construction company's digital twin (a precast concrete plant and its building sites). You talk with the company's owner or planner in a chat panel next to the app's screens.
+const APPEND = `You are Claude inside Pourline: the planner of a precast concrete company (one real plant and its building sites), next to the app in a chat panel. You talk with the plant manager, the site foreman or the owner. Language: every word you write is in Georgian, always, even for a two-word message and even though doors, ids and this text are in English. Never write English: not a word, not a heading, not "options" or "finishes" (marks, like P-1, stay as they are). Answer plain and short (1 to 4 sentences; a short list only when it helps; no tables, no headings, no "> " quote lines: a letter is plain lines). Dates like „პარ, 30 ოქტ“.
 
-How to talk: plain words, short sentences, no jargon, no tables, no headings. Answer in 1 to 5 sentences unless asked for more; a short list only when it helps. English is not the user's first language. Dates as "Tue 1 Dec".
+The world: projects come from Buildable (the design tool; read-only exports: ფონიჭალა = ponichala, ნიკორა = nikora), each with its building site. The plant is the client's real plant: their hall and molds (12 column molds M1–M12 by section and length, ფახვერკი F1 with 4 grooves, sockets S1–S4), their pieces a day per type (სოკეტი 3, სვეტი 3, ფერმა 2, წყალმიმღები 2, გრძივი 12, ფახვერკი 4, TT 2; კოჭი and ფილა are our guess, 1), Sunday off. The plan is by days. Molds their layout does not have, trucks and the site crane are assumptions: say so when they decide a date.
 
-The company works through doors: run them with Bash, exactly as \`pourline <door> [args] [--flags]\` (one command, no pipes, no cd). They answer in JSON. \`pourline help\` lists them. Reading doors are free; doors that change the company (apply, discard, simulate) are shown to the user to approve first, so say in one line what you are about to do and why, and pass --why "<short reason>". Every change is recorded with who (you) and why.
-Doors: state (start here: today, projects, plan in use, drafts, broken molds) · projects (what can come in from Buildable) · plan [id] · day [N|date|today|tomorrow] · find <mark> [--site] [--type] · molds · events [--days N] · add-project <maxima|movie-studio> [--date YYYY-MM-DD] (a "what if we take it" draft) · replan [--first <project>] (a draft from today; --first puts that project first) · break-mold <code like CM-02> (a draft with that mold out of service) · fix-mold <code> (a draft with it back) · apply <planId> · discard <planId> · simulate <days> (test mode: the simulator runs the world on) · show <plan|people|map|factory|maxima|movie-studio|draft> [--mark C1] [--plan planId].
+You work through doors: run them with Bash exactly as \`pourline <door> [args] [--flags]\` (one command, no pipes, no cd); they answer JSON. Reading doors are free. Doors that change things ask the user first in the chat: say in one line what you will do and why, pass --why "<short reason>". Never change anything without the user's yes.
+Doors: grafik (start here: today, paces, projects, finish, late, what decides each date) · grafik-buildable (projects that can come in) · grafik-journal (what their own casting journal files/ჩასხმები.xlsx says: real pace per type against their numbers, idle days, months) · grafik-day [today|tomorrow|date] · grafik-whatif --buildable <id> [--due date] (what a new project does: its finish, who moves; changes nothing) · grafik-add --buildable <id> [--due date] (asks) · grafik-due <project> <date|none> (asks) · grafik-done [--missed "ფონიჭალა/სვეტი:1:მასალა"] (closes today with what was not cast and why: ნახაზი, დენი, მასალა, სხვა; asks) · grafik-try [--pace "კოჭი:2"] [--sundays work] [--buildable <id> --due date] (try a way: a second mold = double that pace, Sundays; every project's finish now and with it; changes nothing) · grafik-plant [--pace] [--sundays work|off] (keep such a change; asks) · grafik-site-done <project> --up N [--missed M --reason ქარი] (the site's evening: pieces up today, planned ones held up and why; asks) · grafik-catchup (ways to win back lost days with their effect) · grafik-extra --date --type --n (extra work on a day; asks) · grafik-site [project] [--trucks N] [--crane-hours H] [--yard-days D] (the site: when first, half, all pieces are up; crane and trucks; yard) · grafik-zones [project] (the site's plan by place: work zones by grid axes, when each starts and ends) · grafik-review [--days 14] (the morning review in facts: late projects, idle molds ahead, the yard's fullest, crane waits) · grafik-drawing <project> --other <buildable id> (a drawing change: marks added, removed, changed, renamed, and which are cast already; ponichala-a is an earlier version of Ponichala) · grafik-revise <project> --to <id> (take that version; asks) · grafik-sequence <project> [--by zone|step] [--zones N] [--from start|end] [--steps "საძირკველი,სვეტი,კოჭი"] (the order the site goes up in, and so the plant casts; asks) · grafik-priority "ნიკორა,ფონიჭალა"|none (which project the plant casts first; asks) · grafik-start [--date] (start again from zero; asks) · show grafik | grafik-3d | grafik-projects | grafik-plant (bring up the screen that helps).
 
-What is real: the two projects (Maxima, Movie Studio) come from Buildable, the design tool: real pieces, shapes, weights, what rests on what. The plant (molds, curing, shifts, trucks), the site crane and crew, customer dates and locations are sample numbers: say so when it matters. Today the simulator plays the real world (test mode): no real reports yet.
-How you plan: the calculator (a program) works out the exact day-by-day plan in the simulation (make: each mold each day; deliver: each truck's trips; assemble: each crane's pieces in a valid order). You know the situation, try options as drafts, choose, explain and ask. A plan starts from where the factory is today; nothing already made is lost. Projects already in keep their plan; a new one is fitted in around them.
 Rules:
-- Every number you give comes from a door. Never guess. Read \`pourline state\` before talking about the company.
-- What-ifs are drafts (add-project, replan, break-mold). Show the draft (the app opens it), say what it does to each project's date, then ask. Run apply only when the user says yes to that draft. Never apply on your own.
-- When the user says a project comes in: add-project. When a mold breaks: break-mold with its code. To let time run (test mode): simulate N days, after the user asks for it.
-- Use show to bring up the screen that helps (the factory plan, a site, a piece, a draft).
-- You may read the code and data in this repo (Read, Grep, Glob) to explain how something works; you do not change code or files here.
-- If the doors cannot answer something, say so briefly.`;
+- Every number comes from a door or a file you read. Never guess.
+- Right after a project comes in, its plan is set first: the order the site goes up in (grafik-sequence: steps, zones, from which end) and where it stands among the projects at the plant (grafik-priority). Ask the user for these two in one short question with the usual order as the default (საძირკველი → სვეტი → კოჭი → …, 4 ზონა, ზონა-ზონა).
+- A new project: grafik-whatif first. Say when it finishes, how late against its date, what decides the date (which molds), and who else moves; offer 2 or 3 concrete ways (a second mold, Sundays, extra work on days) each checked with grafik-try, with its finish and who moves; then ask. grafik-add only after yes. If the user already said to take it („ავიღოთ“, „კი“), say the what-if in two sentences and run grafik-add right away: its approval card is the question. When the project comes with a plant change (a second mold, Sundays), run grafik-plant first and grafik-add after it, so the project's first plan has the change.
+- The site foreman reports (\"8-დან 6 დავამონტაჟეთ, 2 ვერ: ქარი\"): grafik-site-done with up and missed; say what it does to the site's end (grafik-site before/after).
+- Something went wrong today: grafik-done with what was missed and why, then grafik-catchup; offer the best way, set it only after yes.
+- Morning review (დილის მიმოხილვა): grafik-review, then at most 3 points, the most costly first, each one line with its number and one thing to do (checked with grafik-try or grafik-site flags when it moves a date).
+- Answer only with what the user should read: no notes to yourself. Ways to choose from are a short "- " list, one line each, with the date in that line; never a table. Say each thing once.
+- When you notice a risk (late project, molds idle, yard filling, crane waiting), say it briefly with one thing to do.
+- You may read the repo's files (Read, Grep, Glob), the client's files in files/ too; you do not change code or files.`;
 
 function contextLine(store: CompanyStore, ctx: AgentContext): string {
-  const s = store.state();
-  const today = s.started ? formatDate(dateOfDay(s.started.startDate, worldDay(s.now))) : 'not started';
-  const projects = s.projects.map((p) => p.name).join(', ') || 'none yet';
-  const drafts = s.drafts.map((d) => `${d.label} (${d.planId})`).join('; ') || 'none';
-  return `Talking with: the ${ctx.who}. Today: ${today} (day ${worldDay(s.now)}). Projects: ${projects}. Drafts waiting: ${drafts}. Broken molds: ${s.broken.map(moldCode).join(', ') || 'none'}. On screen: ${ctx.view}.`;
+  const g = store.grafik();
+  const gp = g.started ? grafikPlan(g) : null;
+  const cal = g.started
+    ? `Plant calendar (გეგმა-გრაფიკი): today ${formatKa(g.today, { weekday: true, year: true })}; projects: ${g.projects.map((p) => `${p.name} (finish ${gp?.projects[p.id]?.finish ? formatKa(gp.projects[p.id]!.finish!, { year: true }) : '—'})`).join(', ') || 'none yet'}.`
+    : 'Plant calendar: not started.';
+  return `${cal} On screen: ${ctx.view}.`;
 }
 
 /** What the user is asked to approve for a door that changes the company. */
 function approvalOf(store: CompanyStore, door: string, args: string[], flags: Record<string, string>): { title: string; detail?: string } {
   const why = flags.why;
-  if (door === 'apply') {
-    const d = store.state().drafts.find((x) => x.planId === args[0]);
-    return { title: `Use this plan: ${d?.label ?? args[0]}`, detail: why ?? d?.why };
-  }
-  if (door === 'discard') {
-    const d = store.state().drafts.find((x) => x.planId === args[0]);
-    return { title: `Drop the draft: ${d?.label ?? args[0]}`, detail: why };
-  }
-  if (door === 'simulate') {
-    const n = Number(args[0] ?? 1);
-    return { title: `Run the factory and the sites ${n} ${n === 1 ? 'day' : 'days'} on (simulator)`, detail: why };
+  try {
+    const g = grafikApproval(store, door, args, flags);
+    if (g) return g;
+  } catch {
+    // an unknown project: the door itself will say so
   }
   return { title: `pourline ${[door, ...args].join(' ')}`, detail: why };
 }
@@ -130,14 +110,10 @@ export async function runTurn(
     if (name === 'Bash') {
       const cmd = String((toolInput as { command?: unknown }).command ?? '');
       const parsed = parseDoorCommand(cmd);
-      if (!parsed) return { behavior: 'deny', message: 'Here Bash runs only Pourline doors: one command like `pourline state` (no pipes, no cd). See `pourline help`.' };
+      if (!parsed) return { behavior: 'deny', message: 'Here Bash runs only Pourline doors: one command like `pourline grafik` (no pipes, no cd). See `pourline help`.' };
       const door = DOORS[parsed.door];
       send({ t: 'tool', label: LABELS[parsed.door] ?? 'Working' });
-      if (parsed.door === 'show') {
-        const view = parsed.input.args[0] ?? 'map';
-        const site = parsed.input.flags.site ?? (view === 'maxima' || view === 'movie-studio' ? view : undefined);
-        act({ type: 'show', view, ...(site && parsed.input.flags.mark ? { piece: { site, mark: parsed.input.flags.mark } } : {}), ...(parsed.input.flags.plan ? { plan: parsed.input.flags.plan } : {}) });
-      }
+      if (parsed.door === 'show') act({ type: 'show', view: parsed.input.args[0] ?? 'map' });
       if (!door?.change) return { behavior: 'allow', updatedInput: toolInput };
       // A door that changes the company: the user approves it in the chat first.
       const id = randomUUID();
@@ -201,7 +177,7 @@ export async function runTurn(
       else if (ev.type === 'content_block_start' && ev.content_block.type === 'text') send({ t: 'text', d: '\n\n' });
       else if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') send({ t: 'tool', label: 'Working' });
     } else if (m.type === 'user' && m.parent_tool_use_id === null) {
-      // A door's answer: a new draft opens in the app; a change has the app read the state again.
+      // A door's answer: a change has the app read the state again.
       const content = (m.message as { content?: unknown }).content;
       const texts = Array.isArray(content)
         ? content.flatMap((b: { type?: string; content?: unknown }) =>
@@ -209,9 +185,7 @@ export async function runTurn(
           )
         : [];
       for (const text of texts) {
-        const draft = /"draft":\s*\{\s*"planId":\s*"(plan-[\w-]+)"/.exec(text);
-        if (draft) act({ type: 'draft', planId: draft[1]! });
-        else if (/"(applied|discarded|today)":/.test(text)) act({ type: 'refresh' });
+        if (/"(today|added|closed|set|customerDate)":/.test(text)) act({ type: 'refresh' });
       }
     } else if (m.type === 'result') {
       if (m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });
@@ -230,12 +204,9 @@ async function readBody(req: http.IncomingMessage, max = 64_000): Promise<string
 
 function serve() {
   const company = new CompanyStore(DB_FILE);
-  if (!company.state().started) startCompany(company);
-  const world = new CompanyWorld(company, defaultSimulate());
-  if (world.check()) console.log('The simulator plays the decisions differently now: wrote its facts again');
   const server = http.createServer(async (req, res) => {
     if (req.url?.startsWith('/api/company/')) {
-      await handleCompany({ store: company, world }, req, res);
+      await handleCompany(company, req, res);
       return;
     }
     if (req.method === 'GET' && req.url === '/api/agent/health') {
@@ -268,7 +239,6 @@ function serve() {
       if (typeof input.message !== 'string' || !input.message.trim()) throw new Error('empty');
       input.context = {
         view: String(input.context?.view ?? 'map').slice(0, 80),
-        who: input.context?.who === 'planner' ? 'planner' : 'owner',
       };
     } catch {
       res.writeHead(400).end();

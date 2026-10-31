@@ -3,19 +3,17 @@
  * Claude works through Pourline's doors on the server; when it wants to change the company it
  * asks here first (an approval card: Yes / No). When it opens a screen or a draft, the app follows.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X } from 'lucide-react';
 import { useAgent, type ChatMessage } from './useAgent';
 import './agent.css';
 
 const STARTERS = [
-  'How is the company today?',
-  'Maxima comes in, the customer wants it by 10 December. Can we take it?',
-  'Run the factory 5 days',
-  'What does the plant cast tomorrow?',
-  'Column mold CM-02 broke this morning',
-  'Why is the plan faster than the old way?',
+  'დილის მიმოხილვა',
+  'ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?',
+  'ფონიჭალა შემოვიდა',
+  'ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?',
 ];
 
 export default function AgentPanel() {
@@ -54,7 +52,6 @@ export default function AgentPanel() {
         <Sparkles size={16} />
         <div>
           <b>Claude</b>
-          <span>Plans with the calculator, asks before it changes anything. The plant's numbers are sample data.</span>
         </div>
         {messages.length > 0 && (
           <button type="button" className="ui-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
@@ -68,7 +65,6 @@ export default function AgentPanel() {
       <div className="agent-list" ref={list} aria-live="polite">
         {messages.length === 0 && (
           <div className="agent-empty">
-            <p>Tell Claude what happens (a project comes in, a mold breaks) or ask what if. It plans with the calculator, shows you a draft, and changes the company only when you say yes.</p>
             <div className="agent-starters">
               {STARTERS.map((s) => (
                 <button key={s} type="button" onClick={() => submit(s)}>
@@ -94,7 +90,7 @@ export default function AgentPanel() {
         {busy && (doing || !last?.text) && (
           <div className="agent-doing">
             <Loader2 size={14} className="agent-spin" />
-            {doing ?? 'Thinking'}…
+            {doing ?? ('ფიქრობს')}…
           </div>
         )}
       </div>
@@ -110,7 +106,7 @@ export default function AgentPanel() {
           ref={input}
           rows={1}
           value={draft}
-          placeholder="Tell Claude or ask…"
+          placeholder={'დაწერეთ Claude-ს…'}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -136,18 +132,18 @@ function Approval({ m }: { m: ChatMessage }) {
     <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="Approval">
       <span className="agent-approve-k">
         <ShieldQuestion size={14} />
-        {a.answer === 'yes' ? 'Approved' : a.answer === 'no' ? 'Not done' : 'Claude asks'}
+        {a.answer === 'yes' ? ('დადასტურდა') : a.answer === 'no' ? ('არ გაკეთდა') : 'Claude გეკითხებათ'}
       </span>
       <b>{a.title}</b>
       {a.detail && <p>{a.detail}</p>}
       {(a.answer === 'ask' || a.answer === 'sending') && (
         <div className="agent-approve-btns">
           <button type="button" className="ui-btn" onClick={() => void answer(a.id, false)} disabled={a.answer === 'sending'}>
-            No
+            {'არა'}
           </button>
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => void answer(a.id, true)} disabled={a.answer === 'sending'}>
             <Check size={15} />
-            Yes, do it
+            {'კი, გავაკეთოთ'}
           </button>
         </div>
       )}
@@ -155,24 +151,60 @@ function Approval({ m }: { m: ChatMessage }) {
   );
 }
 
-/** Plain text with paragraphs, "- " lists and **bold**: what the agent writes. */
+const LIST_LINE = /^\s*([-*•]|\d+\.)\s+/;
+
+/** Plain text with paragraphs, "- " lists, "| a | b |" tables and **bold**: what the agent writes. */
 function Rich({ text }: { text: string }) {
   const blocks = text.trim().split(/\n{2,}/);
   return (
     <>
       {blocks.map((b, i) => {
         const lines = b.split('\n');
-        if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l)))
-          return (
-            <ul key={i}>
-              {lines.map((l, j) => (
-                <li key={j}>{bold(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>
-              ))}
-            </ul>
-          );
-        return <p key={i}>{lines.map((l, j) => (j ? [<br key={j} />, bold(l)] : bold(l)))}</p>;
+        if (lines.length > 1 && lines.every((l) => l.trim().startsWith('|'))) return <Table key={i} lines={lines} />;
+        // Lines before the list (its title) are a paragraph of their own.
+        const first = lines.findIndex((l) => LIST_LINE.test(l));
+        const text = first < 0 ? lines : lines.slice(0, first);
+        const items = first < 0 ? [] : lines.slice(first);
+        return (
+          <Fragment key={i}>
+            {text.length > 0 && <p>{text.map((l, j) => (j ? [<br key={j} />, bold(l)] : bold(l)))}</p>}
+            {items.length > 0 && (
+              <ul>
+                {items.map((l, j) => (
+                  <li key={j}>{bold(l.replace(LIST_LINE, ''))}</li>
+                ))}
+              </ul>
+            )}
+          </Fragment>
+        );
       })}
     </>
+  );
+}
+
+function Table({ lines }: { lines: string[] }) {
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const rows = lines.filter((l) => !/^[\s|:-]+$/.test(l)).map(cells);
+  const [head, ...body] = rows;
+  return (
+    <table className="agent-table">
+      <thead>
+        <tr>
+          {head?.map((c, j) => (
+            <th key={j}>{bold(c)}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {body.map((r, i) => (
+          <tr key={i}>
+            {r.map((c, j) => (
+              <td key={j}>{bold(c)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

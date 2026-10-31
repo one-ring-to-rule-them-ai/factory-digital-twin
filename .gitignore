@@ -9,3 +9,4 @@ screenshots
 .shots
 !docs/screenshots/
 dist-agent
+__pycache__

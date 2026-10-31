@@ -6,7 +6,13 @@ import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/800.css';
 import '@fontsource/inter/900.css';
+import '@fontsource/noto-sans-georgian/400.css';
+import '@fontsource/noto-sans-georgian/500.css';
+import '@fontsource/noto-sans-georgian/600.css';
+import '@fontsource/noto-sans-georgian/700.css';
+import '@fontsource/noto-sans-georgian/800.css';
 import '@/styles/global.css';
+import '@/styles/ui.css';
 import App from '@/App';
 
 createRoot(document.getElementById('root')!).render(

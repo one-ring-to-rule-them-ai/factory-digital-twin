@@ -30,7 +30,7 @@
 
   --radius: 3px;
   --shadow: 0 1px 0 rgba(31, 29, 26, 0.04), 0 6px 18px rgba(31, 29, 26, 0.1);
-  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Inter', 'Noto Sans Georgian', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
 }
 
@@ -61,11 +61,6 @@ button {
 
 .app {
   position: fixed;
-  inset: 0;
-}
-
-.scene-layer {
-  position: absolute;
   inset: 0;
 }
 

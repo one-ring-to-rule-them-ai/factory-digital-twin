@@ -4,6 +4,7 @@ Runs fully offline: the app's FakeDb is seeded with the fetched docs, the
 network and live Mongo are disabled (offline_load). Uses the app's own
 piece_spec (replays each occurrence's ops) and placement_rotation.
 """
+import datetime
 import hashlib
 import os
 import json
@@ -17,7 +18,7 @@ import offline_load  # noqa: E402
 
 SRC = Path(os.environ.get('RAW_DIR', Path(__file__).parent))  # where fetch.py wrote the raw docs
 OUT = Path('/home/luka/physical/factory-digital-twin/src/data/projects')
-PROJECTS = [('1dd8644e948e', 'movie-studio'), ('7ec7238ba46f', 'maxima')]
+PROJECTS = [('1dd8644e948e', 'movie-studio'), ('7ec7238ba46f', 'maxima'), ('da0a9a79133d', 'nikora'), ('aa25401abb07', 'ponichala'), ('a0db05472f83', 'ponichala-a')]
 
 
 def r3(v):
@@ -81,7 +82,10 @@ def classify(el, occ, size_local):
     mark = (occ.get('piece_mark') or '').upper()
     L, w, h = size_local
     dims = sorted(size_local)
-    if kind == 'footing' and not ('footing' in name and dims[0] >= 1.0 and dims[2] <= 4.0):
+    if kind == 'footing' and any(w in name for w in ('pile', 'pedestal', 'foundation beam')):
+        # Ponichala: bored piles, pile caps, pedestals and ground beams, cast on site
+        return 'footing', 'concrete'
+    if kind == 'footing' and not ('footing' in name and dims[0] >= 1.0 and dims[2] <= 6.0):
         # the project reuses the footing casting as a generic box for other
         # items: read them by their mark and size
         if mark.startswith('W-'):
@@ -116,6 +120,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     report = {}
     for sid, slug in PROJECTS:
+        if not (SRC / f'{sid}.json.gz').exists():
+            continue  # only re-export what was fetched
         proj, els = offline_load.load(str(SRC / f'{sid}.json.gz'))
         st = proj['state']
         occs = st['occurrences']
@@ -183,7 +189,8 @@ def main():
                 'restsOn': [],
             })
             big = sorted(shape['size'])
-            if (kind == 'wall' and big[2] > 15) or (kind == 'slab' and big[1] * big[2] > 60):
+            site_cast = kind == 'footing' and any(w in (el.get('name') or '').lower() for w in ('pile', 'pedestal', 'foundation beam'))
+            if (kind == 'wall' and big[2] > 15) or (kind == 'slab' and big[1] * big[2] > 60) or site_cast:
                 pieces[-1]['castInPlace'] = True
             _ = density
         byid = {p['id']: p for p in pieces}
@@ -201,12 +208,25 @@ def main():
         # lower-ranked pieces whose box touches this one
         inferred = 0
         tol = 0.15
+
+        def above(q, p):
+            """True when q already rests, directly or through others, on p."""
+            seen, todo = set(), [q['id']]
+            while todo:
+                i = todo.pop()
+                if i == p['id']:
+                    return True
+                if i not in seen:
+                    seen.add(i)
+                    todo.extend(byid[i]['restsOn'])
+            return False
+
         for p in pieces:
             if p['restsOn'] or p['kind'] == 'footing':
                 continue
             cands = []
             for q in pieces:
-                if q is p or RANK[q['kind']] >= RANK[p['kind']]:
+                if q is p or RANK[q['kind']] >= RANK[p['kind']] or above(q, p):
                     continue
                 a, b = p['aabb'], q['aabb']
                 if all(a[i] <= b[i + 3] + tol and b[i] <= a[i + 3] + tol for i in range(3)):
@@ -225,7 +245,7 @@ def main():
                     continue
                 cands = []
                 for q in pieces:
-                    if q['id'] not in grounded or RANK[q['kind']] > RANK[p['kind']]:
+                    if q['id'] not in grounded or RANK[q['kind']] > RANK[p['kind']] or above(q, p):
                         continue
                     a, b = p['aabb'], q['aabb']
                     if all(a[i] <= b[i + 3] + tol and b[i] <= a[i + 3] + tol for i in range(3)):
@@ -245,10 +265,11 @@ def main():
             if state.get(pid) == 2:
                 return
             if state.get(pid) == 1:
-                raise ValueError(f'support cycle at {pid}')
+                cyc = stack[stack.index(pid):] + [pid]
+                raise ValueError('support cycle: ' + ' -> '.join(f"{q} {byid[q]['mark']} {byid[q]['kind']}" for q in cyc))
             state[pid] = 1
             for s in byid[pid]['restsOn']:
-                visit(s, stack)
+                visit(s, stack + [pid])
             state[pid] = 2
         sys.setrecursionlimit(10000)
         for p in pieces:
@@ -273,7 +294,7 @@ def main():
             'slug': slug,
             'source': {'system': 'Buildable (precast design tool)', 'collection': 'project_v4_sessions',
                        'id': sid, 'revision': proj.get('rev'),
-                       'exportedAt': '2026-10-26', 'readOnly': True},
+                       'exportedAt': datetime.date.today().isoformat(), 'readOnly': True},
             'units': 'm (source mm / 1000); z up; x, y in plan as in the project',
             'bounds': [r3(v) for v in bb],
             'grid': {'x': [{'name': g['name'], 'pos': r3(g['pos'] / 1000)} for g in grid.get('x_lines', [])],
