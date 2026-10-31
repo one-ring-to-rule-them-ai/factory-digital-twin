@@ -245,8 +245,8 @@ warnings; the assumptions), `src/data/realHall.test.ts`, `src/plan/daily.test.ts
 their KMC plan's dates), `server/grafik/grafik.test.ts` (the client's real files: 4,038 cast, what is
 left per project, the quantities, Nikora by type, the Excel file read back),
 `server/grafik/doors.test.ts` (the whole flow through the doors, the journal and quantities files,
-a restart). `node scripts/shot-grafik.mjs http://localhost:5195` plays the demo in a browser against a
-dev server (it starts the calendar again), checks each step and writes the screenshots.
+a restart). `node scripts/shot-grafik.mjs` plays the whole app in a browser with real Claude against a server
+with its own database (docs/testing.md), checks each step and writes the screenshots.
 
 ## Planner
 

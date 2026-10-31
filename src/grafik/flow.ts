@@ -281,8 +281,9 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
         sf!.cast[i] = -2;
         sf!.ready[i] = -1;
         for (const q of queue.values()) {
+          // Its place stays: the calendar still casts that many, so the rest keep their days.
           const j = q.indexOf(i);
-          if (j >= 0) q.splice(j, 1);
+          if (j >= 0) q[j] = -1;
         }
       };
       let up = prog.up;
@@ -354,7 +355,10 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
       for (const m of c.marks) {
         for (let n = 0; n < m.n; n++) {
           let piece: number | null = null;
-          if (sf && c.project === sf.project) piece = queue.get(`${c.type}|${m.mark}`)?.shift() ?? null;
+          if (sf && c.project === sf.project) {
+            piece = queue.get(`${c.type}|${m.mark}`)?.shift() ?? null;
+            if (piece === -1) piece = null;
+          }
           const want = piece !== null ? pieceSection(piece) : { section: sectionOf(m.mark), length: 0 };
           let best: HallMold | null = null;
           let bestScore = Infinity;

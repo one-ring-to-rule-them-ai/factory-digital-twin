@@ -19,6 +19,14 @@ npm test            # ყველა ტესტი
 npx tsc --noEmit    # ტიპები
 ```
 
+მთელი პროცესი ბრაუზერში, ნამდვილ Claude-თან, ცალკე ბაზაზე. სკრიპტი ამოწმებს ყველა ნაბიჯს და იღებს სქრინშოტებს `docs/screenshots/grafik/`-ში:
+
+```
+POURLINE_DB=/tmp/test.db AGENT_PORT=8797 npm run agent
+AGENT_PORT=8797 npx vite --port 5197 --strictPort
+node scripts/shot-grafik.mjs http://localhost:5197
+```
+
 ## ხელით, ნულიდან
 
 ყოველი ცვლილება, რომელიც ბაზაში იწერება, დადასტურებას ითხოვს. Claude-ის ბარათზე დააჭირე დადასტურებას.

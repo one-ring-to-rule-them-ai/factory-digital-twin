@@ -201,6 +201,17 @@ it("starts the site from what it reported: the pieces up stay up, the held ones 
   expect(f.totals[0]!.installed).toBeGreaterThanOrEqual(42);
 });
 
+it('a bad day on site never brings the end nearer: the calendar still casts as it did, the rest keep their days', () => {
+  const was = run(state());
+  const now = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 6, missed: 2, reason: 'ქარი' })]));
+  const a = was.site!;
+  const b = now.site!;
+  let moved = 0;
+  for (let i = 0; i < a.cast.length; i++) if (b.cast[i]! >= 0 && b.cast[i] !== a.cast[i]) moved++;
+  expect(moved).toBe(0);
+  expect(Math.max(...b.cast)).toBe(Math.max(...a.cast));
+});
+
 it('sites share one fleet: together they never send more trips a day than the trucks can make', () => {
   const s = state([ev('grafik.project', { id: 'nikora2', name: 'ნიკორა 2', due: '2027-09-01', color: '#FFD966', source: 'buildable', ref: 'nikora', lines: nikoraLines() })]);
   const def2 = buildSiteFrom('nikora', nikora, { projectId: 'nikora2' });
