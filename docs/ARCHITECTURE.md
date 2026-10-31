@@ -152,9 +152,8 @@ may add only `CLIENT_EVENTS`; plans and the simulator's events come from the ser
 
 The real plant's calendar, in Georgian, for the client's plant (docs/friday-plan.md). It does not
 use the simulator: the plant plans in days ("type X: N a day"), so a **daily calculator** does it
-their way, from their own numbers. Opened by the top bar's "გეგმა-გრაფიკი" tab or `?view=grafik`
-(`?view=grafik-today|grafik-3d|grafik-projects|grafik-plant` for a tab); it covers the rest of the app with
-its own top bar.
+their way, from their own numbers. This is the app now (`GrafikView.tsx`): it opens on the map, with its
+own top bar (რუკა · ქარხანა · ობიექტი · გეგმა, ⚙, თავიდან); `?view=sample` opens the old sample plant.
 
 ```
 src/data/realPlant.ts    the plant's types (სოკეტი, სვეტი, ფერმა, წყალმიმღები, გრძივი, ფახვერკი, კოჭი, TT, ფილა,
@@ -166,6 +165,9 @@ src/grafik/model.ts      events grafik.* (started, plant, project, removed, due,
                          extraRemoved) and the pure fold buildGrafik; grafikPlan(state, {with}) = what if
 src/grafik/catchup.ts    after a day that did not go to plan: more of the deciding type on the next working
                          day (up to the most the journal shows in a day) or a Sunday, each with its effect
+src/grafik/sequence.ts   how a site goes up: by zone or by step, how many zones, from which end, the steps in
+                         order (`grafik.sequence`, per project); sequenceOrder gives the erection order
+src/grafik/zones.ts      a site's zones and steps, with progress, for the site panel and the order screen
 src/grafik/words.ts      Georgian dates ("პარ, 30 ოქტ") for the screens, the Excel file and the doors
 src/grafik/flow.ts       the calendar as it happens, for the 3D: buildFlow(state, plan, setup, site): each day's
                          casts in a mold slot (their molds from src/data/realHall.ts, columns by section and
@@ -173,9 +175,10 @@ src/grafik/flow.ts       the calendar as it happens, for the 3D: buildFlow(state
                          casts more than the molds hold), the yard (a piece leaves its mold the next day and may
                          go `yardDays` after), the trucks (count, tonnes, trips a day; a piece goes only when what
                          it rests on is on site, in the site's order, up to the laydown), the crane (minutes per
-                         lift, hours a day; a piece once everything under it is up). The site goes up bay by
-                         bay (`erectionByBay`, src/data/sites.ts); Buildable lines follow that order, so the
-                         calendar casts what the first bay needs first. FlowSetup = the assumptions
+                         lift, hours a day; a piece once everything under it is up). The site goes up in its
+                         sequence's order (sequence.ts); Buildable lines follow that order, so the calendar
+                         casts what the site needs first. Parallel sites share one truck fleet (`buildFlows`,
+                         in the plan's project order). FlowSetup = the assumptions
                          (`grafik.setup` changes, edited in საწარმო; DEFAULT_SETUP until the plant says)
 server/grafik/sheet.ts   Excel in (exceljs, server only): a sheet as a grid of values
 server/grafik/journal.ts ჩასხმები.xlsx: sections by project (name in A), mark rows (A size, B mark, C total,
@@ -183,8 +186,8 @@ server/grafik/journal.ts ჩასხმები.xlsx: sections by project (nam
                          by consecutive columns; left is counted per mark, never below zero; unreadable rows
                          are listed; the pace per type over 12 weeks and the most in one day
 server/grafik/queue.ts   2025 chamosaskhmeli.xlsx: a column per project, a row per type, sizes as marks
-server/grafik/buildable.ts the Buildable exports (nikora, maxima, movie-studio) as lines by type and mark, with
-                         each piece's concrete from its shape, in erection-stage order
+server/grafik/buildable.ts the Buildable exports (nikora, maxima, movie-studio) as lines by type, mark and zone,
+                         with each piece's concrete from its shape, in the site's order (`castOrder`)
 server/grafik/export.ts  the calendar as their Excel file: paired rows (mark / pieces) per type, a column
                          per day, project colours, red Sundays, colours and dates, start / finish per type
 server/grafik/api.ts     /api/company/grafik: GET (?have=lastEventId), POST events / start / import
@@ -192,7 +195,8 @@ server/grafik/api.ts     /api/company/grafik: GET (?have=lastEventId), POST even
                          first plan's finish as `baseline`
 server/grafik/doors.ts   Claude's doors: grafik, grafik-day, grafik-whatif, grafik-add*, grafik-done*,
                          grafik-catchup, grafik-extra*, grafik-due*, grafik-site (the 3D's site: first / half /
-                         all up, crane and trucks busy; --trucks / --crane-hours / --yard-days try a change)
+                         all up, crane and trucks busy; --trucks / --crane-hours / --yard-days try a change),
+                         grafik-zones, grafik-sequence*, grafik-priority*, and more: `pourline` lists them
                          (* asks approval, in Georgian)
 src/grafik/*.tsx         the screens (below); useGrafik (state from the server, polled every 3 s while open)
 ```
@@ -206,6 +210,9 @@ the next working day. Journal projects without a customer's date are ordered by 
 (the ones being cast now first).
 
 **Screens** (`src/grafik/`, laptop and phone; screenshots in `docs/screenshots/grafik/`):
+- რიგი (`Order.tsx`): the plan's two orders: which project the plant casts first (`grafik.priority`;
+  "ვადით" goes back to the customers' dates) and how each site goes up, with a chart of each zone and
+  step: cast (light) and up (solid). A new project opens here first.
 - კალენდარი (`Calendar.tsx`): the projects as chips (finish, late), the calendar in their format
   (2 / 3 / 6 weeks or all; closed days on the left with what was done, a red corner where something
   was not; today outlined; a chip shows one project), ⬇ Excel, and "when each is done" (left,
@@ -215,23 +222,22 @@ the next working day. Journal projects without a customer's date are ordered by 
   to catch up ("yes" sets it as extra work; or talk it over with Claude).
 - პროექტები (`Projects.tsx`): each project's finish, customer's date (edited here), what is left by
   type, 3D for Buildable projects; reading the journal or the quantities file (`Dialogs.tsx`: what it
-  found first; a quantities project can be added to one of the same name, only its missing types);
-  starting again from zero or from today.
+  found first; a quantities project can be added to one of the same name, only its missing types).
+  Starting again from zero or from today is the top bar's თავიდან (it clears the chat, the day and
+  the project picked too).
 - საწარმო (`Plant.tsx`): pieces a day per type, next to their own plan's pace and the journal's;
   days off; extra work on given days.
 - + პროექტი (`AddProject.tsx`): from Buildable or by quantities, the customer's date, then "what if
   we take it": its finish as the biggest number, why, each other project before -> after, one bar per
   project (dashed now, solid with it, customer's dates flagged); Accept / Not now.
-- 3D (`Building3D.tsx`, loaded on demand with nikora.json): the building's pieces cast by a date
-  (slider) solid in their type's colour, the rest see-through.
 - 3D (`World3D.tsx`, loaded on demand; nikora.json too): the whole process, day by day, with one
-  date slider and ▶ (1×, 3×, 10× days a second): their own hall (`src/data/realHall.ts`, copied
-  from their layout file; `realHall.test.ts` checks it against the file) with each day's casts in
+  date slider and ▶ (1×, 3×, 10× days a second): one wide hall under one overhead crane, their own
+  layout inside (`src/data/realHall.ts`, copied from their file; `realHall.test.ts` checks it) with each day's casts in
   their molds (labels: mark and project), the assumed molds beside the hall (amber, "ვარაუდი"), the
-  yard, the trucks on the road, the site's laydown and crane, and the building going up (solid in
+  yard, the trucks loading by the yard and leaving down the road, the site's laydown and crane, and the building going up (solid in
   its type's colour, the rest see-through). Views: the factory, the site, both. Numbers on top: cast
   today, in the yard, by truck today, waiting on site, up so far.
-- The Claude box and the chat speak Georgian while the calendar is open.
+- The chat is always in Georgian; ways to choose from come as a short list, and tables show as tables.
 
 Tests: `src/grafik/flow.test.ts` (the molds cast exactly the calendar, never more than a mold holds;
 each of Nikora's pieces cast once; a valid erection with the trucks and crane it has; all 3,125 up;

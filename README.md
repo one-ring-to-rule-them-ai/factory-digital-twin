@@ -5,18 +5,11 @@ A clickable prototype of a "digital twin" for a precast concrete factory, styled
 **See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is
 the latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
 
-Demo in five minutes (start from an empty factory: "Start over" at the bottom of the Projects
-panel): **+ Project** → Maxima → **What if we take it** → Accept → **Next day** a few times →
-**+ Project** → Movie Studio → both dates → Accept → tell Claude (the box at the bottom) "column mold
-CM-02 broke" → it makes a draft → **Yes, do it**. **Factory plan** shows the plan vs the old way;
-‹ › at the top moves through the days. Phase 1 report: [docs/phase1-report.md](docs/phase1-report.md).
-
-**გეგმა-გრაფიკი** (the real plant's calendar, in Georgian): the top bar's "გეგმა-გრაფიკი" tab, or
-`?view=grafik`. The plant's own way of planning, done for them: + პროექტი → ნიკორა from Buildable or a
-project by quantities → "რა მოხდება, თუ ავიღებთ?" → მივიღოთ → the calendar in their Excel format; დღეს:
-the day's list, close the day with what was not done → a way to catch up; პროექტები → ჟურნალი: read
-ჩასხმები.xlsx and plan from today; 3D: the whole process day by day (their own hall and molds, the yard,
-the trucks, Nikora going up bay by bay; ▶ and a date slider). Plan and status: [docs/friday-plan.md](docs/friday-plan.md).
+**The app today is the real plant, in Georgian.** It opens on a map with the plant and the sites;
+the top bar has რუკა · ქარხანა · ობიექტი · გეგმა (რიგი · ჩამოსხმა · დღეს) and ⚙, with Claude on the
+right, seeing everything and changing things only after a "yes". **თავიდან** in the top bar starts
+again. How it is used, step by step: [docs/testing.md](docs/testing.md). Status:
+[docs/demo-plan.md](docs/demo-plan.md). The old sample plant, described below, opens with `?view=sample`.
 
 ## What this is
 
@@ -94,7 +87,8 @@ buildings are real. See [PLAN.md](PLAN.md) for the idea behind it.
 
 ```
 npm install
-npm run dev     # then open http://localhost:5173
+npm run agent   # Claude and the company's data, port 8787; needs a Claude Code login
+npm run dev     # in a second terminal, then open http://localhost:5173
 ```
 
 How to test it, step by step: [docs/testing.md](docs/testing.md).
