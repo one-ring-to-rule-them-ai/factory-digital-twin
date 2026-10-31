@@ -1,4 +1,4 @@
-// The whole app from zero, as docs/testing.md goes: the real files, real Claude, the map, the plant,
+// The whole app from zero, as docs/ARCHITECTURE.md goes: the real files, real Claude, the map, the plant,
 // the sites, the plan's orders, the phone. It checks each step, fails loudly at the end if any check
 // failed, and saves the screenshots (docs/screenshots/grafik/).
 //

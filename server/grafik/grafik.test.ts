@@ -26,7 +26,7 @@ describe("the plant's journal (ჩასხმები.xlsx)", async () => {
     expect(j.info.lastDate).toBe('2026-10-20');
   });
 
-  it('finds every project and the totals of docs/client-files.md', () => {
+  it('finds every project and the totals of the journal', () => {
     expect(j.projects.map((p) => p.name)).toEqual(['ბორჯომი', 'საწარმო', 'alta', 'გრავიტა', 'საგურამო', 'საწყობი', 'სითიზენი', 'ფონიჭალა', 'კინოსტუდია 1', 'კინოსტუდია 2', 'KMC']);
     expect(byName['ბორჯომი']!.made).toBe(1468);
     expect(byName.KMC!.made).toBe(281);

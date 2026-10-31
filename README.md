@@ -17,7 +17,7 @@ map, the factory and the sites together. **თავიდან** starts again.
 - **⚙:** the projects, and the plant's numbers: paces, days off, the assumptions.
 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and
-Claude says so. Status: [docs/demo-plan.md](docs/demo-plan.md).
+Claude says so. The product: [docs/product.md](docs/product.md).
 
 ## How to run
 
@@ -27,7 +27,7 @@ npm run agent   # Claude and the company's data, port 8787; needs a Claude Code 
 npm run dev     # in a second terminal, then open http://localhost:5173
 ```
 
-How to test it, step by step: [docs/testing.md](docs/testing.md).
+How to test it, step by step: the end of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Test site
 

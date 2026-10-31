@@ -16,7 +16,7 @@ npm test           # vitest run
 npm run build      # typecheck + vite build
 ```
 
-How to test the whole app: [testing.md](testing.md).
+How to test the whole app: see the end of this file.
 
 ## Server
 
@@ -125,7 +125,7 @@ their KMC plan's dates), `server/grafik/grafik.test.ts` (the client's real files
 left per project, the quantities, Nikora by type, the Excel file read back),
 `server/grafik/doors.test.ts` (the whole flow through the doors, the journal and quantities files,
 a restart). `node scripts/shot-grafik.mjs` plays the whole app in a browser with real Claude against a server
-with its own database (docs/testing.md), checks each step and writes the screenshots.
+with its own database (see the end of this file), checks each step and writes the screenshots.
 
 ## Deploy
 
@@ -135,3 +135,66 @@ The test site (https://51-116-238-135.sslip.io, basic auth) lives on the Azure d
 commit runs `npm install && npm run build` and rsyncs `dist/` into place. `~/deploy-factory.sh` forces a
 deploy. The working copy at `~/physical/factory-digital-twin` (used by the box's Claude session) is never
 deployed directly. There is no public deploy (the real project designs stay behind the password).
+
+## როგორ გავტესტოთ
+
+### გაშვება
+
+ორ ტერმინალში:
+
+```
+npm run agent   # სერვერი და Claude, პორტი 8787
+npm run dev     # აპი: http://localhost:5173
+```
+
+მონაცემები ინახება `~/.pourline/company.db`-ში. სატესტო ბაზისთვის:
+`POURLINE_DB=/სადმე/test.db npm run agent`.
+
+### ავტომატური შემოწმება
+
+```
+npm test            # ყველა ტესტი
+npx tsc --noEmit    # ტიპები
+```
+
+მთელი პროცესი ბრაუზერში, ნამდვილ Claude-თან, ცალკე ბაზაზე. სკრიპტი ამოწმებს ყველა ნაბიჯს და იღებს სქრინშოტებს `docs/screenshots/grafik/`-ში:
+
+```
+POURLINE_DB=/tmp/test.db AGENT_PORT=8797 npm run agent
+AGENT_PORT=8797 npx vite --port 5197 --strictPort
+node scripts/shot-grafik.mjs http://localhost:5197
+```
+
+### ხელით, ნულიდან
+
+ყოველი ცვლილება, რომელიც ბაზაში იწერება, დადასტურებას ითხოვს. Claude-ის ბარათზე დააჭირე დადასტურებას.
+
+| # | რა გააკეთო | რა უნდა მოხდეს |
+|---|---|---|
+| 1 | ზედა ზოლში **თავიდან** → **ნულიდან** | პროექტები და დახურული დღეები იშლება, თარიღი დღევანდელია, ჩატი ცარიელია. ქარხნის ტემპები რჩება. |
+| 2 | ჩატში: „ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?“ | პასუხი ნამდვილი ციფრებით `files/ჩასხმები.xlsx`-დან. |
+| 3 | ჩატში: „ფონიჭალა შემოვიდა. ავიღოთ.“ | ჩანს, როდის მორჩება და რა წყვეტს თარიღს. Claude იკითხავს ჩამოსხმისა და აწყობის რიგს. |
+| 4 | ჩატში: „ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?“ | ჩანს, ასწრებს თუ არა ვადას და ვინ გადაიწევს. Claude გზებსაც გთავაზობს. |
+| 5 | **გეგმა → რიგი**: შეცვალე ჩამოსხმის რიგი, ზონები, მიმართულება, ეტაპები | ზოლები და თარიღები მაშინვე იცვლება. ღია ზოლი ჩამოსხმაა, მუქი აწყობა. |
+| 6 | **გეგმა → ჩამოსხმა** | კალენდარი ახალი რიგით. Excel ღილაკი ფაილს ჩამოტვირთავს. |
+| 7 | **რუკა**, ▶ | ქარხანა და ობიექტები თბილისთან, მანქანები მოძრაობენ, პინებზე ციფრები იცვლება. |
+| 8 | **ქარხანა**, ▶ | ჩამოსხმა ყალიბებში, ეზო ივსება, მანქანები ეზოსთან იტვირთებიან და გზით მიდიან. |
+| 9 | **ობიექტი**, ▶ (ორივე ობიექტზე) | შენობა შერჩეული რიგით იზრდება, ზონების პანელი ივსება. |
+| 10 | ჩატში: „დღეს დენი გაითიშა, გრძივი ვერ ჩამოვასხით. დანარჩენი ჩამოისხა.“ | დღე იხურება, Claude დაწევის გზებს გთავაზობს. |
+| 11 | ჩატში: „ნიკორას ობიექტზე დღეს 8-დან 6 დავამონტაჟეთ, 2 ვერ: ქარი იყო“ | ობიექტზე 6 აღმართულია, 2 წითლადაა მონიშნული. |
+| 12 | ჩატში: „დილის მიმოხილვა“ | ვინ იგვიანებს, სად ცდება ყალიბი, ეზოს პიკი, ამწის ლოდინი. |
+| 13 | ჩატში: „ფონიჭალას ნახაზი შეიცვალა: შეადარე ძველ ვერსიას (ponichala-a)“ | რა დაემატა, რა მოიხსნა, რა შეიცვალა და რა არის უკვე ჩამოსხმული. |
+
+### რას ვაკვირდებით
+
+- ყველა ციფრი გათვლიდანაა, მოგონილი არაფერია.
+- Claude არაფერს ცვლის დადასტურების გარეშე.
+- UI ქართულია, ტექსტი ცოტაა.
+- ერთი დრო (▶) ყველა ადგილს ერთად ამოძრავებს: რუკას, ქარხანას, ობიექტს.
+
+### რა არის ჯერ შეზღუდული
+
+- Buildable-დან შემოდის მხოლოდ ნიკორა და ფონიჭალა (მისი ძველი ვერსიითაც). ახალ პროექტს ჯერ ექსპორტი სჭირდება.
+- ხელით შეყვანილ პროექტს 3D ობიექტი და აწყობის გეგმა არ აქვს.
+- ობიექტების ადგილები რუკაზე დაახლოებითია.
+- ელემენტების დასაწყობების გეგმა ზონების მიხედვით არ არის: ობიექტზე ერთი მოედანია.
