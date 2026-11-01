@@ -11,6 +11,7 @@ import { Dialog } from '@/grafik/GrafikView';
 import { REASONS, leftOf, totalOf, type GrafikProject, type MissReason } from '@/grafik/model';
 import { Status, usePlanOf } from '@/grafik/parts';
 import TodayScreen from '@/grafik/Today';
+import YardScreen from '@/grafik/Yard';
 import { useGrafik, pollGrafik, setWho } from '@/grafik/useGrafik';
 import { useGrafikUi } from '@/grafik/useGrafikUi';
 import { useFlows } from '@/grafik/useFlows';
@@ -23,6 +24,7 @@ const World3D = lazy(() => import('@/grafik/World3D'));
 
 const PAGES = [
   { id: 'today', label: 'Today' },
+  { id: 'yard', label: 'Yard' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'plant', label: 'Tasks' },
 ] as const;
@@ -30,7 +32,7 @@ const PAGES = [
 export default function FactoryApp() {
   const tab = useGrafikUi((u) => u.tab);
   const view = useGrafikUi((u) => u.factoryView);
-  const page = tab === 'plant' ? 'plant' : view === 'calendar' ? 'calendar' : 'today';
+  const page = tab === 'plant' ? 'plant' : view === 'calendar' || view === 'yard' ? view : 'today';
   const s = useGrafik((x) => x.state);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
@@ -64,6 +66,10 @@ export default function FactoryApp() {
       ) : page === 'calendar' ? (
         <main className="fx-page">
           <CalendarScreen />
+        </main>
+      ) : page === 'yard' ? (
+        <main className="fx-page">
+          <YardScreen />
         </main>
       ) : page === 'plant' ? (
         <main className="fx-page">

@@ -18,6 +18,7 @@ import TodayScreen from './Today';
 import SitePlanScreen from './Order';
 import SiteReportScreen from './SiteReport';
 import SitesScreen from './Sites';
+import YardScreen from './Yard';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -116,6 +117,7 @@ function Top() {
 const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
   { id: '3d', label: '3D' },
   { id: 'today', label: 'Today' },
+  { id: 'yard', label: 'Yard' },
   { id: 'calendar', label: 'Calendar' },
 ];
 const SITE_VIEWS: { id: SiteView; label: string }[] = [
@@ -191,6 +193,8 @@ function Body() {
         !open ? <SitesScreen /> : siteView === 'report' ? <SiteReportScreen /> : <SitePlanScreen />
       ) : factoryView === 'today' ? (
         <TodayScreen />
+      ) : factoryView === 'yard' ? (
+        <YardScreen />
       ) : (
         <CalendarScreen />
       )}

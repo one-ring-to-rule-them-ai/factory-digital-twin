@@ -7,12 +7,12 @@ factory and the site, with Claude beside it. Claude sees everything and changes 
 **See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is the
 latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
 
-The top bar has Map · Factory (3D · Today · Calendar) · Sites (pick one: 3D · Plan) and ⚙. One clock (▶) moves the
+The top bar has Map · Factory (3D · Today · Yard · Calendar) · Sites (pick one: 3D · Plan · Report) and ⚙. One clock (▶) moves the
 map, the factory and the sites together. **Start over** starts again.
 
 - **Map:** the plant, the sites, the trucks on the road. The places are approximate.
-- **Factory:** each day's casts in the plant's own molds, the yard, the trucks; today's list; the casting calendar in their Excel format, with the casting order.
-- **Sites:** pick a site from the list: the building going up, zone by zone, with what is waiting and why; the project's own plan: how it goes up, its casting, when it finishes.
+- **Factory:** each day's casts in the plant's own molds, the yard, the trucks; today's list; the yard form; the casting calendar in their Excel format, with the casting order.
+- **Sites:** pick a site from the list: the building going up, zone by zone, with what is waiting and why; the project's own plan: how it goes up, its casting, when it finishes; the project manager's daily report.
 - **⚙:** the projects, and the plant's numbers: paces, days off, the assumptions.
 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and

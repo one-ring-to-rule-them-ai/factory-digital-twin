@@ -80,6 +80,21 @@ const CLIENT = {
   'grafik.extra': z.object({ date: isoDate, type: typeId, n: z.number().int().min(0).max(10_000), why: z.string().max(300).optional() }),
   'grafik.extraRemoved': z.object({ date: isoDate, type: typeId }),
   'grafik.siteDay': z.object({ project: z.string().min(1).max(60), date: isoDate, up: z.number().int().min(0).max(10_000), missed: z.number().int().min(0).max(10_000), reason: z.string().max(200).optional() }),
+  'grafik.yardDay': z.object({
+    date: isoDate,
+    rows: z
+      .array(
+        z.object({
+          project: z.string().min(1).max(60),
+          type: typeId,
+          ready: z.number().int().min(0).max(100_000),
+          acts: z.number().int().min(0).max(100_000),
+          out: z.number().int().min(0).max(100_000),
+          place: z.string().trim().max(80).optional(),
+        }),
+      )
+      .max(500),
+  }),
   'grafik.sequence': z.object({
     project: z.string().min(1).max(60),
     seq: z.object({ by: z.enum(['zone', 'step']), zones: z.number().int().min(1).max(50), reverse: z.boolean(), steps: z.array(z.enum(STEPS as unknown as [string, ...string[]])).max(20) }),

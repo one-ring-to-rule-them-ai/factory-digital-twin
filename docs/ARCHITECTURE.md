@@ -33,7 +33,7 @@ How to test the whole app: see the end of this file.
 
 The real plant, in English. The plant plans in days ("type X: N a day"), so a **daily calculator** does it
 their way, from their own numbers. The app is `GrafikView.tsx`: it opens on the map, with its top bar
-(Map · Factory · Sites, ⚙, Start over; Factory has 3D · Today · Calendar, Sites lists the sites and an opened one has 3D · Plan); the address follows the screen, so a link opens it: `?view=factory-calendar`, `?view=sites`, `?site=nikora&view=plan`.
+(Map · Factory · Sites, ⚙, Start over; Factory has 3D · Today · Yard · Calendar, Sites lists the sites and an opened one has 3D · Plan · Report); the address follows the screen, so a link opens it: `?view=factory-calendar`, `?view=sites`, `?site=nikora&view=plan`.
 
 ```
 src/data/realPlant.ts    the plant's types (Socket, Column, Truss, Gutter, Purlin, Fachwerk, Beam, TT, Slab,

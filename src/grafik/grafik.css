@@ -2257,3 +2257,41 @@
 .gk-report-list p {
   margin: 6px 0;
 }
+
+.gk-yard-wrap {
+  overflow-x: auto;
+}
+.gk-yard {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.gk-yard th,
+.gk-yard td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+.gk-yard th {
+  font-size: 12px;
+  font-weight: 600;
+}
+.gk-yard input[type='number'] {
+  width: 64px;
+  font: inherit;
+}
+.gk-yard input[type='text'] {
+  width: 130px;
+  font: inherit;
+}
+.gk-yard small {
+  margin-left: 6px;
+  opacity: 0.65;
+}
+.gk-yard .is-bad {
+  color: var(--red, #c0392b);
+  font-weight: 700;
+}
+.gk-yard-foot {
+  margin-top: 14px;
+}

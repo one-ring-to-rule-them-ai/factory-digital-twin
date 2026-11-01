@@ -97,6 +97,8 @@ export interface GrafikEventData {
   'grafik.setup': SetupChange;
   /** The site's evening: pieces put up today, and how many planned ones were not (and why). */
   'grafik.siteDay': SiteDay;
+  /** The plant head's yard form: what changed today, per project and type. */
+  'grafik.yardDay': YardDay;
   /**
    * The order a site goes up in (sequence.ts). `lines` (a mark per zone, first to cast first) are
    * the project's lines in that order; what was cast of each mark stays cast (its first lines).
@@ -113,6 +115,24 @@ export interface SiteDay {
   missed: number;
   reason?: string;
 }
+
+/** One project's type in the yard: pieces newly ready to ship, acts done, gone out; where it lies. */
+export interface YardRow {
+  project: string;
+  type: TypeId;
+  ready: number;
+  acts: number;
+  out: number;
+  place?: string;
+}
+
+export interface YardDay {
+  date: string;
+  rows: YardRow[];
+}
+
+/** What the yard form has added up to so far. */
+export type YardTotal = Pick<YardRow, 'ready' | 'acts' | 'out' | 'place'>;
 
 /** A site's progress so far: pieces up (in the erection order), and the ones held up last. */
 export interface SiteProgress {
@@ -137,6 +157,7 @@ export const GRAFIK_EVENTS = [
   'grafik.extraRemoved',
   'grafik.setup',
   'grafik.siteDay',
+  'grafik.yardDay',
   'grafik.sequence',
   'grafik.priority',
 ] as const satisfies readonly GrafikEventType[];
@@ -171,6 +192,8 @@ export interface GrafikState {
   sites: Record<string, SiteProgress>;
   /** The sites' daily reports, oldest first. */
   siteDays: SiteDay[];
+  /** The yard so far, by `project|type`. */
+  yard: Record<string, YardTotal>;
   /** Each site's order of going up, as set (project id; the rest go the usual way). */
   sequences: Record<string, Sequence>;
   /** The projects' order at the plant, as set by hand (ids); empty: by customer's date. */
@@ -194,6 +217,7 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   journal: null,
   setup: {},
   siteDays: [],
+  yard: {},
   sites: {},
   sequences: {},
   priority: [],
@@ -249,6 +273,15 @@ function relined(old: readonly GrafikLine[], next: readonly Omit<GrafikLine, 'le
 type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => GrafikState };
 
 const reducers: Reducer = {
+  'grafik.yardDay': (s, e) => {
+    const yard = { ...s.yard };
+    for (const r of e.data.rows) {
+      const k = `${r.project}|${r.type}`;
+      const was = yard[k];
+      yard[k] = { ready: (was?.ready ?? 0) + r.ready, acts: (was?.acts ?? 0) + r.acts, out: (was?.out ?? 0) + r.out, place: r.place ?? was?.place };
+    }
+    return { ...s, yard };
+  },
   'grafik.siteDay': (s, e) => {
     const was = s.sites[e.data.project];
     return { ...s, siteDays: [...s.siteDays, e.data], sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: reasonWord(e.data.reason), date: e.data.date } } };

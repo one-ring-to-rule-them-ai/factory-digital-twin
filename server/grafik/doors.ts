@@ -492,6 +492,23 @@ function castByMark(p: GrafikState['projects'][number]) {
   return m;
 }
 
+GRAFIK_DOORS['grafik-reports'] = {
+  change: false,
+  usage: 'pourline grafik-reports',
+  help: "What the managers wrote on their daily forms: each site's reports, and the yard by project and type (ready to ship, acts done, gone out, where).",
+  run: ({ store }) => {
+    const s = state(store);
+    const name = (id: string) => s.projects.find((p) => p.id === id)?.name ?? id;
+    return {
+      sites: s.siteDays.map((x) => ({ ...x, project: name(x.project), date: d(x.date) })),
+      yard: Object.entries(s.yard).map(([k, y]) => {
+        const [id, type] = k.split('|') as [string, string];
+        return { project: name(id), type, ...y };
+      }),
+    };
+  },
+};
+
 GRAFIK_DOORS['grafik-drawing'] = {
   change: false,
   usage: 'pourline grafik-drawing <project> --other <buildable id>',

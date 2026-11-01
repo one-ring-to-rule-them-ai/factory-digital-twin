@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 
 export type GrafikTab = 'map' | 'factory' | 'site' | 'plant';
-export type FactoryView = '3d' | 'today' | 'calendar';
+export type FactoryView = '3d' | 'today' | 'yard' | 'calendar';
 export type SiteView = '3d' | 'plan' | 'report';
 
 export type GrafikDialog =
@@ -17,7 +17,7 @@ interface GrafikUi {
   dialog: GrafikDialog;
   /** A project picked on the calendar: its cells stand out, and the site view shows its site. */
   focus: string | null;
-  /** The plant's view: 3D, today's list, its casting calendar. */
+  /** The plant's view: 3D, today's list, the yard form, its casting calendar. */
   factoryView: FactoryView;
   /** A site's view: 3D, its project's own plan, its daily report. */
   siteView: SiteView;
@@ -36,6 +36,7 @@ export function routeOf(name: string | undefined): Route {
   if (name === 'projects') return { tab: 'plant' };
   if (name === 'today') return { tab: 'factory', factoryView: 'today' };
   if (name === 'calendar') return { tab: 'factory', factoryView: 'calendar' };
+  if (name === 'yard') return { tab: 'factory', factoryView: 'yard' };
   if (name === 'order') return { tab: 'site', siteView: 'plan' };
   if (name === '3d') return { tab: 'factory', factoryView: '3d' };
   return { tab: 'map' };
@@ -53,6 +54,7 @@ const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'>
   if (v === 'settings') return { ...base, ...routeOf('plant') };
   if (v === 'factory-today') return { ...base, ...routeOf('today') };
   if (v === 'factory-calendar') return { ...base, ...routeOf('calendar') };
+  if (v === 'factory-yard') return { ...base, ...routeOf('yard') };
   if (v === 'factory') return { ...base, ...routeOf('factory') };
   return { ...base, ...routeOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]) };
 };
