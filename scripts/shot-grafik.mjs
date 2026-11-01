@@ -172,11 +172,10 @@ await shot('10-factory');
 
 // 9. Both sites.
 await tab('Site');
-await canvas();
-await tab('Site');
 check((await page.locator('.gk-site-card').count()) === 2, 'two sites to open');
 await site();
 await view('3D');
+await canvas();
 await seek(130);
 await page.waitForTimeout(3000);
 for (const [i, name] of ['11-site-1', '12-site-2'].entries()) {
