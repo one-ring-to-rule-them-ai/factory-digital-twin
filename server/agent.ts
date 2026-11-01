@@ -33,7 +33,7 @@ import { formatKa } from '@/grafik/words';
 
 const PORT = Number(process.env.AGENT_PORT ?? 8787);
 const MODEL = process.env.AGENT_MODEL ?? 'claude-opus-5-5';
-/** Claude works in the repo (the deployed clone): it can read the code, the data and GOAL.txt. */
+/** Claude works in the repo (the deployed clone): it can read the code, the data and docs/product.md. */
 const REPO = resolve(process.env.POURLINE_REPO ?? process.cwd());
 /** The company's events (SQLite, one file). */
 const DB_FILE = process.env.POURLINE_DB ?? join(homedir(), '.pourline', 'company.db');

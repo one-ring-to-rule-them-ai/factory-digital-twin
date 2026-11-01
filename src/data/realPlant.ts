@@ -9,7 +9,7 @@
  */
 import type { SitePieceKind } from '@/types/factory';
 
-/** The piece types the plant plans by (their own words, see docs/client-files.md). */
+/** The piece types the plant plans by (their own words, see docs/product.md). */
 export type TypeId = 'socket' | 'column' | 'truss' | 'gutter' | 'purlin' | 'fachwerk' | 'beam' | 'tt' | 'slab' | 'wall';
 
 export interface ElementType {

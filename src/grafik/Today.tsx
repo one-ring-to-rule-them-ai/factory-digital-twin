@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Check, CheckCheck, Minus, Plus, Sparkles, X } from 'lucide-react';
-import { TYPE_IDS, typeName } from '@/data/realPlant';
+import { TYPE_IDS, typeName, type TypeId } from '@/data/realPlant';
 import { dayOf, nextWorkday, shifts, type Cast, type Shift } from '@/plan/daily';
 import { REASONS, grafikPlan, type DayItem, type MissReason } from './model';
 import { catchUp, type CatchUp } from './catchup';
@@ -33,7 +33,8 @@ interface Closed {
   answered?: 'yes' | 'no';
 }
 
-export default function TodayScreen() {
+/** `addable`: the plant head can also write down what was cast outside the plan. */
+export default function TodayScreen({ addable = false }: { addable?: boolean }) {
   const s = useGrafik((x) => x.state)!;
   const busy = useGrafik((x) => x.busy);
   const plan = usePlanOf(s)!;
@@ -41,7 +42,11 @@ export default function TodayScreen() {
   const casts = useMemo(() => [...day.casts].sort((a, b) => TYPE_IDS.indexOf(a.type) - TYPE_IDS.indexOf(b.type)), [day]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [closed, setClosed] = useState<Closed | null>(null);
-  useEffect(() => setMarks({}), [s.today]);
+  const [added, setAdded] = useState<DayItem[]>([]);
+  useEffect(() => {
+    setMarks({});
+    setAdded([]);
+  }, [s.today]);
   const name = (id: string) => s.projects.find((p) => p.id === id)?.name ?? id;
   const color = (id: string) => s.projects.find((p) => p.id === id)?.color ?? '#ddd';
   const markOf = (c: Cast): Mark => marks[key(c)] ?? { done: c.n };
@@ -56,7 +61,7 @@ export default function TodayScreen() {
       return { project: c.project, type: c.type, marks: c.marks.map((x) => x.mark), planned: c.n, done: m.done, ...(m.done < c.n ? { reason: m.reason ?? 'other' } : {}) };
     });
     const before = plan;
-    const next = await useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items } }], 'დღე იხურება');
+    const next = await useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [...items, ...added] } }], 'დღე იხურება');
     if (!next) return;
     const after = grafikPlan(next);
     setClosed({ date: s.today, next: next.today, moved: shifts(before, after).filter((x) => x.days), missed: items.filter((x) => x.done < x.planned), options: catchUp(next) });
@@ -158,7 +163,53 @@ export default function TodayScreen() {
           )}
         </section>
       )}
+      {addable && !day.off && <AddCast added={added} onChange={setAdded} name={name} />}
     </div>
+  );
+}
+
+/** What was cast outside the plan: project, type, pieces. It goes in with the day. */
+function AddCast({ added, onChange, name }: { added: DayItem[]; onChange: (x: DayItem[]) => void; name: (id: string) => string }) {
+  const projects = useGrafik((x) => x.state!.projects);
+  const [project, setProject] = useState('');
+  const [type, setType] = useState<TypeId>(TYPE_IDS[0]!);
+  const [n, setN] = useState(1);
+  const add = () => {
+    const id = project || projects[0]?.id;
+    if (id && n > 0) onChange([...added, { project: id, type, marks: [], planned: 0, done: n }]);
+  };
+  return (
+    <section className="gk-card gk-add-cast" aria-label="გეგმაში არმყოფი ელემენტი">
+      <b>გეგმაში არმყოფი ელემენტი</b>
+      {added.map((a, i) => (
+        <p key={i}>
+          {name(a.project)} · {typeName(a.type)} × {a.done}{' '}
+          <button type="button" className="gk-link" onClick={() => onChange(added.filter((_, k) => k !== i))}>
+            წაშლა
+          </button>
+        </p>
+      ))}
+      <div className="gk-add-cast-row">
+        <select aria-label="პროექტი" value={project} onChange={(e) => setProject(e.target.value)}>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select aria-label="ტიპი" value={type} onChange={(e) => setType(e.target.value as TypeId)}>
+          {TYPE_IDS.map((t) => (
+            <option key={t} value={t}>
+              {typeName(t)}
+            </option>
+          ))}
+        </select>
+        <input aria-label="რაოდენობა" type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
+        <button type="button" className="ui-btn" onClick={add}>
+          დამატება
+        </button>
+      </div>
+    </section>
   );
 }
 
