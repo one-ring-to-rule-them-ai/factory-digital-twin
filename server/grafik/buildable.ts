@@ -22,7 +22,7 @@ export const BUILDABLE: Record<string, ProjectData> = {
 };
 
 /** Short names the plant uses. */
-const SHORT: Record<string, string> = { nikora: 'ნიკორა', ponichala: 'ფონიჭალა', 'ponichala-a': 'ფონიჭალა (ძველი ვერსია)' };
+const SHORT: Record<string, string> = { nikora: 'Nikora', ponichala: 'Ponichala', 'ponichala-a': 'Ponichala (old version)' };
 
 export interface BuildableProject {
   id: string;

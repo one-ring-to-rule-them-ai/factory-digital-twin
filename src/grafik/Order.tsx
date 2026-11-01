@@ -11,7 +11,7 @@ import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { useFlows } from './useFlows';
 import { usePlanOf } from './parts';
-import { MONTHS_SHORT, formatKa, formatN } from './words';
+import { MONTHS_SHORT, formatDate, formatN } from './words';
 import { STEP_WORDS, sequenceOf, stepOf, stepsIn, zonesOf, type Sequence } from './sequence';
 import { siteSteps } from './zones';
 import type { GrafikState } from './model';
@@ -29,18 +29,18 @@ export default function OrderScreen() {
       <CastOrder s={s} />
       {!flows ? (
         <p className="gk-wait">
-          <Loader2 size={18} className="gk-spin" /> იტვირთება…
+          <Loader2 size={18} className="gk-spin" /> Loading…
         </p>
       ) : cur ? (
         <SiteOrder s={s} site={cur.site} flow={cur.flow} all={sites.map((x) => x.site.project)} />
       ) : (
-        <p className="gk-muted">ობიექტი ჯერ არ არის.</p>
+        <p className="gk-muted">No site yet.</p>
       )}
     </div>
   );
 }
 
-const save = (events: Parameters<ReturnType<typeof useGrafik.getState>['add']>[0]) => void useGrafik.getState().add(events, 'ინახება');
+const save = (events: Parameters<ReturnType<typeof useGrafik.getState>['add']>[0]) => void useGrafik.getState().add(events, 'Saving');
 
 /** Which project the plant casts first: the order now, moved by hand. */
 function CastOrder({ s }: { s: GrafikState }) {
@@ -54,22 +54,22 @@ function CastOrder({ s }: { s: GrafikState }) {
   };
   return (
     <section className="gk-order-sec">
-      <h3>ჩამოსხმის რიგი</h3>
+      <h3>Casting order</h3>
       <div className="gk-order-row">
         {order.map((id, k) => {
           const p = name(id)!;
           const o = plan!.projects[id];
           return (
             <span key={id} className="gk-step">
-              <button type="button" className="gk-step-btn" disabled={k === 0} onClick={() => move(k, -1)} aria-label="წინ">
+              <button type="button" className="gk-step-btn" disabled={k === 0} onClick={() => move(k, -1)} aria-label="Earlier">
                 <ArrowLeft size={14} />
               </button>
               <span className="gk-step-name">
                 <i style={{ background: p.color }} />
                 <b>{k + 1}</b> {p.name}
-                <small>{o?.finish ? formatKa(o.finish) : '—'}</small>
+                <small>{o?.finish ? formatDate(o.finish) : '—'}</small>
               </span>
-              <button type="button" className="gk-step-btn" disabled={k === order.length - 1} onClick={() => move(k, 1)} aria-label="უკან">
+              <button type="button" className="gk-step-btn" disabled={k === order.length - 1} onClick={() => move(k, 1)} aria-label="Later">
                 <ArrowRight size={14} />
               </button>
             </span>
@@ -77,7 +77,7 @@ function CastOrder({ s }: { s: GrafikState }) {
         })}
         {s.priority.length > 0 && (
           <button type="button" className="ui-btn gk-order-reset" onClick={() => save([{ type: 'grafik.priority', data: { order: [] } }])}>
-            ვადით
+            By due
           </button>
         )}
       </div>
@@ -100,7 +100,7 @@ function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; fl
   const setFocus = useGrafikUi((u) => u.setFocus);
   return (
     <section className="gk-order-sec">
-      <h3>აწყობის რიგი</h3>
+      <h3>Install order</h3>
       <div className="gk-order-row">
         {all.length > 1 &&
           all.map((id) => {
@@ -114,11 +114,11 @@ function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; fl
           })}
       </div>
       <div className="gk-order-row">
-        <div className="gk-seg" role="radiogroup" aria-label="როგორ">
+        <div className="gk-seg" role="radiogroup" aria-label="How">
           {(
             [
-              ['zone', 'ზონა-ზონა'],
-              ['step', 'ეტაპ-ეტაპ'],
+              ['zone', 'Zone by zone'],
+              ['step', 'Step by step'],
             ] as const
           ).map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={seq.by === v} className={clsx(seq.by === v && 'is-on')} onClick={() => seq.by !== v && set({ by: v })}>
@@ -126,16 +126,16 @@ function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; fl
             </button>
           ))}
         </div>
-        <span className="gk-stepper" aria-label="ზონები">
-          <button type="button" className="gk-step-btn" disabled={seq.zones <= 1} onClick={() => set({ zones: seq.zones - 1 })} aria-label="ნაკლები ზონა">
+        <span className="gk-stepper" aria-label="Zones">
+          <button type="button" className="gk-step-btn" disabled={seq.zones <= 1} onClick={() => set({ zones: seq.zones - 1 })} aria-label="Fewer zones">
             <Minus size={14} />
           </button>
-          <b>{Math.min(seq.zones, bays)}</b> ზონა
-          <button type="button" className="gk-step-btn" disabled={seq.zones >= bays} onClick={() => set({ zones: seq.zones + 1 })} aria-label="მეტი ზონა">
+          <b>{Math.min(seq.zones, bays)}</b> zone{Math.min(seq.zones, bays) === 1 ? '' : 's'}
+          <button type="button" className="gk-step-btn" disabled={seq.zones >= bays} onClick={() => set({ zones: seq.zones + 1 })} aria-label="More zones">
             <Plus size={14} />
           </button>
         </span>
-        <div className="gk-seg" role="radiogroup" aria-label="საიდან">
+        <div className="gk-seg" role="radiogroup" aria-label="From where">
           {([false, true] as const).map((r) => (
             <button key={String(r)} type="button" role="radio" aria-checked={seq.reverse === r} className={clsx(seq.reverse === r && 'is-on')} onClick={() => seq.reverse !== r && set({ reverse: r })}>
               {r ? `${ends[1]} → ${ends[0]}` : `${ends[0]} → ${ends[1]}`}
@@ -146,13 +146,13 @@ function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; fl
       <div className="gk-order-row">
         {steps.map((x, k) => (
           <span key={x} className="gk-step">
-            <button type="button" className="gk-step-btn" disabled={k === 0} onClick={() => moveStep(k, -1)} aria-label="წინ">
+            <button type="button" className="gk-step-btn" disabled={k === 0} onClick={() => moveStep(k, -1)} aria-label="Earlier">
               <ArrowLeft size={14} />
             </button>
             <span className="gk-step-name">
               <b>{k + 1}</b> {STEP_WORDS[x]}
             </span>
-            <button type="button" className="gk-step-btn" disabled={k === steps.length - 1} onClick={() => moveStep(k, 1)} aria-label="უკან">
+            <button type="button" className="gk-step-btn" disabled={k === steps.length - 1} onClick={() => moveStep(k, 1)} aria-label="Later">
               <ArrowRight size={14} />
             </button>
           </span>
@@ -213,7 +213,7 @@ function Gantt({ site, flow, seq, color }: { site: SiteInput; flow: Flow; seq: S
               <b>{first ? r.name : ''}</b>
               {STEP_WORDS[r.step]} <small>{formatN(r.total)}</small>
             </span>
-            <span className="gk-gantt-track" title={`ჩამოსხმა ${r.c0 >= 0 ? `${formatKa(flow.dates[r.c0]!)}–${formatKa(flow.dates[r.c1]!)}` : '—'} · აწყობა ${r.first >= 0 ? `${formatKa(flow.dates[r.first]!)}–${r.last >= 0 ? formatKa(flow.dates[r.last]!) : '…'}` : '—'}`}>
+            <span className="gk-gantt-track" title={`Casting ${r.c0 >= 0 ? `${formatDate(flow.dates[r.c0]!)}–${formatDate(flow.dates[r.c1]!)}` : '—'} · Install ${r.first >= 0 ? `${formatDate(flow.dates[r.first]!)}–${r.last >= 0 ? formatDate(flow.dates[r.last]!) : '…'}` : '—'}`}>
               {months.map((m) => (
                 <i key={m.k} className="gk-gantt-tick" style={{ left: x(m.k) }} />
               ))}
@@ -225,10 +225,10 @@ function Gantt({ site, flow, seq, color }: { site: SiteInput; flow: Flow; seq: S
       })}
       <div className="gk-gantt-key">
         <span>
-          <em className="is-cast" /> ჩამოსხმა
+          <em className="is-cast" /> Casting
         </span>
         <span>
-          <em className="is-up" /> აწყობა
+          <em className="is-up" /> Install
         </span>
       </div>
     </div>

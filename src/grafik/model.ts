@@ -1,5 +1,5 @@
 /**
- * გეგმა-გრაფიკი: the real plant's calendar. Its own events (type `grafik.*`) in the company's
+ * The real plant's calendar. Its own events (type `grafik.*`) in the company's
  * event store; the state is built from them by this pure fold (the same on the server, in the app
  * and in tests), from the newest `grafik.started` on.
  *
@@ -10,12 +10,13 @@ import { defaultPlant, isTypeId, type RealPlant, type TypeId } from '@/data/real
 import { nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/plan/daily';
 import type { FlowSetup } from './flow';
 import type { Sequence } from './sequence';
+import { projectWord, reasonWord } from './words';
 
 export type GrafikMode = 'zero' | 'today';
 export type ProjectSource = 'manual' | 'buildable' | 'journal' | 'queue';
 export type MissReason = 'drawing' | 'power' | 'material' | 'other';
 
-export const REASONS: Record<MissReason, string> = { drawing: 'ნახაზი', power: 'დენი', material: 'მასალა', other: 'სხვა' };
+export const REASONS: Record<MissReason, string> = { drawing: 'Drawing', power: 'Power', material: 'Material', other: 'Other' };
 
 export interface GrafikLine {
   type: TypeId;
@@ -206,7 +207,9 @@ export function nextColor(projects: readonly Pick<GrafikProject, 'color'>[]): st
 
 function upsert(s: GrafikState, p: ProjectInput): GrafikState {
   const old = s.projects.find((x) => x.id === p.id);
-  const next: GrafikProject = { ...p, baseline: old?.baseline ?? p.baseline ?? null, order: old?.order ?? p.order ?? s.projects.reduce((m, x) => Math.max(m, x.order), -1) + 1 };
+  // Saved Buildable projects hold their old Georgian names (their ids stay as saved).
+  const name = p.source === 'buildable' ? projectWord(p.name) : p.name;
+  const next: GrafikProject = { ...p, name, baseline: old?.baseline ?? p.baseline ?? null, order: old?.order ?? p.order ?? s.projects.reduce((m, x) => Math.max(m, x.order), -1) + 1 };
   return { ...s, projects: old ? s.projects.map((x) => (x.id === p.id ? next : x)) : [...s.projects, next] };
 }
 
@@ -245,7 +248,7 @@ type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => 
 const reducers: Reducer = {
   'grafik.siteDay': (s, e) => {
     const was = s.sites[e.data.project];
-    return { ...s, sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: e.data.reason, date: e.data.date } } };
+    return { ...s, sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: reasonWord(e.data.reason), date: e.data.date } } };
   },
   'grafik.started': (_s, e) => ({ ...emptyGrafik(e.data.date), started: { mode: e.data.mode, date: e.data.date, eventId: e.id } }),
   'grafik.plant': (s, e) => ({ ...s, plant: { rates: { ...s.plant.rates, ...e.data.rates }, offDays: [...e.data.offDays] } }),

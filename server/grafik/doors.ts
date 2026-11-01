@@ -1,12 +1,12 @@
 /**
- * Claude's doors for the plant calendar (გეგმა-გრაფიკი): `pourline grafik ...`. Reading doors and
+ * Claude's doors for the plant calendar: `pourline grafik ...`. Reading doors and
  * "what if" are free; the doors that change the calendar (grafik-add, grafik-done, grafik-extra,
- * grafik-due) are asked for approval in the chat first. Answers are in JSON with Georgian dates.
+ * grafik-due) are asked for approval in the chat first. Answers are in JSON with dates like "Fri, 30 Oct 2026".
  */
-import { TYPE_IDS, isGuessed, typeById, typeName, type RealPlant, type TypeId } from '@/data/realPlant';
+import { TYPE_IDS, isGuessed, typeById, typeFromWord, typeName, type RealPlant, type TypeId } from '@/data/realPlant';
 import { dayOf, nextWorkday, shifts, weekday, whyFinish, type DailyPlan } from '@/plan/daily';
 import { REASONS, grafikPlan, leftOf, totalOf, type DayItem, type GrafikState, type MissReason, type ProjectInput } from '@/grafik/model';
-import { formatKa, formatN, WEEKDAYS } from '@/grafik/words';
+import { formatDate, formatN, nameKey, WEEKDAYS } from '@/grafik/words';
 import type { CompanyStore } from '../company/store';
 import { GrafikError, addGrafik, buildableInput, ensureStarted, rowsArg } from './api';
 import { catchUp } from '@/grafik/catchup';
@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BUILDABLE, buildableProjects } from './buildable';
 import { siteSteps, siteZones } from '@/grafik/zones';
-import { STEPS, STEP_WORDS, cleanSequence, sequenceOf, stepsIn, type Step } from '@/grafik/sequence';
+import { STEPS, STEP_WORDS, cleanSequence, sequenceOf, stepFromWord, stepsIn, type Step } from '@/grafik/sequence';
 import { drawingDiff } from './revision';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
@@ -37,7 +37,7 @@ interface Door {
   run(c: { store: CompanyStore }, i: DoorInput): unknown;
 }
 
-const d = (iso: string | null | undefined) => (iso ? formatKa(iso, { weekday: true, year: true }) : null);
+const d = (iso: string | null | undefined) => (iso ? formatDate(iso, { weekday: true, year: true }) : null);
 const why = (i: DoorInput) => i.flags.why?.slice(0, 500) || undefined;
 
 function state(store: CompanyStore): GrafikState {
@@ -50,20 +50,24 @@ function dateArg(s: GrafikState, a: string | undefined): string {
   if (!a || a === 'today' || a === 'დღეს') return s.today;
   if (a === 'tomorrow' || a === 'ხვალ') return nextWorkday(s.plant, s.today);
   if (/^\d{4}-\d{2}-\d{2}$/.test(a)) return a;
-  throw new GrafikError(400, `თარიღი ვერ გავიგე: ${a} (YYYY-MM-DD, today ან tomorrow)`);
+  throw new GrafikError(400, `Date not understood: ${a} (YYYY-MM-DD, today or tomorrow)`);
 }
 
-/** A project by id or name (or the start of its name). */
+/** A project by id or name (or the start of its name); ფონიჭალა finds Ponichala and the other way round. */
 function projectArg(s: GrafikState, a: string | undefined) {
   const q = (a ?? '').trim().toLowerCase();
-  const p = s.projects.find((x) => x.id === q || x.ref === q || x.name.toLowerCase() === q) ?? s.projects.find((x) => x.name.toLowerCase().startsWith(q));
-  if (!q || !p) throw new GrafikError(400, `ასეთი პროექტი არ არის: ${a ?? ''} (${s.projects.map((x) => x.name).join(', ') || 'პროექტები ჯერ არ არის'})`);
+  const k = nameKey(q);
+  const p =
+    s.projects.find((x) => x.id === q || x.ref === q || x.name.toLowerCase() === q) ??
+    s.projects.find((x) => nameKey(x.name) === k) ??
+    s.projects.find((x) => x.name.toLowerCase().startsWith(q) || nameKey(x.name).startsWith(k));
+  if (!q || !p) throw new GrafikError(400, `No such project: ${a ?? ''} (${s.projects.map((x) => x.name).join(', ') || 'no projects yet'})`);
   return p;
 }
 
 function typeArg(a: string | undefined): TypeId {
-  const t = TYPE_IDS.find((id) => id === a || typeById[id].name === a);
-  if (!t) throw new GrafikError(400, `ასეთი ტიპი არ ვიცით: ${a ?? ''} (${TYPE_IDS.map((id) => typeById[id].name).join(', ')})`);
+  const t = typeFromWord(a);
+  if (!t) throw new GrafikError(400, `Unknown type: ${a ?? ''} (${TYPE_IDS.map((id) => typeById[id].name).join(', ')})`);
   return t;
 }
 
@@ -71,7 +75,7 @@ function decidedBy(s: GrafikState, plan: DailyPlan, id: string) {
   const w = whyFinish(plan, s.plant, id);
   if (!w) return null;
   const after = w.after.map((x) => s.projects.find((p) => p.id === x)?.name ?? x);
-  return `${typeName(w.type)}: ${formatN(w.n)} ცალი, დღეში ${w.perDay}${w.waitsUntil ? `; ყალიბი ${formatKa(w.waitsUntil)}-მდე ${after.join(', ')}-ს უჭირავს` : ''}`;
+  return `${typeName(w.type)}: ${formatN(w.n)} pieces, ${w.perDay} a day${w.waitsUntil ? `; the mold is held by ${after.join(', ')} until ${formatDate(w.waitsUntil)}` : ''}`;
 }
 
 /** The candidate project of grafik-whatif / grafik-add. */
@@ -79,9 +83,9 @@ function candidate(s: GrafikState, i: DoorInput): ProjectInput {
   const due = i.flags.due && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.due) ? i.flags.due : null;
   if (i.flags.buildable) return buildableInput(s, i.flags.buildable, due);
   const name = (i.flags.name ?? i.args[0] ?? '').trim();
-  if (!name) throw new GrafikError(400, 'სახელი: --name "პროექტი"');
+  if (!name) throw new GrafikError(400, 'Name: --name "project"');
   const lines = rowsArg(i.flags.rows ?? '');
-  if (!lines.length) throw new GrafikError(400, 'რაოდენობები: --rows "სვეტი:24,ფერმა:29"');
+  if (!lines.length) throw new GrafikError(400, 'Quantities: --rows "Column:24,Truss:29"');
   return { id: projectId(name, s.projects.map((p) => p.id)), name, due, color: nextColor(s.projects), source: 'manual', lines };
 }
 
@@ -97,13 +101,14 @@ function whatIf(s: GrafikState, p: ProjectInput) {
   };
 }
 
+/** Reasons for --missed: the ids and English words (any case), and the old Georgian words. */
 const MISS_WORDS: Record<string, MissReason> = { drawing: 'drawing', power: 'power', material: 'material', other: 'other', ნახაზი: 'drawing', დენი: 'power', მასალა: 'material', სხვა: 'other' };
 
 export const GRAFIK_DOORS: Record<string, Door> = {
   grafik: {
     change: false,
     usage: 'pourline grafik',
-    help: 'The real plant calendar (გეგმა-გრაფიკი): today, the paces, each project (left, customer date, planned finish, late, the first plan, what decides its date), extra work.',
+    help: 'The real plant calendar: today, the paces, each project (left, customer date, planned finish, late, the first plan, what decides its date), extra work.',
     run: ({ store }) => {
       const s = state(store);
       const plan = grafikPlan(s);
@@ -149,7 +154,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
       const date = dateArg(s, i.args[0]);
       const closed = s.days.find((x) => x.date === date);
       if (closed) return { date: d(date), closed: true, items: closed.items.map((it) => ({ project: s.projects.find((p) => p.id === it.project)?.name ?? it.project, type: typeName(it.type), planned: it.planned, done: it.done, reason: it.reason ? REASONS[it.reason] : null })) };
-      if (date < s.today) return { date: d(date), closed: false, note: 'ეს დღე დახურული არ არის და გეგმა დღეიდან იწყება.' };
+      if (date < s.today) return { date: d(date), closed: false, note: 'This day was not closed and the plan starts today.' };
       const day = dayOf(grafikPlan(s), s.plant, date);
       const m3 = day.casts.every((c) => c.m3 !== null) ? day.casts.reduce((a, c) => a + (c.m3 ?? 0), 0) : null;
       return {
@@ -164,7 +169,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
 
   'grafik-whatif': {
     change: false,
-    usage: 'pourline grafik-whatif (--buildable nikora | --name "KMC" --rows "სვეტი 60x60:24,ფერმა:29,გრძივი:288") [--due YYYY-MM-DD]',
+    usage: 'pourline grafik-whatif (--buildable nikora | --name "KMC" --rows "Column 60x60:24,Truss:29,Purlin:288") [--due YYYY-MM-DD]',
     help: '"What if we take it": the new project\'s finish and how every other project moves. Changes nothing.',
     run: ({ store }, i) => {
       const s = state(store);
@@ -174,12 +179,12 @@ export const GRAFIK_DOORS: Record<string, Door> = {
 
   'grafik-add': {
     change: true,
-    usage: 'pourline grafik-add (--buildable nikora | --name "KMC" --rows "სვეტი:24,ფერმა:29") [--due YYYY-MM-DD] [--why "..."]',
+    usage: 'pourline grafik-add (--buildable nikora | --name "KMC" --rows "Column:24,Truss:29") [--due YYYY-MM-DD] [--why "..."]',
     help: 'Take the project: it comes into the calendar (its first plan is kept).',
     run: ({ store }, i) => {
       const s = state(store);
       const p = candidate(s, i);
-      if (s.projects.some((x) => x.id === p.id)) throw new GrafikError(409, `${p.name} უკვე გეგმაშია`);
+      if (s.projects.some((x) => x.id === p.id)) throw new GrafikError(409, `${p.name} is already in the plan`);
       const effect = whatIf(s, p);
       addGrafik(store, [{ type: 'grafik.project', data: p, ...(why(i) ? { why: why(i) } : {}) }], 'claude');
       return { added: p.name, ...effect };
@@ -188,12 +193,12 @@ export const GRAFIK_DOORS: Record<string, Door> = {
 
   'grafik-done': {
     change: true,
-    usage: 'pourline grafik-done [--date today] [--missed "KMC/გრძივი:12:დენი;ნიკორა/ფერმა:1:ნახაზი"] [--why "..."]',
-    help: "Close the day: everything planned was cast except the --missed ones (project/type:pieces not cast:reason ნახაზი|დენი|მასალა|სხვა). The plan starts again from the next working day.",
+    usage: 'pourline grafik-done [--date today] [--missed "KMC/Purlin:12:Power;Nikora/Truss:1:Drawing"] [--why "..."]',
+    help: "Close the day: everything planned was cast except the --missed ones (project/type:pieces not cast:reason Drawing|Power|Material|Other). The plan starts again from the next working day.",
     run: ({ store }, i) => {
       const s = state(store);
       const date = dateArg(s, i.flags.date);
-      if (date !== s.today) throw new GrafikError(400, `დღეს დასახურია ${d(s.today)}; სხვა დღე ჯერ ვერ დაიხურება.`);
+      if (date !== s.today) throw new GrafikError(400, `The day to close is ${d(s.today)}; another day cannot be closed yet.`);
       const before = grafikPlan(s);
       const day = dayOf(before, s.plant, date);
       const missed = (i.flags.missed ?? '')
@@ -202,8 +207,8 @@ export const GRAFIK_DOORS: Record<string, Door> = {
         .filter(Boolean)
         .map((x) => {
           const m = /^(.+?)\s*\/\s*(.+?)\s*:\s*(\d+)\s*(?::\s*(.+))?$/.exec(x);
-          if (!m) throw new GrafikError(400, `ვერ გავიგე: „${x}“ (ასე: KMC/გრძივი:12:დენი)`);
-          return { project: projectArg(s, m[1]).id, type: typeArg(m[2]), n: Number(m[3]), reason: MISS_WORDS[(m[4] ?? 'other').trim()] ?? 'other' };
+          if (!m) throw new GrafikError(400, `Not understood: "${x}" (like this: KMC/Purlin:12:Power)`);
+          return { project: projectArg(s, m[1]).id, type: typeArg(m[2]), n: Number(m[3]), reason: MISS_WORDS[(m[4] ?? 'other').trim().toLowerCase()] ?? 'other' };
         });
       const items: DayItem[] = day.casts.map((c) => {
         const miss = missed.find((x) => x.project === c.project && x.type === c.type);
@@ -236,7 +241,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
 
   'grafik-extra': {
     change: true,
-    usage: 'pourline grafik-extra --date YYYY-MM-DD --type გრძივი (--n 24 | --remove) [--why "..."]',
+    usage: 'pourline grafik-extra --date YYYY-MM-DD --type Purlin (--n 24 | --remove) [--why "..."]',
     help: 'Extra work: a different number of pieces of one type on one day (overtime, a Sunday; 0 = none that day). --remove goes back to the usual pace.',
     run: ({ store }, i) => {
       const s = state(store);
@@ -244,7 +249,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
       const type = typeArg(i.flags.type);
       const remove = i.flags.remove === 'true';
       const n = Number(i.flags.n);
-      if (!remove && (!Number.isInteger(n) || n < 0 || n > 1000)) throw new GrafikError(400, '--n: 0-დან 1000-მდე (ან --remove)');
+      if (!remove && (!Number.isInteger(n) || n < 0 || n > 1000)) throw new GrafikError(400, '--n: 0 to 1000 (or --remove)');
       const before = grafikPlan(s);
       addGrafik(store, [remove ? { type: 'grafik.extraRemoved', data: { date, type } } : { type: 'grafik.extra', data: { date, type, n, ...(why(i) ? { why: why(i) } : {}) } }], 'claude');
       const after = grafikPlan(store.grafik());
@@ -260,7 +265,7 @@ export const GRAFIK_DOORS: Record<string, Door> = {
       const s = state(store);
       const p = projectArg(s, i.args[0]);
       const due = i.args[1] === 'none' ? null : i.args[1] && /^\d{4}-\d{2}-\d{2}$/.test(i.args[1]) ? i.args[1] : undefined;
-      if (due === undefined) throw new GrafikError(400, 'თარიღი: YYYY-MM-DD ან none');
+      if (due === undefined) throw new GrafikError(400, 'Date: YYYY-MM-DD or none');
       const before = grafikPlan(s);
       addGrafik(store, [{ type: 'grafik.due', data: { id: p.id, due }, ...(why(i) ? { why: why(i) } : {}) }], 'claude');
       const after = grafikPlan(store.grafik());
@@ -317,7 +322,7 @@ GRAFIK_DOORS['grafik-site'] = {
   run: ({ store }, i) => {
     const s = state(store);
     const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
-    if (!id) throw new GrafikError(400, 'Buildable-ის პროექტი კალენდარში არ არის (მაგ. ნიკორა): 3D-ს ობიექტი სჭირდება.');
+    if (!id) throw new GrafikError(400, 'No Buildable project in the calendar (e.g. Nikora): the 3D needs a site.');
     const base = setupOf(s.setup, s.plant.rates);
     const changed: FlowSetup = {
       ...base,
@@ -326,7 +331,7 @@ GRAFIK_DOORS['grafik-site'] = {
       ...(i.flags['yard-days'] ? { yardDays: Math.max(0, Math.round(Number(i.flags['yard-days']))) } : {}),
     };
     const r = siteRun(s, id, base);
-    if (!r) throw new GrafikError(400, 'ეს პროექტი Buildable-დან არ არის: 3D ობიექტი არ აქვს.');
+    if (!r) throw new GrafikError(400, 'This project is not from Buildable: it has no 3D site.');
     const what = i.flags.trucks || i.flags['crane-hours'] || i.flags['yard-days'];
     const alt = what ? siteRun(s, id, changed) : null;
     return {
@@ -340,20 +345,20 @@ GRAFIK_DOORS['grafik-site'] = {
         crane: base.crane,
         yardDays: base.yardDays,
         laydown: base.laydown,
-        note: 'Assumptions until the plant tells us (changed in the app: საწარმო). The molds in their layout file are real: 12 for columns, 1 for ფახვერკი (4 grooves), 4 for sockets.',
+        note: 'Assumptions until the plant tells us (changed in the app: Plant). The molds in their layout file are real: 12 for columns, 1 for Fachwerk (4 grooves), 4 for sockets.',
       },
       warnings: r.flow.warnings.slice(0, 6).map((w) => w.text),
     };
   },
 };
 
-/** The plant with --pace "კოჭი:2,სვეტი:4" and --sundays work|off applied (nothing saved). */
+/** The plant with --pace "Beam:2,Column:4" and --sundays work|off applied (nothing saved). */
 function plantWith(s: GrafikState, i: DoorInput): RealPlant {
   const rates = { ...s.plant.rates };
   for (const part of (i.flags.pace ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
     const [t, n] = part.split(':');
     const v = Number(n);
-    if (!Number.isFinite(v) || v < 0) throw new GrafikError(400, `ტემპი: --pace "კოჭი:2" (${part})`);
+    if (!Number.isFinite(v) || v < 0) throw new GrafikError(400, `Pace: --pace "Beam:2" (${part})`);
     rates[typeArg(t?.trim())] = Math.round(v * 10) / 10;
   }
   const sundays = i.flags.sundays;
@@ -363,7 +368,7 @@ function plantWith(s: GrafikState, i: DoorInput): RealPlant {
 
 GRAFIK_DOORS['grafik-try'] = {
   change: false,
-  usage: 'pourline grafik-try [--pace "კოჭი:2,სვეტი:4"] [--sundays work|off] [--buildable nikora [--due YYYY-MM-DD]]',
+  usage: 'pourline grafik-try [--pace "Beam:2,Column:4"] [--sundays work|off] [--buildable nikora [--due YYYY-MM-DD]]',
   help: 'Try a way without changing anything: other paces (a second mold = double that pace), working Sundays; with or without a project that has not come in yet. Every project\'s finish and days late now and with the change. Changes nothing; to keep it: grafik-plant (same flags).',
   run: ({ store }, i) => {
     const s = state(store);
@@ -390,7 +395,7 @@ GRAFIK_DOORS['grafik-try'] = {
 
 GRAFIK_DOORS['grafik-plant'] = {
   change: true,
-  usage: 'pourline grafik-plant [--pace "კოჭი:2"] [--sundays work|off] [--why "..."]',
+  usage: 'pourline grafik-plant [--pace "Beam:2"] [--sundays work|off] [--why "..."]',
   help: "Keep a change of the plant's paces or Sundays (e.g. after a second beam mold, or working Sundays). Asks approval.",
   run: ({ store }, i) => {
     const s = state(store);
@@ -407,9 +412,9 @@ GRAFIK_DOORS['grafik-zones'] = {
   run: ({ store }, i) => {
     const s = state(store);
     const id = i.args[0] ? projectArg(s, i.args[0]).id : s.projects.find((p) => p.ref)?.id;
-    if (!id) throw new GrafikError(400, 'Buildable-ის პროექტი კალენდარში არ არის.');
+    if (!id) throw new GrafikError(400, 'No Buildable project in the calendar.');
     const r = siteRun(s, id, setupOf(s.setup, s.plant.rates));
-    if (!r?.flow.site) throw new GrafikError(400, 'ამ პროექტს 3D ობიექტი არ აქვს.');
+    if (!r?.flow.site) throw new GrafikError(400, 'This project has no 3D site.');
     const at = (k: number) => (k >= 0 ? d(r.flow.dates[k]) : null);
     return {
       project: r.p.name,
@@ -466,12 +471,12 @@ GRAFIK_DOORS['grafik-review'] = {
 
 GRAFIK_DOORS['grafik-site-done'] = {
   change: true,
-  usage: 'pourline grafik-site-done <project> --up N [--missed M] [--reason "ქარი"] [--date YYYY-MM-DD] [--why "..."]',
+  usage: 'pourline grafik-site-done <project> --up N [--missed M] [--reason "Wind"] [--date YYYY-MM-DD] [--why "..."]',
   help: "The site's evening: how many pieces went up today, and how many planned ones did not (and why). The 3D shows those up, the held ones red; the site's plan goes on from there. Asks approval.",
   run: ({ store }, i) => {
     const s = state(store);
     const p = projectArg(s, i.args[0]);
-    if (!p.ref) throw new GrafikError(400, `${p.name}-ს ობიექტი (Buildable) არ აქვს.`);
+    if (!p.ref) throw new GrafikError(400, `${p.name} has no site (Buildable).`);
     const num = (v: string | undefined) => Math.max(0, Math.round(Number(v ?? 0) || 0));
     const date = i.flags.date && /^\d{4}-\d{2}-\d{2}$/.test(i.flags.date) ? i.flags.date : s.today;
     addGrafik(store, [{ type: 'grafik.siteDay', data: { project: p.id, date, up: num(i.flags.up), missed: num(i.flags.missed), ...(i.flags.reason ? { reason: i.flags.reason.slice(0, 200) } : {}) }, why: why(i) }], 'claude');
@@ -496,7 +501,7 @@ GRAFIK_DOORS['grafik-drawing'] = {
     const p = projectArg(s, i.args[0]);
     const now = p.ref ? BUILDABLE[p.ref] : undefined;
     const other = i.flags.other ? BUILDABLE[i.flags.other] : undefined;
-    if (!now) throw new GrafikError(400, `${p.name} Buildable-დან არ არის.`);
+    if (!now) throw new GrafikError(400, `${p.name} is not from Buildable.`);
     if (!other) throw new GrafikError(400, `--other: ${Object.keys(BUILDABLE).join(', ')}`);
     const diff = drawingDiff(now, other);
     const cast = castByMark(p);
@@ -546,10 +551,10 @@ GRAFIK_DOORS['grafik-journal'] = {
     const s = state(store);
     const file = i.flags.file ?? 'files/ჩასხმები.xlsx';
     const [sheet] = await readSheets(readFileSync(resolve(process.cwd(), file)));
-    if (!sheet) throw new GrafikError(400, 'ფაილში ფურცელი არ არის.');
+    if (!sheet) throw new GrafikError(400, 'The file has no sheet.');
     const j = readJournal(sheet, { file, today: s.today });
     const x = journalInsight(j, s.plant);
-    if (!x) throw new GrafikError(400, 'ჟურნალში ჩასხმა ვერ ვიპოვე.');
+    if (!x) throw new GrafikError(400, 'No casts found in the journal.');
     return {
       file,
       from: d(x.from),
@@ -589,72 +594,72 @@ GRAFIK_DOORS['grafik-start'] = {
 };
 
 export const GRAFIK_LABELS: Record<string, string> = {
-  'grafik-try': 'ვარიანტს ვცდი',
-  'grafik-drawing': 'ნახაზებს ვადარებ',
-  'grafik-revise': 'ახალ ნახაზს ვიღებ',
-  'grafik-site-done': 'ობიექტის დღეს ვწერ',
-  'grafik-review': 'დილის მიმოხილვას ვამზადებ',
-  'grafik-zones': 'ობიექტს ზონებად ვუყურებ',
-  'grafik-plant': 'ქარხნის ციფრებს ვცვლი',
-  'grafik-journal': 'ჟურნალს ვკითხულობ',
-  'grafik-buildable': 'Buildable-ს ვუყურებ',
-  'grafik-start': 'თავიდან ვიწყებ',
-  grafik: 'კალენდარს ვკითხულობ',
-  'grafik-day': 'დღის სიას ვუყურებ',
-  'grafik-whatif': 'კალენდარზე ვცდი',
-  'grafik-add': 'პროექტს ვამატებ',
-  'grafik-done': 'დღეს ვხურავ',
-  'grafik-catchup': 'დაწევის გზებს ვეძებ',
-  'grafik-extra': 'დამატებით სამუშაოს ვწერ',
-  'grafik-due': 'ვადას ვწერ',
-  'grafik-site': 'ობიექტს 3D-ში ვამოწმებ',
-  'grafik-sequence': 'აწყობის რიგს ვწერ',
-  'grafik-priority': 'ჩამოსხმის რიგს ვწერ',
+  'grafik-try': 'Trying an option',
+  'grafik-drawing': 'Comparing drawings',
+  'grafik-revise': 'Taking the new drawing',
+  'grafik-site-done': 'Writing the site day',
+  'grafik-review': 'Preparing the morning review',
+  'grafik-zones': 'Looking at the site by zones',
+  'grafik-plant': 'Changing the plant numbers',
+  'grafik-journal': 'Reading the journal',
+  'grafik-buildable': 'Looking at Buildable',
+  'grafik-start': 'Starting over',
+  grafik: 'Reading the calendar',
+  'grafik-day': 'Looking at the day list',
+  'grafik-whatif': 'Trying it on the calendar',
+  'grafik-add': 'Adding the project',
+  'grafik-done': 'Closing the day',
+  'grafik-catchup': 'Looking for ways to catch up',
+  'grafik-extra': 'Writing extra work',
+  'grafik-due': 'Writing the due date',
+  'grafik-site': 'Checking the site in 3D',
+  'grafik-sequence': 'Writing the erection order',
+  'grafik-priority': 'Writing the casting order',
 };
 
-/** What the user approves for a calendar door (in Georgian, as the calendar speaks). */
+/** What the user approves for a calendar door. */
 export function grafikApproval(store: CompanyStore, door: string, args: string[], flags: Record<string, string>): { title: string; detail?: string } | null {
   const s = store.grafik();
   const reason = flags.why;
   if (door === 'grafik-add') {
     const name = flags.buildable ? buildableInput(s, flags.buildable, null).name : flags.name ?? args[0] ?? '';
-    return { title: `პროექტის მიღება: ${name}${flags.due ? `, ვადა ${formatKa(flags.due, { year: true })}` : ''}`, detail: reason };
+    return { title: `Take project: ${name}${flags.due ? `, due ${formatDate(flags.due, { year: true })}` : ''}`, detail: reason };
   }
   if (door === 'grafik-done') {
     const date = flags.date && /^\d{4}-\d{2}-\d{2}$/.test(flags.date) ? flags.date : s.today;
-    return { title: `დღის დახურვა: ${formatKa(date, { weekday: true })}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
+    return { title: `Close the day: ${formatDate(date, { weekday: true })}${flags.missed ? ` (not done: ${flags.missed})` : ', all done'}`, detail: reason };
   }
-  if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
-  if (door === 'grafik-plant') return { title: `ქარხანა: ${[flags.pace ? `ტემპი ${flags.pace}` : '', flags.sundays === 'work' ? 'კვირაობითაც ვმუშაობთ' : flags.sundays === 'off' ? 'კვირა დასვენებაა' : ''].filter(Boolean).join(', ')}`, detail: reason };
-  if (door === 'grafik-site-done') return { title: `ობიექტი ${args[0] ?? ''}: დღეს აიწყო ${flags.up ?? 0}${Number(flags.missed) > 0 ? `, ვერ ${flags.missed}${flags.reason ? ` (${flags.reason})` : ''}` : ''}`, detail: reason };
-  if (door === 'grafik-revise') return { title: `ახალი ნახაზი: ${args[0] ?? ''} → ${flags.to ?? ''}`, detail: reason };
-  if (door === 'grafik-start') return { title: `თავიდან დაწყება${flags.date ? `: ${formatKa(flags.date, { weekday: true, year: true })}` : ''} (პროექტები წაიშლება)`, detail: reason };
+  if (door === 'grafik-extra') return { title: flags.remove ? `Usual pace: ${flags.date ? formatDate(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `Extra work: ${flags.date ? formatDate(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
+  if (door === 'grafik-plant') return { title: `Plant: ${[flags.pace ? `pace ${flags.pace}` : '', flags.sundays === 'work' ? 'working Sundays' : flags.sundays === 'off' ? 'Sunday off' : ''].filter(Boolean).join(', ')}`, detail: reason };
+  if (door === 'grafik-site-done') return { title: `Site ${args[0] ?? ''}: ${flags.up ?? 0} up today${Number(flags.missed) > 0 ? `, ${flags.missed} not${flags.reason ? ` (${flags.reason})` : ''}` : ''}`, detail: reason };
+  if (door === 'grafik-revise') return { title: `New drawing: ${args[0] ?? ''} → ${flags.to ?? ''}`, detail: reason };
+  if (door === 'grafik-start') return { title: `Start over${flags.date ? `: ${formatDate(flags.date, { weekday: true, year: true })}` : ''} (the projects go)`, detail: reason };
   if (door === 'grafik-sequence')
     return {
-      title: `აწყობის რიგი: ${args[0] ?? ''}${flags.by ? (flags.by === 'step' ? ', ეტაპ-ეტაპ' : ', ზონა-ზონა') : ''}${flags.zones ? `, ${flags.zones} ზონა` : ''}${flags.from === 'end' ? ', ბოლოდან' : ''}${flags.steps ? ` · ${flags.steps.split(',').join(' → ')}` : ''}`,
+      title: `Erection order: ${args[0] ?? ''}${flags.by ? (flags.by === 'step' ? ', step by step' : ', zone by zone') : ''}${flags.zones ? `, ${flags.zones} zones` : ''}${flags.from === 'end' ? ', from the end' : ''}${flags.steps ? ` · ${flags.steps.split(',').join(' → ')}` : ''}`,
       detail: reason,
     };
-  if (door === 'grafik-priority') return { title: `ჩამოსხმის რიგი: ${!args[0] || args[0] === 'none' ? 'ვადის მიხედვით' : args[0].split(',').join(' → ')}`, detail: reason };
-  if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
+  if (door === 'grafik-priority') return { title: `Casting order: ${!args[0] || args[0] === 'none' ? 'by due date' : args[0].split(',').join(' → ')}`, detail: reason };
+  if (door === 'grafik-due') return { title: `Due: ${args[0] ?? ''} → ${args[1] === 'none' ? 'no due date' : args[1] ? formatDate(args[1], { year: true }) : ''}`, detail: reason };
   return null;
 }
 
 /** A site's order of going up, in words. */
 function sequenceWords(s: GrafikState, id: string, def: Parameters<typeof stepsIn>[0]) {
   const q = sequenceOf(s, id);
-  return { by: q.by === 'zone' ? 'ზონა-ზონა' : 'ეტაპ-ეტაპ', zones: q.zones, fromEnd: q.reverse, steps: stepsIn(def, q).map((x) => STEP_WORDS[x]) };
+  return { by: q.by === 'zone' ? 'zone by zone' : 'step by step', zones: q.zones, fromEnd: q.reverse, steps: stepsIn(def, q).map((x) => STEP_WORDS[x]) };
 }
 
 const stepArg = (a: string): Step => {
   const x = a.trim();
-  const st = STEPS.find((k) => k === x || STEP_WORDS[k] === x);
-  if (!st) throw new GrafikError(400, `ასეთი ეტაპი არ ვიცით: ${x} (${STEPS.map((k) => STEP_WORDS[k]).join(', ')})`);
+  const st = stepFromWord(x);
+  if (!st) throw new GrafikError(400, `Unknown step: ${x} (${STEPS.map((k) => STEP_WORDS[k]).join(', ')})`);
   return st;
 };
 
 GRAFIK_DOORS['grafik-sequence'] = {
   change: true,
-  usage: 'pourline grafik-sequence <project> [--by zone|step] [--zones N] [--from start|end] [--steps "საძირკველი,სვეტი,კოჭი,..."] [--why "..."]',
+  usage: 'pourline grafik-sequence <project> [--by zone|step] [--zones N] [--from start|end] [--steps "Footing,Column,Beam,..."] [--why "..."]',
   help: "Set the order a site goes up in: zone by zone (each zone whole before the next) or step by step (each step across the building), how many zones along it and from which end, and the steps in order. The plant then casts in that order. A new project's first thing to set. Asks approval.",
   run: ({ store }, i) => {
     const s = state(store);

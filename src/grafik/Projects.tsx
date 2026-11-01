@@ -9,10 +9,10 @@ import { typeName } from '@/data/realPlant';
 import { byType, leftOf, totalOf, type GrafikProject, type ProjectSource } from './model';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
-import { formatKa, formatN } from './words';
+import { formatDate, formatN } from './words';
 import { Dot, Empty, Moved, Status, usePlanOf } from './parts';
 
-export const SOURCE: Record<ProjectSource, string> = { buildable: 'Buildable', journal: 'ჟურნალიდან', queue: 'რაოდენობების ფაილიდან', manual: 'ხელით' };
+export const SOURCE: Record<ProjectSource, string> = { buildable: 'Buildable', journal: 'From journal', queue: 'From quantities file', manual: 'By hand' };
 
 export default function ProjectsScreen() {
   const s = useGrafik((x) => x.state)!;
@@ -22,26 +22,26 @@ export default function ProjectsScreen() {
     <div className="gk-screen">
       <div className="gk-head">
         <div>
-          <h2>პროექტები</h2>
+          <h2>Projects</h2>
           <p className="gk-sub">
-            {s.started?.mode === 'today' ? 'დღევანდელი მდგომარეობიდან' : 'ნულიდან'}, {s.started ? formatKa(s.started.date, { weekday: true }) : ''}.
-            {s.journal ? ` ჟურნალი: ${s.journal.file}, ბოლო ჩანაწერი ${s.journal.lastDate ? formatKa(s.journal.lastDate) : '—'}.` : ''}
+            {s.started?.mode === 'today' ? 'From today' : 'From scratch'}, {s.started ? formatDate(s.started.date, { weekday: true }) : ''}.
+            {s.journal ? ` Journal: ${s.journal.file}, last entry ${s.journal.lastDate ? formatDate(s.journal.lastDate) : '—'}.` : ''}
           </p>
         </div>
         <div className="gk-head-actions">
           <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'import', what: 'journal' })}>
-            <Upload size={15} /> ჟურნალი
+            <Upload size={15} /> Journal
           </button>
           <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'import', what: 'queue' })}>
-            <FileSpreadsheet size={15} /> რაოდენობები
+            <FileSpreadsheet size={15} /> Quantities
           </button>
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => ui.setDialog({ kind: 'add' })}>
-            <Plus size={15} /> პროექტი
+            <Plus size={15} /> Project
           </button>
         </div>
       </div>
       {!s.projects.length ? (
-        <Empty title="პროექტები ჯერ არ არის">დაამატეთ პროექტი, ან ატვირთეთ ჟურნალი: მასში ჩანს, რომელ პროექტს რა დარჩა.</Empty>
+        <Empty title="No projects yet">Add a project, or upload the journal: it shows what each project has left.</Empty>
       ) : (
         <div className="gk-projects">
           {plan.order.map((id) => (
@@ -63,7 +63,7 @@ function ProjectCard({ p }: { p: GrafikProject }) {
   // A date input gives '' while a date is half typed: save only whole dates (or the clear button).
   const setDue = (due: string | null) => due !== p.due && (due === null || /^\d{4}-\d{2}-\d{2}$/.test(due)) && void useGrafik.getState().add([{ type: 'grafik.due', data: { id: p.id, due } }]);
   const remove = () => {
-    if (window.confirm(`${p.name}: წავშალოთ კალენდრიდან?`)) void useGrafik.getState().add([{ type: 'grafik.removed', data: { id: p.id } }], 'იშლება');
+    if (window.confirm(`${p.name}: remove from the calendar?`)) void useGrafik.getState().add([{ type: 'grafik.removed', data: { id: p.id } }], 'Deleting');
   };
   return (
     <article className="gk-card gk-project" style={{ ['--p' as string]: p.color }}>
@@ -73,39 +73,39 @@ function ProjectCard({ p }: { p: GrafikProject }) {
         <span className="gk-src">{SOURCE[p.source]}</span>
         <span className="gk-spacer" />
         {p.ref && (
-          <button type="button" className="ui-icon-btn" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="3D-ში ნახვა" aria-label="3D">
+          <button type="button" className="ui-icon-btn" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="View in 3D" aria-label="3D">
             <Box size={15} />
           </button>
         )}
-        <button type="button" className="ui-icon-btn" onClick={() => ui.setDialog({ kind: 'edit', id: p.id })} title="რაოდენობების შეცვლა" aria-label="შეცვლა">
+        <button type="button" className="ui-icon-btn" onClick={() => ui.setDialog({ kind: 'edit', id: p.id })} title="Edit quantities" aria-label="Edit">
           <Pencil size={14} />
         </button>
-        <button type="button" className="ui-icon-btn" onClick={remove} title="წაშლა" aria-label="წაშლა">
+        <button type="button" className="ui-icon-btn" onClick={remove} title="Delete" aria-label="Delete">
           <Trash2 size={14} />
         </button>
       </header>
       <div className="gk-project-body">
         <div className="gk-project-big">
-          <small>მორჩება</small>
-          <b>{o.finish ? formatKa(o.finish, { weekday: true }) : '—'}</b>
+          <small>Finishes</small>
+          <b>{o.finish ? formatDate(o.finish, { weekday: true }) : '—'}</b>
           <span className="gk-project-tags">
             <Status p={p} plan={plan} small />
             <Moved p={p} plan={plan} />
           </span>
         </div>
         <label className="gk-field">
-          <span>ვადა (დამკვეთის)</span>
+          <span>Due (client)</span>
           <span className="gk-date">
             <input type="date" defaultValue={p.due ?? ''} key={p.due ?? ''} onChange={(e) => setDue(e.target.value)} />
             {p.due && (
-              <button type="button" onClick={() => setDue(null)} title="ვადის მოხსნა" aria-label="ვადის მოხსნა">
+              <button type="button" onClick={() => setDue(null)} title="Clear due date" aria-label="Clear due date">
                 ×
               </button>
             )}
           </span>
         </label>
         <div className="gk-project-left">
-          <small>დარჩა</small>
+          <small>Left</small>
           <b>
             {formatN(left)} <span>/ {formatN(total)}</span>
           </b>

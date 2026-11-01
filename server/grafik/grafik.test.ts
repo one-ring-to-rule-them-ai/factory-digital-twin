@@ -88,19 +88,19 @@ describe('the Excel calendar', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
     const ws = wb.worksheets[0]!;
-    expect(ws.name).toBe('გეგმა-გრაფიკი');
-    expect(ws.getCell('A3').value).toBe('ტიპი');
+    expect(ws.name).toBe('Plant calendar');
+    expect(ws.getCell('A3').value).toBe('Type');
     expect((ws.getCell('C3').value as Date).toISOString().slice(0, 10)).toBe('2026-10-30');
     // Sunday 1 November is red; the first rows are the columns (60X60 then 70X60).
     expect((ws.getCell('E3').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFFF0000');
-    expect(ws.getCell('A4').value).toBe('სვეტი');
+    expect(ws.getCell('A4').value).toBe('Column');
     expect(ws.getCell('C4').value).toBe('60X60');
     expect(ws.getCell('C5').value).toBe(3);
     expect((ws.getCell('C5').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFA9D08E');
     expect(ws.getCell('D5').value).toBe('1+2');
-    expect(ws.getCell('A6').value).toBe('გრძივი');
+    expect(ws.getCell('A6').value).toBe('Purlin');
     const text = JSON.stringify(ws.getSheetValues());
-    expect(text).toContain('მორჩება');
-    expect(text).toContain('დასრულება');
+    expect(text).toContain('Finishes');
+    expect(text).toContain('Finish');
   });
 });

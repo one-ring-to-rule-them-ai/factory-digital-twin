@@ -16,16 +16,35 @@ export type Step = 'footing' | 'column' | 'beam' | 'gutter' | 'roofBeam' | 'slab
 export const STEPS: readonly Step[] = ['footing', 'column', 'beam', 'gutter', 'roofBeam', 'slab', 'purlin', 'wall', 'other'];
 
 export const STEP_WORDS: Record<Step, string> = {
-  footing: 'საძირკველი',
-  column: 'სვეტი',
-  beam: 'კოჭი',
-  gutter: 'წყალმიმღები',
-  roofBeam: 'ფერმა',
-  slab: 'ფილა',
-  purlin: 'გრძივი',
-  wall: 'კედელი',
-  other: 'ფოლადი',
+  footing: 'Footing',
+  column: 'Column',
+  beam: 'Beam',
+  gutter: 'Gutter',
+  roofBeam: 'Truss',
+  slab: 'Slab',
+  purlin: 'Purlin',
+  wall: 'Wall',
+  other: 'Steel',
 };
+
+/** The steps' old Georgian words, still accepted from people. */
+const STEP_ALIASES = new Map<string, Step>([
+  ['საძირკველი', 'footing'],
+  ['სვეტი', 'column'],
+  ['კოჭი', 'beam'],
+  ['წყალმიმღები', 'gutter'],
+  ['ფერმა', 'roofBeam'],
+  ['ფილა', 'slab'],
+  ['გრძივი', 'purlin'],
+  ['კედელი', 'wall'],
+  ['ფოლადი', 'other'],
+]);
+
+/** A step from its id, its word or its old Georgian word. */
+export function stepFromWord(word: string): Step | null {
+  const w = word.trim().toLowerCase();
+  return STEPS.find((k) => k.toLowerCase() === w || STEP_WORDS[k].toLowerCase() === w) ?? STEP_ALIASES.get(w) ?? null;
+}
 
 export const stepOf = (k: SitePieceKind): Step => (k === 'groundBeam' ? 'beam' : (STEPS as readonly string[]).includes(k) ? (k as Step) : 'other');
 

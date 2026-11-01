@@ -52,7 +52,7 @@ export type Preview = JournalPreview | QueuePreview;
 interface GrafikStore {
   state: GrafikState | null;
   status: 'loading' | 'ready' | 'offline';
-  /** What the server is doing ("ინახება…"), or null. */
+  /** What the server is doing ("Saving…"), or null. */
   busy: string | null;
   error: string | null;
   /** The last change, for the "saved" note. */
@@ -86,7 +86,7 @@ function base64(file: File): Promise<string> {
   return new Promise((done, fail) => {
     const r = new FileReader();
     r.onload = () => done(String(r.result).split(',')[1] ?? '');
-    r.onerror = () => fail(new Error('ფაილი ვერ წავიკითხე'));
+    r.onerror = () => fail(new Error('Could not read the file'));
     r.readAsDataURL(file);
   });
 }
@@ -99,7 +99,7 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
       set({ busy: null });
       return r;
     } catch (err) {
-      set({ busy: null, error: (err as Error).message || 'რაღაც არ გამოვიდა' });
+      set({ busy: null, error: (err as Error).message || 'Something went wrong' });
       return null;
     }
   }
@@ -122,22 +122,22 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
         set({ status: 'offline' });
       }
     },
-    add: async (events, label = 'ინახება') => {
+    add: async (events, label = 'Saving') => {
       const r = await change(label, () => post<{ state: GrafikState }>('/events', { who, events }));
       if (r) put(r.state);
       return r?.state ?? null;
     },
     start: async (mode) => {
-      const r = await change('თავიდან ვიწყებთ', () => post<{ state: GrafikState }>('/start', { mode, who }));
+      const r = await change('Starting over', () => post<{ state: GrafikState }>('/start', { mode, who }));
       if (r) put(r.state);
       return !!r;
     },
     read: async (kind, file) => {
       if (!/\.xlsx$/i.test(file.name)) {
-        set({ error: 'საჭიროა Excel-ის ფაილი (.xlsx)' });
+        set({ error: 'An Excel file (.xlsx) is needed' });
         return null;
       }
-      const r = await change('ფაილს ვკითხულობ', async () => {
+      const r = await change('Reading the file', async () => {
         const data = await base64(file);
         const { preview } = await post<{ preview: Preview }>('/import', { kind, file: file.name, data, save: false });
         return { preview, data };
@@ -145,7 +145,7 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
       return r;
     },
     save: async (kind, file, data, pick) => {
-      const r = await change('ინახება', () => post<{ state: GrafikState }>('/import', { kind, file, data, save: true, ...(pick ? { pick } : {}), who }));
+      const r = await change('Saving', () => post<{ state: GrafikState }>('/import', { kind, file, data, save: true, ...(pick ? { pick } : {}), who }));
       if (r) put(r.state);
       return !!r;
     },

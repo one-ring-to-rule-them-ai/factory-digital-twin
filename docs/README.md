@@ -1,75 +1,75 @@
-# ნავიგატორი
+# Navigator
 
-რა გვაქვს, რა არის თითო და საიდან დავიწყოთ. გუნდისთვისაა: შიგნით ელქრითის მონაცემებია, კლიენტს ასე არ ეგზავნება.
+What we hold, what each thing is and where to start. It is for the team: it holds Elcrete's data inside, so it does not go to the client like this.
 
-## საიდან დავიწყო
+## Where to start
 
-| მინდა | წავიკითხო |
+| I want | To read |
 |---|---|
-| რას ვაშენებთ და რატომ | [product.md](product.md) |
-| აპის გაშვება, სატესტო საიტი | [../README.md](../README.md) |
-| როგორ არის აწყობილი კოდი, როგორ გავტესტო | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| როგორ აშენდეს აგენტი | [agent-architecture.md](agent-architecture.md) |
-| როგორ მუშაობს ელქრითი, მათივე სიტყვებით | ტრანსკრიპტი, კითხვარი, იდეის დოკუმენტი (ქვემოთ) |
+| What we are building and why | [product.md](product.md) |
+| Running the app, the test site | [../README.md](../README.md) |
+| How the code is put together, how to test | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| How to build the agent | [agent-architecture.md](agent-architecture.md) |
+| How Elcrete works, in their own words | The transcript, the questionnaire, the idea document (below) |
 
-## ჩვენი დოკუმენტები
+## Our documents
 
-| ფაილი | რა არის | მდგომარეობა |
+| File | What it is | State |
 |---|---|---|
-| [product.md](product.md) | ერთადერთი დოკუმენტი პროდუქტზე: OS, მოთხოვნები, ელემენტის გზა, რიგი, ღია კითხვები | მოქმედი. სხვა დოკუმენტთან აცდენისას ეს მოქმედებს |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | სტეკი, სერვერი, კარები, ეკრანები, დეპლოი, ტესტი | აღწერს დღევანდელ აპს (Pourline), `?factory` ეკრანი ჯერ არ წერია |
-| [agent-architecture.md](agent-architecture.md) | ზოგადი შაბლონი: აგენტი Claude Code-ია, აპი მისი გარემოა | „ამ აპისთვის“ ნაწილი და ბოლოს 6 გადასაწყვეტი კითხვა ჯერ შეუვსებელია |
-| [../README.md](../README.md) | გაშვება, სატესტო საიტი, სერვერზე მუშაობა | მოქმედი. `?factory` ჯერ არ წერია |
-| [screenshots/grafik/](screenshots/grafik) | აპის ეკრანები. `m-*` ტელეფონისთვის | ავტომატურად იქმნება `scripts/shot-grafik.mjs`-ით |
+| [product.md](product.md) | The only document on the product: the OS, requirements, the element's path, the order of work, open questions | In force. If it differs from another document, this one applies |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, server, doors, screens, deploy, test | Describes today's app (Pourline), the `?factory` screen is not written yet |
+| [agent-architecture.md](agent-architecture.md) | General template: the agent is Claude Code, the app is its environment | The "for this app" part and the 6 questions to decide at the end are not filled in yet |
+| [../README.md](../README.md) | Running, the test site, working on the server | In force. `?factory` is not written yet |
+| [screenshots/grafik/](screenshots/grafik) | The app's screens. `m-*` for the phone | Created automatically by `scripts/shot-grafik.mjs` |
 
-## ელქრითის მასალა
+## Elcrete's material
 
-საიდან მოდის ციფრები: ბოლო სვეტი აჩვენებს, სად იყენებს მათ კოდი.
+Where the numbers come from: the last column shows where the code uses them.
 
-| ფაილი | რა არის | მთავარი | კოდში |
+| File | What it is | Main point | In code |
 |---|---|---|---|
-| [`Oct_30_at_4_02_PM_kat.html`](Oct_30_at_4_02_PM_kat.html) და `.m4a` | 30 ოქტომბრის შეხვედრა პროექტის მენეჯერთან, 1 სთ 3 წთ, ბოლო მოჭრილია | ვადებს აწესებს კაკაურიძე და ხვიჩია მარაგით. მენეჯერი გვიან ერთვება, ნახაზი არასრული მოდის, მონტაჟს Microsoft Project-ში გეგმავს ჯგუფებად. არაფერია დაკავშირებული. უნდა ერთი დაწკაპებით მონიშვნა 3D-ში | არა |
-| `files/Buildable მოკლე კითხვარი…docx` | მათი პასუხები კითხვარზე, 19 ოქტომბერი | გეგმა ორი თვით წინ, დაბალი სიზუსტით. ტემპები 24 საათზე, ზომასა და ყალიბზეა დამოკიდებული. პირველი პრობლემა: რეალური გრაფიკი, ქარხნის გეგმასთან დაკავშირებული | `src/data/realPlant.ts` |
-| `files/buldable გეგმა გრაფიკის…docx` | ქარხნის მხარის სურვილები, 14 პუნქტი და 5 ეტაპი, 19 ოქტომბერი | Microsoft Project-ის მსგავსი დამგეგმავი 3D-სთან. AI სთავაზობს, გამოთვლა ამოწმებს, ადამიანი ამტკიცებს | არა |
-| `files/ჩასხმები.xlsx` | ფაქტი: რა ჩამოისხა, მარკებით და დღეებით. Sheet2-ის ციფრები უცნობია | ყველაზე დიდი რეალური მონაცემი | `grafik-journal`, `realPlant.ts` |
-| `files/KMC გეგმა გრაფიკი…xlsx` | ყალიბების კალენდარი, დღეებად, ფერი = პროექტი | KMC-ის ტემპები | `realPlant.ts` |
-| `files/Copy of გაერთიანებული…xlsx` | დაწყება და დასრულება პროექტებითა და ტიპებით: კინოსტუდია, KMC, TLC და სხვა | თარიღების სხვა ვერსია | პირდაპირ არა |
-| `files/2025 chamosaskhmeli…xlsx` | რაოდენობები პროექტებით და ტიპებით | gamarjveba იგივე KMC-ია | პირდაპირ არა |
-| `files/საწარმო • 3D განლაგება.html` | საამქროს გეგმა ზომებით, მათივე აწყობილი | ყალიბების ადგილები | `src/data/realHall.ts` |
+| [`Oct_30_at_4_02_PM_kat.html`](Oct_30_at_4_02_PM_kat.html) and `.m4a` | The 30 October meeting with the project manager, 1 h 3 min, the end is cut off | Kakauridze and Khvichia set the dates, with a margin. The manager joins late, drawings arrive incomplete, he plans erection in Microsoft Project in groups. Nothing is connected. He wants one-click marking in 3D | No |
+| `files/Buildable მოკლე კითხვარი…docx` | Their answers to the questionnaire, 19 October | The plan is made two months ahead, with low accuracy. Paces are per 24 hours and depend on size and mold. First problem: a real schedule, connected to the factory plan | `src/data/realPlant.ts` |
+| `files/buldable გეგმა გრაფიკის…docx` | The factory side's wishes, 14 points and 5 stages, 19 October | A planner like Microsoft Project with 3D. AI proposes, calculation checks, a person approves | No |
+| `files/ჩასხმები.xlsx` | Fact: what was cast, by mark and day. Sheet2's numbers are unknown | The biggest real data | `grafik-journal`, `realPlant.ts` |
+| `files/KMC გეგმა გრაფიკი…xlsx` | The mold calendar, by day, colour = project | KMC's paces | `realPlant.ts` |
+| `files/Copy of გაერთიანებული…xlsx` | Start and finish by project and type: Movie Studio, KMC, TLC and others | Another version of the dates | Not directly |
+| `files/2025 chamosaskhmeli…xlsx` | Quantities by project and type | gamarjveba is the same as KMC | Not directly |
+| `files/საწარმო • 3D განლაგება.html` | The hall's plan with dimensions, built by them | The molds' places | `src/data/realHall.ts` |
 
-### ტრანსკრიპტი: სიფრთხილე
+### Transcript: caution
 
-- ავტომატურია და შეცდომები აქვს. ციფრი ან სახელი ჯერ აუდიოში გადაამოწმეთ.
-- სპიკერების ნომრები არასანდოა. Speaker 1 პროექტის მენეჯერია, Speaker 2 შემკითხველი, Speaker 4 შემოდის 38:27-ზე. სახელები დადასტურებული არ არის.
-- კომიტში ნიკა გუნაშვილი წერია, ტექსტში კი ეს გვარი არ გვხვდება, ნიკაზე მესამე პირში ლაპარაკობენ.
-- კლიენტსა და გარეთ არ გადის: 10:42 და 51:11 მგრძნობიარე მონაკვეთებია.
+- It is automatic and has errors. Check a number or a name in the audio first.
+- The speaker numbers are unreliable. Speaker 1 is the project manager, Speaker 2 the questioner, Speaker 4 comes in at 38:27. The names are not confirmed.
+- The commit says Nika Gunashvili, but this surname does not appear in the text, Nika is spoken of in the third person.
+- It does not go to the client or outside: 10:42 and 51:11 are sensitive passages.
 
-## რა არ ემთხვევა product.md-ს
+## What does not match product.md
 
-წყაროები წავიკითხეთ და product.md-ს შევადარეთ. ეს გადასაწყვეტია, product.md ჯერ არ შეცვლილა.
+We read the sources and compared them with product.md. This is to be decided, product.md has not been changed yet.
 
-| თემა | წყარო | product.md |
+| Topic | Source | product.md |
 |---|---|---|
-| პილოტი | კითხვარი, Q12: „ნიკორას პროექტი უკეთესი ვარიანტი იქნება“ | §9: V1 ფონიჭალაზე, §12 ნიკორა არ შედის |
-| V1-ის შიგთავსი | კითხვარი Q12 და ეტაპი 1: ჯერ გრაფიკი, ყალიბების დატვირთვა | §4: ორივე V2-შია |
-| შეხსენება | მენეჯერი, 32:03: გრაუტის წინასწარი შეხსენება | წესი 2: შეტყობინებები არა, §6-ში კი „შეხსენებები“ წერია |
-| აგენტის შეთავაზება | იდეის დოკუმენტი, §14: შეფერხებისას თვითონ სთავაზობს | წესი 3: როცა ჰკითხავენ ან გეგმას ცვლიან |
-| ვინ წყვეტს | ტრანსკრიპტი, 55:05: კაკაურიძე ცვლის პრიორიტეტს | §7 CEO, §15 ისევ კითხვაა. კაკაურიძე არსად წერია |
-| ფოტო | 38:16: ბეტონის ჩასხმამდე | §5: სტატუსზე „ჩამოსხმულია“, ჩასხმამდე ნაბიჯი არ არის |
-| ტემპები | კითხვარი Q3: ყველა პროექტისთვის ერთნაირი არ არის | §11-ში ეს პირობა არ წერია |
-| გრძივი ტემპი | კითხვარი: 12 | §12: ჟურნალიდან 24, საფუძველი სხვაა |
+| Pilot | Questionnaire, Q12: „ნიკორას პროექტი უკეთესი ვარიანტი იქნება“ [The Nikora project would be the better option] | §9: V1 on Ponichala, §12 Nikora is not included |
+| V1's contents | Questionnaire Q12 and stage 1: first the schedule, mold load | §4: both are in V2 |
+| Reminder | Manager, 32:03: an advance reminder for grout | Rule 2: no notifications, but §6 says "reminders" |
+| Agent's proposal | Idea document, §14: at a delay it proposes by itself | Rule 3: when asked or when the plan changes |
+| Who decides | Transcript, 55:05: Kakauridze changes the priority | §7 CEO, §15 still a question. Kakauridze is written nowhere |
+| Photo | 38:16: before the concrete is poured | §5: at the status "Cast", there is no step before pouring |
+| Paces | Questionnaire Q3: not the same for all projects | §11 does not state this condition |
+| Purlin pace | Questionnaire: 12 | §12: 24 from the journal, the basis is different |
 
-## რა აკლია product.md-ს
+## What product.md lacks
 
-- დამოკიდებულებები, კრიტიკული სამუშაო, თითო პროექტის ბუფერი და 3D-ის თარიღის სლაიდერი (იდეის დოკუმენტი).
-- წესი: თუ ფორმის გადაკეთება უწევს, რიგის შეცვლა არ ღირს (43:05).
-- ორი ცვლადი ყალიბია, მეტი მოდის (9:33).
-- FMG-სა და Cost Control-ში მხოლოდ ობიექტის ხარჯია, ქარხნის არა (22:47).
-- გრაუტის რაოდენობა ნახვრეტებიდან ითვლება (33:17).
-- დამკვეთსა და ელემენტის დამკვეთს შორის შუამავალი რგოლი (10:32, 20:38).
-- არმატურის ნიმუშები პარტიაზე აკრედიტებულ ლაბორატორიაში (41:09), ბეტონის ოქმი ყოველ მოტანილ პარტიაზე (40:00).
-- აქტის ფოტოს და კუბებს ვინ აკეთებს (39:20, 39:38). ეს ნაწილობრივ პასუხობს §15-ის კითხვას.
+- Dependencies, critical work, each project's buffer and the 3D date slider (idea document).
+- Rule: if a mold has to be reworked, changing the order is not worth it (43:05).
+- There are two changeable molds, more are coming (9:33).
+- FMG and Cost Control hold only site costs, not the factory's (22:47).
+- The grout quantity is counted from the holes (33:17).
+- The middle link between the client and the elements' client (10:32, 20:38).
+- Rebar samples per batch at an accredited laboratory (41:09), a concrete protocol for every delivered batch (40:00).
+- Who does the act's photo and the cubes (39:20, 39:38). This partly answers the question in §15.
 
-## აუდიოში გადასამოწმებელი
+## To check in the audio
 
-სვეტი დღეში 80 (15:31, 16:15) თუ 8–10 (46:49); ყალიბის ზომები 60×70 (9:21) და 70×65 (44:21); „ფორმა 2“ Cost Control-ია თუ არა (21:33).
+Column 80 a day (15:31, 16:15) or 8–10 (46:49); mold dimensions 60×70 (9:21) and 70×65 (44:21); whether "Form 2" is Cost Control or not (21:33).

@@ -11,15 +11,15 @@ import { addDays, dayOf, isOff, whyFinish, type Cast, type DailyPlan } from '@/p
 import { byType, leftOf, totalOf, type ClosedDay, type GrafikState } from './model';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
-import { formatKa, formatN, MONTHS_SHORT, WEEKDAYS_SHORT } from './words';
+import { formatDate, formatN, MONTHS_SHORT, WEEKDAYS_SHORT } from './words';
 import { Dot, Empty, Moved, Status, usePlanOf } from './parts';
 
 type Range = 14 | 21 | 42 | 0;
 const RANGES: { v: Range; label: string }[] = [
-  { v: 14, label: '2 კვირა' },
-  { v: 21, label: '3 კვირა' },
-  { v: 42, label: '6 კვირა' },
-  { v: 0, label: 'ყველა' },
+  { v: 14, label: '2 weeks' },
+  { v: 21, label: '3 weeks' },
+  { v: 42, label: '6 weeks' },
+  { v: 0, label: 'All' },
 ];
 
 export default function CalendarScreen() {
@@ -30,14 +30,14 @@ export default function CalendarScreen() {
   if (!s.projects.length) {
     return (
       <Empty
-        title="პროექტი ჯერ არ არის"
+        title="No project yet"
         actions={
           <>
             <button type="button" className="ui-btn ui-btn-primary gk-big-btn" onClick={() => ui.setDialog({ kind: 'add' })}>
-              <Plus size={16} /> პროექტის დამატება
+              <Plus size={16} /> Add project
             </button>
             <button type="button" className="ui-btn gk-big-btn" onClick={() => ui.setDialog({ kind: 'import', what: 'journal' })}>
-              <Upload size={16} /> ჟურნალის ატვირთვა
+              <Upload size={16} /> Upload journal
             </button>
           </>
         }
@@ -49,10 +49,10 @@ export default function CalendarScreen() {
     <div className="gk-screen">
       <div className="gk-head">
         <div>
-          <h2>გეგმა-გრაფიკი</h2>
+          <h2>Plan</h2>
         </div>
         <div className="gk-head-actions">
-          <div className="gk-seg" role="radiogroup" aria-label="პერიოდი">
+          <div className="gk-seg" role="radiogroup" aria-label="Period">
             {RANGES.map((r) => (
               <button key={r.v} type="button" role="radio" aria-checked={range === r.v} className={clsx(range === r.v && 'is-on')} onClick={() => setRange(r.v)}>
                 {r.label}
@@ -75,15 +75,15 @@ function Legend({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
   const focus = useGrafikUi((u) => u.focus);
   const setFocus = useGrafikUi((u) => u.setFocus);
   return (
-    <div className="gk-legend" role="group" aria-label="პროექტები">
+    <div className="gk-legend" role="group" aria-label="Projects">
       {plan.order.map((id) => {
         const p = s.projects.find((x) => x.id === id)!;
         const o = plan.projects[id]!;
         return (
-          <button key={id} type="button" className={clsx('gk-chip', focus === id && 'is-on', focus && focus !== id && 'is-dim')} onClick={() => setFocus(focus === id ? null : id)} title="დააჭირეთ: მხოლოდ ეს პროექტი გამოჩნდეს">
+          <button key={id} type="button" className={clsx('gk-chip', focus === id && 'is-on', focus && focus !== id && 'is-dim')} onClick={() => setFocus(focus === id ? null : id)} title="Click to show only this project">
             <i style={{ background: p.color }} />
             <b>{p.name}</b>
-            <span>{o.finish ? formatKa(o.finish) : '—'}</span>
+            <span>{o.finish ? formatDate(o.finish) : '—'}</span>
             {o.late ? <em className="is-bad">+{o.late}</em> : p.due && o.finish ? <em className="is-ok">✓</em> : null}
           </button>
         );
@@ -131,14 +131,14 @@ function Grid({ s, plan, range }: { s: GrafikState; plan: DailyPlan; range: Rang
       <table className="gk-grid">
         <thead>
           <tr>
-            <th className="gk-type-h">ტიპი</th>
+            <th className="gk-type-h">Type</th>
             {cols.map((c, k) => {
               const wd = new Date(`${c.date}T00:00:00Z`).getUTCDay();
               const month = c.date.slice(5, 7);
               const newMonth = k === 0 || cols[k - 1]!.date.slice(5, 7) !== month;
               return (
-                <th key={c.date} className={clsx(c.off && 'is-off', c.kind === 'today' && 'is-today', c.kind === 'past' && 'is-past')} title={c.kind === 'past' ? 'დახურული დღე: რა გაკეთდა' : formatKa(c.date, { weekday: true, long: true })}>
-                  <span>{c.kind === 'today' ? 'დღეს' : WEEKDAYS_SHORT[wd]}</span>
+                <th key={c.date} className={clsx(c.off && 'is-off', c.kind === 'today' && 'is-today', c.kind === 'past' && 'is-past')} title={c.kind === 'past' ? 'Closed day: what got done' : formatDate(c.date, { weekday: true, long: true })}>
+                  <span>{c.kind === 'today' ? 'Today' : WEEKDAYS_SHORT[wd]}</span>
                   <b>{Number(c.date.slice(8))}</b>
                   <small>{newMonth ? MONTHS_SHORT[Number(month) - 1] : '\u00a0'}</small>
                 </th>
@@ -162,15 +162,15 @@ function TypeRows({ t, cols, color, name, focus, left }: { t: TypeId; cols: Col[
     const missed = c.closed?.items.filter((it) => it.type === t && it.done < it.planned) ?? [];
     const cls = clsx(c.off && !parts.length && 'is-off', c.kind === 'today' && 'is-today', c.kind === 'past' && 'is-past', missed.length && 'is-missed');
     if (!parts.length) {
-      const tip = missed.map((m) => `${name(m.project)}: დაგეგმილი ${m.planned}, გაკეთდა ${m.done}`).join('\n');
+      const tip = missed.map((m) => `${name(m.project)}: planned ${m.planned}, done ${m.done}`).join('\n');
       return <td key={c.date} className={cls} title={tip || undefined}>{!top && missed.length ? '0' : ''}</td>;
     }
     const dim = focus && !parts.some((p) => p.project === focus);
     const bg = parts.length === 1 ? color(parts[0]!.project) : `linear-gradient(90deg, ${parts.map((p, k) => `${color(p.project)} ${(k / parts.length) * 100}% ${((k + 1) / parts.length) * 100}%`).join(', ')})`;
     const tip = [
-      formatKa(c.date, { weekday: true }),
-      ...parts.map((p) => `${name(p.project)}: ${p.n} ცალი${p.marks.some((m) => m.mark) ? ` (${p.marks.map((m) => m.mark + (m.n ? ` ×${m.n}` : '')).join(', ')})` : ''}`),
-      ...missed.map((m) => `არ გაკეთდა: ${name(m.project)} ${m.planned - m.done}`),
+      formatDate(c.date, { weekday: true }),
+      ...parts.map((p) => `${name(p.project)}: ${p.n} piece${p.n === 1 ? '' : 's'}${p.marks.some((m) => m.mark) ? ` (${p.marks.map((m) => m.mark + (m.n ? ` ×${m.n}` : '')).join(', ')})` : ''}`),
+      ...missed.map((m) => `Not done: ${name(m.project)} ${m.planned - m.done}`),
     ].join('\n');
     const marks = [...new Set(parts.flatMap((p) => p.marks.map((m) => m.mark)).filter(Boolean))];
     return (
@@ -184,7 +184,7 @@ function TypeRows({ t, cols, color, name, focus, left }: { t: TypeId; cols: Col[
       <tr className="gk-row-top">
         <th rowSpan={2} className="gk-type" scope="rowgroup">
           <b>{typeName(t)}</b>
-          <small>დარჩა {formatN(left)}</small>
+          <small>Left {formatN(left)}</small>
         </th>
         {cols.map((c) => cell(c, true))}
       </tr>
@@ -197,7 +197,7 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
   const ui = useGrafikUi.getState();
   return (
     <section className="gk-card gk-finish">
-      <h3>როდის მორჩება</h3>
+      <h3>When it finishes</h3>
       <div className="gk-finish-list">
         {plan.order.map((id) => {
           const p = s.projects.find((x) => x.id === id)!;
@@ -210,16 +210,16 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
                 <Dot color={p.color} />
                 <b>{p.name}</b>
                 <small>
-                  დარჩა {formatN(leftOf(p))} / {formatN(totalOf(p))}
+                  Left {formatN(leftOf(p))} / {formatN(totalOf(p))}
                 </small>
               </span>
               <span className="gk-finish-date">
-                <small>მორჩება</small>
-                <b>{o.finish ? formatKa(o.finish, { weekday: true }) : '—'}</b>
+                <small>Finishes</small>
+                <b>{o.finish ? formatDate(o.finish, { weekday: true }) : '—'}</b>
               </span>
               <span className="gk-finish-due">
-                <small>ვადა</small>
-                {p.due ? formatKa(p.due) : '—'}
+                <small>Due</small>
+                {p.due ? formatDate(p.due) : '—'}
               </span>
               <span className="gk-finish-status">
                 <Status p={p} plan={plan} />
@@ -227,13 +227,13 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
               </span>
               <span className="gk-finish-why">
                 {o.stuck.length
-                  ? `${o.stuck.map(typeName).join(', ')}: დღიური ტემპი არ არის მითითებული (საწარმო)`
+                  ? `${o.stuck.map(typeName).join(', ')}: no daily pace set (Plant)`
                   : w
-                    ? `თარიღს წყვეტს ${typeName(w.type)}: ${formatN(w.n)} ცალი, დღეში ${w.perDay}${isGuessed(w.type, w.perDay) ? ' (ტემპი ვარაუდია)' : ''}${w.waitsUntil ? `; ${formatKa(w.waitsUntil)}-მდე ${ahead.join(', ')}` : ''}`
+                    ? `Decided by ${typeName(w.type)}: ${formatN(w.n)} piece${w.n === 1 ? '' : 's'}, ${w.perDay} a day${isGuessed(w.type, w.perDay) ? ' (pace is a guess)' : ''}${w.waitsUntil ? `; held by ${ahead.join(', ')} until ${formatDate(w.waitsUntil)}` : ''}`
                     : ''}
               </span>
               {p.ref && (
-                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="3D-ში ნახვა" aria-label="3D">
+                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="View in 3D" aria-label="3D">
                   <Box size={15} />
                 </button>
               )}

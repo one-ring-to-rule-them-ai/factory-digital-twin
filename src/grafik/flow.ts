@@ -16,7 +16,7 @@ import { sequenceOf, sequenceOrder } from './sequence';
 import type { SiteDef } from '@/types/factory';
 import { addDays, isOff, type DailyPlan } from '@/plan/daily';
 import type { GrafikState, SetupChange } from './model';
-import { formatKa } from './words';
+import { formatDate } from './words';
 
 export interface FlowSetup {
   /** Molds for the types their layout does not have: how many, and pieces each holds at once. */
@@ -63,7 +63,7 @@ export interface HallMold {
   id: string;
   type: TypeId;
   name: string;
-  /** Pieces it holds at once (the ფახვერკი mold has 4 grooves). */
+  /** Pieces it holds at once (the Fachwerk mold has 4 grooves). */
   slots: number;
   /** Not in their layout: our assumption. */
   assumed: boolean;
@@ -122,7 +122,7 @@ export function hallMolds(setup: FlowSetup): HallMold[] {
     const size = ASSUMED_SIZE[t];
     if (!m || !size || !typeById[t].inPlant || out.some((x) => x.type === t && !x.assumed)) continue;
     for (let k = 0; k < Math.max(0, Math.round(m.count)); k++) {
-      out.push({ id: `${t}-${k + 1}`, type: t, name: `${typeName(t)} · №${k + 1}`, slots: Math.max(1, Math.round(m.slots)), assumed: true, x: x0 + (k % 3) * (size[0] + 1.6) + size[0] / 2, y: y + Math.floor(k / 3) * (size[1] + 2) + size[1] / 2, angle: 0, w: size[0], l: size[1], h: size[2] });
+      out.push({ id: `${t}-${k + 1}`, type: t, name: `${typeName(t)} · #${k + 1}`, slots: Math.max(1, Math.round(m.slots)), assumed: true, x: x0 + (k % 3) * (size[0] + 1.6) + size[0] / 2, y: y + Math.floor(k / 3) * (size[1] + 2) + size[1] / 2, angle: 0, w: size[0], l: size[1], h: size[2] });
     }
     y += Math.ceil(Math.max(1, m.count) / 3) * (size[1] + 2) + 1;
   }
@@ -373,7 +373,7 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
             }
           }
           const moldId = best?.id ?? `?${c.type}`;
-          if (!best) warn(k, `full|${c.type}|${k}`, `${formatKa(date, { weekday: true })}: ${typeName(c.type)} — ${list.length ? 'ყალიბი არ ჰყოფნის' : 'ყალიბი არ არის'} (კალენდარში ${c.n}, ყალიბებში ${list.reduce((a, x) => a + x.slots, 0)} ადგილი)`);
+          if (!best) warn(k, `full|${c.type}|${k}`, `${formatDate(date, { weekday: true })}: ${typeName(c.type)} — ${list.length ? 'not enough molds' : 'no mold'} (${c.n} in the calendar, ${list.reduce((a, x) => a + x.slots, 0)} places in the molds)`);
           const slot = used.get(moldId) ?? 0;
           used.set(moldId, slot + 1);
           today.push({ mold: moldId, slot, project: c.project, type: c.type, mark: m.mark, piece });
@@ -418,7 +418,7 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
             if (sf.shipped[i] >= 0 || !pcs[i]!.restsOn.every(onSite)) continue;
             const w = pcs[i]!.weightT;
             if (trip.pieces.length && trip.tonnes + w > setup.trucks.tonnes) break;
-            if (!trip.pieces.length && w > setup.trucks.tonnes) warn(k, `heavy|${pcs[i]!.mark}`, `${pcs[i]!.mark} (${w.toFixed(1)} ტ) მანქანის ტვირთამწეობაზე (${setup.trucks.tonnes} ტ) მძიმეა: მარტო მიდის`);
+            if (!trip.pieces.length && w > setup.trucks.tonnes) warn(k, `heavy|${pcs[i]!.mark}`, `${pcs[i]!.mark} (${w.toFixed(1)} t) is heavier than a truck can carry (${setup.trucks.tonnes} t): it goes alone`);
             trip.pieces.push(i);
             trip.tonnes += w;
             sf.shipped[i] = k;
@@ -481,7 +481,7 @@ export function buildFlow(s: GrafikState, plan: DailyPlan, setup: FlowSetup, sit
   if (sf) {
     sf.planned = sf.plant.filter((x, i) => x && sf!.cast[i] !== -1).length;
     const never = sf.plant.filter((x, i) => x && sf!.cast[i] === -1).length;
-    if (never) warn(0, 'never', `${never} ელემენტი კალენდარში არ არის (ტემპი აკლია), ამიტომ შენობა ბოლომდე ვერ აიწყობა`);
+    if (never) warn(0, 'never', `${never} ${never === 1 ? 'piece is' : 'pieces are'} not in the calendar (no pace), so the building cannot be finished`);
   }
   // Keep the days up to the last one that matters.
   return { from: s.today, dates, molds, casts, site: sf, yard, totals, warnings };

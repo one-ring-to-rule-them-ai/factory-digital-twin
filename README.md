@@ -2,18 +2,18 @@
 
 The digital twin of a precast concrete company, on its real data: one app around the project, the
 factory and the site, with Claude beside it. Claude sees everything and changes things only after a
-"yes". The app is in Georgian.
+"yes". The app is in English.
 
 **See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is the
 latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
 
-The top bar has რუკა · ქარხანა · ობიექტი · გეგმა (რიგი · ჩამოსხმა · დღეს) and ⚙. One clock (▶) moves the
-map, the factory and the sites together. **თავიდან** starts again.
+The top bar has Map · Factory · Site · Plan (Order · Casting · Today) and ⚙. One clock (▶) moves the
+map, the factory and the sites together. **Start over** starts again.
 
-- **რუკა:** the plant, the sites, the trucks on the road. The places are approximate.
-- **ქარხანა:** each day's casts in the plant's own molds, the yard, the trucks.
-- **ობიექტი:** the building going up, zone by zone, with what is waiting and why.
-- **გეგმა:** the order to cast and to build, the casting calendar in their Excel format, today's list.
+- **Map:** the plant, the sites, the trucks on the road. The places are approximate.
+- **Factory:** each day's casts in the plant's own molds, the yard, the trucks.
+- **Site:** the building going up, zone by zone, with what is waiting and why.
+- **Plan:** the order to cast and to build, the casting calendar in their Excel format, today's list.
 - **⚙:** the projects, and the plant's numbers: paces, days off, the assumptions.
 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and

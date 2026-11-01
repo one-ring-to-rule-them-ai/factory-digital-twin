@@ -1,5 +1,5 @@
 /**
- * Pourline: the client's real plant and its sites, in Georgian. The map, the factory and a site
+ * Pourline: the client's real plant and its sites. The map, the factory and a site
  * (3D, day by day) and the plan; ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
@@ -25,10 +25,10 @@ import './grafik.css';
 const World3D = lazy(() => import('./World3D'));
 
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
-  { id: 'map', label: 'რუკა', icon: MapIcon },
-  { id: 'factory', label: 'ქარხანა', icon: Factory },
-  { id: 'site', label: 'ობიექტი', icon: Building2 },
-  { id: 'calendar', label: 'გეგმა', icon: CalendarDays },
+  { id: 'map', label: 'Map', icon: MapIcon },
+  { id: 'factory', label: 'Factory', icon: Factory },
+  { id: 'site', label: 'Site', icon: Building2 },
+  { id: 'calendar', label: 'Plan', icon: CalendarDays },
 ];
 
 function Mark({ size = 26 }: { size?: number }) {
@@ -60,7 +60,7 @@ export default function GrafikView() {
     };
   }, []);
   return (
-    <div className={clsx('gk-layer', chat && 'has-chat')} lang="ka">
+    <div className={clsx('gk-layer', chat && 'has-chat')}>
       <Top />
       <Body />
       <Dialog />
@@ -78,7 +78,7 @@ function Top() {
         <Mark />
         <b>Pourline</b>
       </div>
-      <nav className="gk-tabs gk-seg" aria-label="ეკრანები">
+      <nav className="gk-tabs gk-seg" aria-label="Screens">
         {TABS.map((t) => (
           <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => ui.setTab(t.id)}>
             <t.icon size={15} />
@@ -87,10 +87,10 @@ function Top() {
         ))}
       </nav>
       <span className="gk-spacer" />
-      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="ყველა პროექტი და დღე წაიშლება">
-        <RotateCcw size={15} /> თავიდან
+      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="All projects and days will be deleted">
+        <RotateCcw size={15} /> Start over
       </button>
-      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
+      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="Projects and plant figures" aria-label="Settings">
         <Settings size={16} />
       </button>
       {!chat && (
@@ -111,7 +111,7 @@ function Body() {
   if (!s)
     return (
       <main className="gk-body">
-        <p className="gk-wait">{status === 'offline' ? 'სერვერთან კავშირი არ არის. ცოტა ხანში ისევ ვცდი…' : <><Loader2 size={18} className="gk-spin" /> იტვირთება…</>}</p>
+        <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <><Loader2 size={18} className="gk-spin" /> Loading…</>}</p>
       </main>
     );
   return (
@@ -120,7 +120,7 @@ function Body() {
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
           <button type="button" className="gk-link" onClick={() => useGrafik.getState().clearError()}>
-            კარგი
+            OK
           </button>
         </p>
       )}
@@ -149,7 +149,7 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
   if (!flows)
     return (
       <p className="gk-wait">
-        <Loader2 size={18} className="gk-spin" /> იტვირთება…
+        <Loader2 size={18} className="gk-spin" /> Loading…
       </p>
     );
   return (
@@ -161,7 +161,7 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
           <Suspense
             fallback={
               <p className="gk-wait">
-                <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
+                <Loader2 size={18} className="gk-spin" /> 3D loading…
               </p>
             }
           >
@@ -180,12 +180,12 @@ function PlanScreens() {
   const setWhich = useGrafikUi((u) => u.setPlan);
   return (
     <>
-      <div className="gk-seg gk-plan-switch" role="radiogroup" aria-label="გეგმა">
+      <div className="gk-seg gk-plan-switch" role="radiogroup" aria-label="Plan">
         {(
           [
-            ['order', 'რიგი'],
-            ['calendar', 'ჩამოსხმა'],
-            ['today', 'დღეს'],
+            ['order', 'Order'],
+            ['calendar', 'Casting'],
+            ['today', 'Today'],
           ] as const
         ).map(([v, label]) => (
           <button key={v} type="button" role="radio" aria-checked={which === v} className={clsx(which === v && 'is-on')} onClick={() => setWhich(v)}>

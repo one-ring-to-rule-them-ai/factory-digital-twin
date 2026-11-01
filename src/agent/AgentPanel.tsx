@@ -10,10 +10,10 @@ import { useAgent, type ChatMessage } from './useAgent';
 import './agent.css';
 
 const STARTERS = [
-  'დილის მიმოხილვა',
-  'ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?',
-  'ფონიჭალა შემოვიდა',
-  'ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?',
+  'Morning review',
+  'Look at our journal: how do we work?',
+  'Ponichala came in',
+  'Nikora came in, due 1 July. Take it?',
 ];
 
 export default function AgentPanel() {
@@ -90,7 +90,7 @@ export default function AgentPanel() {
         {busy && (doing || !last?.text) && (
           <div className="agent-doing">
             <Loader2 size={14} className="agent-spin" />
-            {doing ?? ('ფიქრობს')}…
+            {doing ?? ('Thinking')}…
           </div>
         )}
       </div>
@@ -106,7 +106,7 @@ export default function AgentPanel() {
           ref={input}
           rows={1}
           value={draft}
-          placeholder={'დაწერეთ Claude-ს…'}
+          placeholder={'Write to Claude…'}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -132,18 +132,18 @@ function Approval({ m }: { m: ChatMessage }) {
     <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="Approval">
       <span className="agent-approve-k">
         <ShieldQuestion size={14} />
-        {a.answer === 'yes' ? ('დადასტურდა') : a.answer === 'no' ? ('არ გაკეთდა') : 'Claude გეკითხებათ'}
+        {a.answer === 'yes' ? ('Confirmed') : a.answer === 'no' ? ('Not done') : 'Claude is asking'}
       </span>
       <b>{a.title}</b>
       {a.detail && <p>{a.detail}</p>}
       {(a.answer === 'ask' || a.answer === 'sending') && (
         <div className="agent-approve-btns">
           <button type="button" className="ui-btn" onClick={() => void answer(a.id, false)} disabled={a.answer === 'sending'}>
-            {'არა'}
+            {'No'}
           </button>
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => void answer(a.id, true)} disabled={a.answer === 'sending'}>
             <Check size={15} />
-            {'კი, გავაკეთოთ'}
+            {'Yes, do it'}
           </button>
         </div>
       )}
