@@ -107,6 +107,13 @@ Teams are data, so the company changes them itself. The project manager is in th
 
 The warehouse, transport, finance, design and site rows are so far in the manager's words and are our conclusion.
 
+**Daily forms for now: two.**
+
+- **Factory head (also covers the factory yard):** confirms the day's plan and marks only what was not done, with a reason; ready to ship; hidden-works act; what came into the yard, what left, where it lies.
+- **Project manager:** the end-of-day report, with what was erected marked in 3D and any shortfall with a reason.
+
+Transport and the laboratory get no form for now.
+
 ## 7. Client and investor
 
 They are outside the teams, but the deadline, erection order and many postponements come from them. Their wishes matter a lot.
