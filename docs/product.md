@@ -1,6 +1,6 @@
 # Construction OS
 
-ერთადერთი დოკუმენტი პროდუქტზე. ვიზუალური ვერსია: https://claude.ai/artifact/2YUh7vGLkV2HKojJKP86dW
+ერთადერთი დოკუმენტი პროდუქტზე. ვიზუალური ვერსია: https://claude.ai/artifact/2YUh7vGLkV2HKojJKP86dW. ყველა მასალის სია: [README.md](README.md)
 
 გუნდისთვისაა. შიგნით ელქრითის მონაცემები და ღია კითხვებია, ამიტომ კლიენტს ასე არ ეგზავნება.
 

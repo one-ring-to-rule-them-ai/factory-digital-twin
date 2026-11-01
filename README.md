@@ -17,7 +17,7 @@ map, the factory and the sites together. **თავიდან** starts again.
 - **⚙:** the projects, and the plant's numbers: paces, days off, the assumptions.
 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and
-Claude says so. The product: [docs/product.md](docs/product.md).
+Claude says so. The product: [docs/product.md](docs/product.md). Everything we hold, explained: [docs/README.md](docs/README.md).
 
 ## How to run
 
