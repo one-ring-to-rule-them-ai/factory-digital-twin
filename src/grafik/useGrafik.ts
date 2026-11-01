@@ -10,6 +10,12 @@ import type { GrafikMode, GrafikState, JournalInfo, NewGrafikEvent, ProjectInput
 const API = 'api/company/grafik';
 const POLL_MS = 3000;
 
+/** Who the app's changes are written as (the plant head's screen sets 'vakho'). */
+let who = 'owner';
+export const setWho = (w: string) => {
+  who = w;
+};
+
 export interface BuildableSummary {
   id: string;
   name: string;
@@ -117,12 +123,12 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
       }
     },
     add: async (events, label = 'ინახება') => {
-      const r = await change(label, () => post<{ state: GrafikState }>('/events', { who: 'owner', events }));
+      const r = await change(label, () => post<{ state: GrafikState }>('/events', { who, events }));
       if (r) put(r.state);
       return r?.state ?? null;
     },
     start: async (mode) => {
-      const r = await change('თავიდან ვიწყებთ', () => post<{ state: GrafikState }>('/start', { mode, who: 'owner' }));
+      const r = await change('თავიდან ვიწყებთ', () => post<{ state: GrafikState }>('/start', { mode, who }));
       if (r) put(r.state);
       return !!r;
     },
@@ -139,7 +145,7 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
       return r;
     },
     save: async (kind, file, data, pick) => {
-      const r = await change('ინახება', () => post<{ state: GrafikState }>('/import', { kind, file, data, save: true, ...(pick ? { pick } : {}), who: 'owner' }));
+      const r = await change('ინახება', () => post<{ state: GrafikState }>('/import', { kind, file, data, save: true, ...(pick ? { pick } : {}), who }));
       if (r) put(r.state);
       return !!r;
     },

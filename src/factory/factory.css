@@ -1,0 +1,154 @@
+/* The plant head's screen: one bar, then the page. Claude's buttons stay out until Claude is here. */
+.fx .gk-ask {
+  display: none;
+}
+.fx-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+  font-size: 18px;
+}
+.fx-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 20px 60px;
+}
+.fx-today {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.fx-world {
+  flex: 1 1 58%;
+  min-width: 0;
+  position: relative;
+}
+.fx-world .gk-world-top {
+  right: 14px;
+}
+.fx-list {
+  flex: 1 1 42%;
+  min-width: 380px;
+  overflow: auto;
+  padding: 18px 18px 60px;
+  border-left: 1px solid var(--rule-strong);
+  background: var(--paper);
+}
+.fx-tasks {
+  max-width: 860px;
+}
+.fx-tasks-head,
+.fx-task-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fx-tasks-head h2,
+.fx-task-top h3 {
+  margin: 0;
+}
+.fx-task {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+}
+.fx-bar {
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #e4e2da;
+}
+.fx-bar i {
+  display: block;
+  height: 100%;
+}
+.fx-task-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  font-size: 14px;
+}
+.fx-task-foot input {
+  min-height: 36px;
+}
+.fx-why {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8e211a;
+}
+@media (max-width: 860px) {
+  .fx-today {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .fx-world {
+    flex: none;
+    height: 42vh;
+  }
+  .fx-list {
+    flex: none;
+    min-width: 0;
+    overflow: visible;
+    border-left: 0;
+  }
+}
+
+/* The list sits in a narrow column, so each row folds as it does on a phone. */
+.fx-list .gk-item {
+  grid-template-columns: 36px 14px minmax(0, 1fr) auto;
+  gap: 6px 10px;
+}
+.fx-list .gk-item-t {
+  grid-column: 3;
+  grid-row: 2;
+}
+.fx-list .gk-item-m {
+  grid-column: 3;
+  grid-row: 3;
+}
+.fx-list .gk-item-n {
+  grid-column: 4;
+  grid-row: 1 / span 3;
+  justify-self: end;
+}
+.fx-list .gk-reasons {
+  grid-column: 1 / -1;
+}
+.fx-list .gk-head-actions {
+  flex-wrap: wrap;
+}
+.gk-add-cast {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gk-add-cast p {
+  margin: 0;
+  font-size: 14px;
+}
+.gk-add-cast-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gk-add-cast-row select,
+.gk-add-cast-row input {
+  min-height: 38px;
+  flex: 1 1 110px;
+  min-width: 0;
+}
