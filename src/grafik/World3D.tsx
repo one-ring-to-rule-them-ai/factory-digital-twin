@@ -147,15 +147,6 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
           </div>
         </div>
         <div className="gk-world-side">
-          {view === 'site' && sites.length > 1 && (
-            <div className="gk-seg" role="radiogroup" aria-label="Site">
-              {sites.map(({ site: x }) => (
-                <button key={x.project} type="button" role="radio" aria-checked={siteId === x.project} className={clsx(siteId === x.project && 'is-on')} onClick={() => useGrafikUi.getState().setFocus(x.project)}>
-                  <i className="gk-dot" style={{ background: colors[x.project] }} /> {names[x.project]}
-                </button>
-              ))}
-            </div>
-          )}
           {view === 'site' && one && <Zones site={one.site} flow={one.flow} k={k} />}
           {view === 'factory' && <Legend flow={flow} colors={colors} names={names} k={k} />}
         </div>

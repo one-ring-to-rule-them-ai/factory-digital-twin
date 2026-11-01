@@ -22,24 +22,12 @@ export default function SitePlanScreen() {
   const s = useGrafik((x) => x.state);
   const flows = useFlows();
   const focus = useGrafikUi((u) => u.focus);
-  const setFocus = useGrafikUi((u) => u.setFocus);
   if (!s) return null;
-  if (!s.projects.length) return <CalendarScreen />;
   const sites = flows ? [...flows.sites.values()] : [];
-  const id = s.projects.some((p) => p.id === focus) ? focus! : (sites[0]?.site.project ?? s.projects[0]!.id);
+  const id = focus!;
   const cur = sites.find((x) => x.site.project === id);
   return (
     <div className="gk-order">
-      {s.projects.length > 1 && (
-        <div className="gk-order-row" role="radiogroup" aria-label="Project">
-          {s.projects.map((p) => (
-            <button key={p.id} type="button" role="radio" aria-checked={p.id === id} className={clsx('gk-chip', p.id === id && 'is-on')} onClick={() => setFocus(p.id)}>
-              <i style={{ background: p.color }} />
-              <b>{p.name}</b>
-            </button>
-          ))}
-        </div>
-      )}
       {!flows ? (
         <p className="gk-wait">
           <Loader2 size={18} className="gk-spin" /> Loading…

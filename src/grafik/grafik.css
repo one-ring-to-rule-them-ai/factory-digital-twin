@@ -2177,3 +2177,55 @@
   display: inline-block;
   width: 22px;
 }
+
+/* Sites: a card each, opened one at a time. */
+.gk-sites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.gk-site-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.gk-site-card:hover {
+  border-color: var(--ink);
+}
+.gk-site-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gk-site-top b {
+  flex: 1;
+  font-size: 17px;
+}
+.gk-site-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--rule);
+}
+.gk-site-bar i {
+  display: block;
+  height: 100%;
+}
+.gk-site-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.gk-views-name {
+  margin-left: 4px;
+  white-space: nowrap;
+}

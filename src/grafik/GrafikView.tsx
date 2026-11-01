@@ -16,6 +16,7 @@ import { useFlows } from './useFlows';
 import { useGrafikClock, useGrafikTime } from './time';
 import TodayScreen from './Today';
 import SitePlanScreen from './Order';
+import SitesScreen from './Sites';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -27,7 +28,7 @@ const World3D = lazy(() => import('./World3D'));
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
   { id: 'map', label: 'Map', icon: MapIcon },
   { id: 'factory', label: 'Factory', icon: Factory },
-  { id: 'site', label: 'Site', icon: Building2 },
+  { id: 'site', label: 'Sites', icon: Building2 },
 ];
 
 function Mark({ size = 26 }: { size?: number }) {
@@ -79,7 +80,7 @@ function Top() {
       </div>
       <nav className="gk-tabs gk-seg" aria-label="Screens">
         {TABS.map((t) => (
-          <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => ui.setTab(t.id)}>
+          <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => (t.id === 'site' && ui.setFocus(null), ui.setTab(t.id))}>
             <t.icon size={15} />
             {t.label}
           </button>
@@ -117,25 +118,36 @@ function Views() {
   const tab = useGrafikUi((u) => u.tab);
   const factory = useGrafikUi((u) => u.factoryView);
   const site = useGrafikUi((u) => u.siteView);
+  const open = useOpenSite();
   const ui = useGrafikUi.getState();
-  if (tab !== 'factory' && tab !== 'site') return null;
+  if (tab !== 'factory' && !(tab === 'site' && open)) return null;
   const views = tab === 'factory' ? FACTORY_VIEWS : SITE_VIEWS;
   const on = tab === 'factory' ? factory : site;
   return (
-    <div className="gk-seg gk-views" role="radiogroup" aria-label="Views">
-      {views.map((v) => (
-        <button key={v.id} type="button" role="radio" aria-checked={on === v.id} className={clsx(on === v.id && 'is-on')} onClick={() => (tab === 'factory' ? ui.setFactoryView(v.id as FactoryView) : ui.setSiteView(v.id as SiteView))}>
-          {v.label}
-        </button>
-      ))}
-    </div>
+    <>
+      {tab === 'site' && open && <b className="gk-views-name">{open.name}</b>}
+      <div className="gk-seg gk-views" role="radiogroup" aria-label="Views">
+        {views.map((v) => (
+          <button key={v.id} type="button" role="radio" aria-checked={on === v.id} className={clsx(on === v.id && 'is-on')} onClick={() => (tab === 'factory' ? ui.setFactoryView(v.id as FactoryView) : ui.setSiteView(v.id as SiteView))}>
+            {v.label}
+          </button>
+        ))}
+      </div>
+    </>
   );
+}
+
+/** The site opened from the list; none means the list. */
+function useOpenSite() {
+  const focus = useGrafikUi((u) => u.focus);
+  return useGrafik((x) => x.state?.projects.find((p) => p.id === focus) ?? null);
 }
 
 function Body() {
   const tab = useGrafikUi((u) => u.tab);
   const factoryView = useGrafikUi((u) => u.factoryView);
   const siteView = useGrafikUi((u) => u.siteView);
+  const open = useOpenSite();
   const s = useGrafik((x) => x.state);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
@@ -146,7 +158,7 @@ function Body() {
         <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <><Loader2 size={18} className="gk-spin" /> Loading…</>}</p>
       </main>
     );
-  const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && siteView === '3d');
+  const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && !!open && siteView === '3d');
   return (
     <main className={clsx('gk-body', world && 'is-3d')} key={world ? 'world' : `${tab}-${factoryView}-${siteView}`}>
       {error && !dialog && (
@@ -165,7 +177,7 @@ function Body() {
           <PlantScreen />
         </>
       ) : tab === 'site' ? (
-        <SitePlanScreen />
+        open ? <SitePlanScreen /> : <SitesScreen />
       ) : factoryView === 'today' ? (
         <TodayScreen />
       ) : (

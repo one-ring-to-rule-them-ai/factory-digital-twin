@@ -36,6 +36,11 @@ const shot = async (name) => {
   console.log(`${name}.png`);
 };
 const tab = (label) => page.locator('.gk-tabs button', { hasText: label }).click();
+const site = async (n = 0) => {
+  await tab('Site');
+  await page.locator('.gk-site-card').nth(n).click();
+  await page.waitForTimeout(500);
+};
 const view = (label) => page.locator('.gk-views button', { hasText: label }).click();
 const seek = (k) => page.evaluate((d) => globalThis.__grafikTime.getState().seek(d), k);
 const canvas = async () => {
@@ -102,7 +107,7 @@ check((await state()).projects.length === 2, 'Nikora is in, after a yes');
 await say('Keep the default order.');
 
 // 5. The two orders, by hand: the plant's on its calendar, the site's on its plan.
-await tab('Site');
+await site();
 await view('Plan');
 await page.waitForSelector('.gk-gantt-row');
 await shot('05-order');
@@ -117,7 +122,7 @@ check(first !== firstNow && (await state()).priority.length === 2, 'the casting 
 await page.locator('.gk-order-reset').click();
 await page.waitForTimeout(2000);
 check((await state()).priority.length === 0, '"by date" takes it back');
-await tab('Site');
+await site();
 await view('Plan');
 await page.waitForSelector('.gk-gantt-row');
 const rows = await page.locator('.gk-gantt-row').count();
@@ -168,17 +173,19 @@ await shot('10-factory');
 // 9. Both sites.
 await tab('Site');
 await canvas();
-const sites = page.locator('.gk-world-side .gk-seg button');
-check((await sites.count()) === 2, 'two sites to switch between');
+await tab('Site');
+check((await page.locator('.gk-site-card').count()) === 2, 'two sites to open');
+await site();
+await view('3D');
 await seek(130);
 await page.waitForTimeout(3000);
 for (const [i, name] of ['11-site-1', '12-site-2'].entries()) {
-  await sites.nth(i).click();
+  await site(i);
   await page.waitForTimeout(3000);
   check((await stat('Installed')) > 0, `site ${i + 1} goes up: ${await stat('Installed')} pieces`);
   await shot(name);
 }
-await tab('Site');
+await site();
 await view('Plan');
 
 // 10-13. The day, through the chat.
@@ -186,7 +193,7 @@ r = await say('The power went out today, we could not cast the Purlin. The rest 
 check((await state()).days.length >= 1, 'the day is closed');
 await shot('13-chat-day-closed');
 const siteEnd = async () => {
-  await tab('Site');
+  await site(1);
   await view('3D');
   await page.waitForTimeout(3000);
   const end = await page.evaluate(() => {
