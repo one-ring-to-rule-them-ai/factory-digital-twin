@@ -16,6 +16,7 @@ import { useFlows } from './useFlows';
 import { useGrafikClock, useGrafikTime } from './time';
 import TodayScreen from './Today';
 import SitePlanScreen from './Order';
+import SiteReportScreen from './SiteReport';
 import SitesScreen from './Sites';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
@@ -120,6 +121,7 @@ const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
 const SITE_VIEWS: { id: SiteView; label: string }[] = [
   { id: '3d', label: '3D' },
   { id: 'plan', label: 'Plan' },
+  { id: 'report', label: 'Report' },
 ];
 
 /** The place's own views, beside the tabs. */
@@ -186,7 +188,7 @@ function Body() {
           <PlantScreen />
         </>
       ) : tab === 'site' ? (
-        open ? <SitePlanScreen /> : <SitesScreen />
+        !open ? <SitesScreen /> : siteView === 'report' ? <SiteReportScreen /> : <SitePlanScreen />
       ) : factoryView === 'today' ? (
         <TodayScreen />
       ) : (

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 export type GrafikTab = 'map' | 'factory' | 'site' | 'plant';
 export type FactoryView = '3d' | 'today' | 'calendar';
-export type SiteView = '3d' | 'plan';
+export type SiteView = '3d' | 'plan' | 'report';
 
 export type GrafikDialog =
   | { kind: 'add' }
@@ -19,7 +19,7 @@ interface GrafikUi {
   focus: string | null;
   /** The plant's view: 3D, today's list, its casting calendar. */
   factoryView: FactoryView;
-  /** A site's view: 3D, or its project's own plan. */
+  /** A site's view: 3D, its project's own plan, its daily report. */
   siteView: SiteView;
   setFactoryView(v: FactoryView): void;
   setSiteView(v: SiteView): void;
@@ -48,7 +48,7 @@ const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'>
   const q = new URLSearchParams(window.location.search);
   const v = q.get('view') ?? '';
   const site = q.get('site');
-  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' ? 'plan' : '3d' };
+  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' || v === 'report' ? v : '3d' };
   if (v === 'sites') return { ...base, ...routeOf('site') };
   if (v === 'settings') return { ...base, ...routeOf('plant') };
   if (v === 'factory-today') return { ...base, ...routeOf('today') };
@@ -61,7 +61,7 @@ const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'>
 function linkOf(u: GrafikUi, slug: (id: string) => string): string {
   if (u.tab === 'plant') return '?view=settings';
   if (u.tab === 'factory') return u.factoryView === '3d' ? '?view=factory' : `?view=factory-${u.factoryView}`;
-  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === 'plan' ? '&view=plan' : ''}` : '?view=sites';
+  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === '3d' ? '' : `&view=${u.siteView}`}` : '?view=sites';
   return '';
 }
 

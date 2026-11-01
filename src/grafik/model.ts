@@ -169,6 +169,8 @@ export interface GrafikState {
   setup: SetupChange;
   /** Each site's progress as reported (project id). */
   sites: Record<string, SiteProgress>;
+  /** The sites' daily reports, oldest first. */
+  siteDays: SiteDay[];
   /** Each site's order of going up, as set (project id; the rest go the usual way). */
   sequences: Record<string, Sequence>;
   /** The projects' order at the plant, as set by hand (ids); empty: by customer's date. */
@@ -191,6 +193,7 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   days: [],
   journal: null,
   setup: {},
+  siteDays: [],
   sites: {},
   sequences: {},
   priority: [],
@@ -248,7 +251,7 @@ type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => 
 const reducers: Reducer = {
   'grafik.siteDay': (s, e) => {
     const was = s.sites[e.data.project];
-    return { ...s, sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: reasonWord(e.data.reason), date: e.data.date } } };
+    return { ...s, siteDays: [...s.siteDays, e.data], sites: { ...s.sites, [e.data.project]: { up: (was?.up ?? 0) + e.data.up, delayed: e.data.missed, reason: reasonWord(e.data.reason), date: e.data.date } } };
   },
   'grafik.started': (_s, e) => ({ ...emptyGrafik(e.data.date), started: { mode: e.data.mode, date: e.data.date, eventId: e.id } }),
   'grafik.plant': (s, e) => ({ ...s, plant: { rates: { ...s.plant.rates, ...e.data.rates }, offDays: [...e.data.offDays] } }),
