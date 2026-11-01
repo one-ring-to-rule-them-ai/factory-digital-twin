@@ -8,7 +8,7 @@ It is for the team. It holds Elcrete's data and open questions, so it does not g
 
 An operating system for a construction company. The first company and design partner is Elcrete, then others.
 
-Everyone does their work as they did before, and drops the result in one place. The system links this to the elements and builds one
+Everyone reports their work in one place, on a short structured form for their module. The system links this to the elements and builds one
 picture. The digital twin is the result of this: when everything is written in one place, the simulation runs on real data.
 
 Main goal: the most efficient company. Project on time, fewer days, less waiting, less cost. The sooner a project finishes,
@@ -44,7 +44,7 @@ on a copy and can be reverted.
 
 ## 3. Product rules
 
-1. **People enter the data:** a report, file, photo, drawing, marking in 3D.
+1. **People enter the data:** a short structured form for each module (factory, site), plus photos, drawings and marking in 3D. Files stay for outside documents and the move from Excel.
 2. **The system assigns nothing to anyone:** it sends no notifications. What fell behind shows red on the screen.
 3. **The question is in the chat, the result on the screen:** the answer shows in the calendar, table and 3D. The agent offers options when a person
    asks or changes the plan.
@@ -57,10 +57,10 @@ on a copy and can be reverted.
 | Team | V1: one picture | V2: one plan | V3: options and money |
 |---|---|---|---|
 | Office | All projects on one screen, delays in red, asking by chat | Date check on a new project, one priority list, drawing versions, change history | Options with a price, cost and profit, FMG |
-| Factory | Dropping the day's report, "Is this right?" | Mold calendar, plan and fact with the reason, hidden-works act by camera | Planning mold rework, concrete and materials |
+| Factory | The day's report form | Mold calendar, plan and fact with the reason, hidden-works act by camera | Planning mold rework, concrete and materials |
 | Warehouse and yard | What stands in the yard | "Made" and "Ready to ship" separately | Yard map and place |
 | Transport | What left | Shipping order | Truck, weight, axles |
-| Site | Marking in 3D, daily report | Plan by zone, reason for a delay, starting zone | Crane, grout, materials |
+| Site | Marking in 3D, the day's report form | Plan by zone, reason for a delay, starting zone | Crane, grout, materials |
 | Client, investor | Daily link | Record of wishes | Investor's monthly view |
 
 In all three versions the plan keeps three things: the original, the current and the fact. Metal and a second company start after V3.
