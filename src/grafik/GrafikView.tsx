@@ -8,7 +8,7 @@ import clsx from 'clsx';
 import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles } from 'lucide-react';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
-import { useGrafikUi, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
+import { followUrl, useGrafikUi, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
 import CalendarScreen from './Calendar';
 import GrafikMap from './GrafikMap';
 import { TimeBar } from './TimeBar';
@@ -45,9 +45,17 @@ function Mark({ size = 26 }: { size?: number }) {
 
 export default function GrafikView() {
   const chat = useAgent((a) => a.open);
+  const focus = useGrafikUi((u) => u.focus);
+  const projects = useGrafik((x) => x.state?.projects);
+  // A link names a project by its Buildable id (?site=ponichala): find the project it means.
+  useEffect(() => {
+    const p = projects?.find((x) => x.ref === focus && x.id !== focus);
+    if (p) useGrafikUi.getState().setFocus(p.id);
+  }, [focus, projects]);
   useEffect(() => {
     useAgent.getState().setOpen(true);
     const stop = pollGrafik();
+    const unfollow = followUrl((id) => useGrafik.getState().state?.projects.find((p) => p.id === id)?.ref ?? id);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || useGrafik.getState().busy) return;
       const ui = useGrafikUi.getState();
@@ -56,6 +64,7 @@ export default function GrafikView() {
     window.addEventListener('keydown', onKey);
     return () => {
       stop();
+      unfollow();
       window.removeEventListener('keydown', onKey);
     };
   }, []);

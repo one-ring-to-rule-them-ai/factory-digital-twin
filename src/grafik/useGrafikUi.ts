@@ -41,19 +41,49 @@ export function routeOf(name: string | undefined): Route {
   return { tab: 'map' };
 }
 
-/** A link to one screen: ?view=grafik-site. */
-const fromUrl = () => {
-  if (typeof window === 'undefined') return routeOf('map');
-  const v = new URLSearchParams(window.location.search).get('view') ?? '';
-  return routeOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]);
+/** What a link shows: ?view=sites, ?view=factory-calendar, ?site=nikora&view=plan. Old ?view=grafik-site too. */
+const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'> => {
+  const base = { factoryView: '3d' as FactoryView, siteView: '3d' as SiteView, focus: null as string | null };
+  if (typeof window === 'undefined') return { ...base, ...routeOf('map') };
+  const q = new URLSearchParams(window.location.search);
+  const v = q.get('view') ?? '';
+  const site = q.get('site');
+  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' ? 'plan' : '3d' };
+  if (v === 'sites') return { ...base, ...routeOf('site') };
+  if (v === 'settings') return { ...base, ...routeOf('plant') };
+  if (v === 'factory-today') return { ...base, ...routeOf('today') };
+  if (v === 'factory-calendar') return { ...base, ...routeOf('calendar') };
+  if (v === 'factory') return { ...base, ...routeOf('factory') };
+  return { ...base, ...routeOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]) };
 };
 
+/** The link to what is on screen. */
+function linkOf(u: GrafikUi, slug: (id: string) => string): string {
+  if (u.tab === 'plant') return '?view=settings';
+  if (u.tab === 'factory') return u.factoryView === '3d' ? '?view=factory' : `?view=factory-${u.factoryView}`;
+  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === 'plan' ? '&view=plan' : ''}` : '?view=sites';
+  return '';
+}
+
+/** Keeps the address on what is on screen, so it can be shared, and Back works. `slug`: a project's name in links. Returns how to stop. */
+export function followUrl(slug: (id: string) => string) {
+  const here = () => window.location.pathname + window.location.search;
+  const target = () => window.location.pathname + linkOf(useGrafikUi.getState(), slug);
+  window.history.replaceState(null, '', target());
+  const stop = useGrafikUi.subscribe(() => {
+    if (target() !== here()) window.history.pushState(null, '', target());
+  });
+  const back = () => useGrafikUi.setState(fromUrl());
+  window.addEventListener('popstate', back);
+  return () => {
+    stop();
+    window.removeEventListener('popstate', back);
+  };
+}
+
 export const useGrafikUi = create<GrafikUi>()((set) => ({
-  factoryView: '3d',
-  siteView: '3d',
   ...fromUrl(),
   dialog: null,
-  focus: null,
   setFactoryView: (factoryView) => set({ factoryView }),
   setSiteView: (siteView) => set({ siteView }),
   setTab: (tab) => set(routeOf(tab)),
