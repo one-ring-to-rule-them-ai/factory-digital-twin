@@ -183,8 +183,7 @@ function WhatIf({ s, cand, onBack }: { s: GrafikState; cand: ProjectInput; onBac
       const ui = useGrafikUi.getState();
       ui.setDialog(null);
       ui.setFocus(cand.id);
-      ui.setPlan('order');
-      ui.setTab('calendar');
+      ui.setTab('order');
     }
   };
   return (

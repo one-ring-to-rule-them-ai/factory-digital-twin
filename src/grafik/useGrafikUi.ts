@@ -1,7 +1,9 @@
-/** What the app shows: the map, the factory or a site (both 3D), the plan, the settings (⚙); which dialog. */
+/** What the app shows: the map, the factory, a site, the settings (⚙); each place's own view; which dialog. */
 import { create } from 'zustand';
 
-export type GrafikTab = 'map' | 'factory' | 'site' | 'calendar' | 'plant';
+export type GrafikTab = 'map' | 'factory' | 'site' | 'plant';
+export type FactoryView = '3d' | 'today' | 'calendar';
+export type SiteView = '3d' | 'plan';
 
 export type GrafikDialog =
   | { kind: 'add' }
@@ -15,37 +17,46 @@ interface GrafikUi {
   dialog: GrafikDialog;
   /** A project picked on the calendar: its cells stand out, and the site view shows its site. */
   focus: string | null;
-  /** The plan's screen: the orders, the casting calendar, today. */
-  plan: 'order' | 'calendar' | 'today';
-  setPlan(p: GrafikUi['plan']): void;
+  /** The plant's view: 3D, today's list, its casting calendar. */
+  factoryView: FactoryView;
+  /** A site's view: 3D, or its project's own plan. */
+  siteView: SiteView;
+  setFactoryView(v: FactoryView): void;
+  setSiteView(v: SiteView): void;
   setTab(tab: string): void;
   setDialog(d: GrafikDialog): void;
   setFocus(id: string | null): void;
 }
 
-/** Older names (links, Claude's "show") to the screens there are now. */
-export function tabOf(name: string | undefined): GrafikTab {
-  if (name === 'map' || name === 'site' || name === 'calendar' || name === 'plant' || name === 'factory') return name;
-  if (name === 'projects') return 'plant';
-  if (name === 'today') return 'calendar';
-  if (name === '3d') return 'factory';
-  return 'map';
+type Route = Pick<GrafikUi, 'tab'> & Partial<Pick<GrafikUi, 'factoryView' | 'siteView'>>;
+
+/** A screen's name (links, Claude's "show") to the place and view it lives in. */
+export function routeOf(name: string | undefined): Route {
+  if (name === 'map' || name === 'site' || name === 'plant' || name === 'factory') return { tab: name };
+  if (name === 'projects') return { tab: 'plant' };
+  if (name === 'today') return { tab: 'factory', factoryView: 'today' };
+  if (name === 'calendar') return { tab: 'factory', factoryView: 'calendar' };
+  if (name === 'order') return { tab: 'site', siteView: 'plan' };
+  if (name === '3d') return { tab: 'factory', factoryView: '3d' };
+  return { tab: 'map' };
 }
 
 /** A link to one screen: ?view=grafik-site. */
 const fromUrl = () => {
-  if (typeof window === 'undefined') return { tab: 'map' as GrafikTab };
+  if (typeof window === 'undefined') return routeOf('map');
   const v = new URLSearchParams(window.location.search).get('view') ?? '';
-  return { tab: tabOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]) };
+  return routeOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]);
 };
 
 export const useGrafikUi = create<GrafikUi>()((set) => ({
+  factoryView: '3d',
+  siteView: '3d',
   ...fromUrl(),
   dialog: null,
   focus: null,
-  plan: 'calendar',
-  setPlan: (plan) => set({ plan }),
-  setTab: (tab) => set({ tab: tabOf(tab) }),
+  setFactoryView: (factoryView) => set({ factoryView }),
+  setSiteView: (siteView) => set({ siteView }),
+  setTab: (tab) => set(routeOf(tab)),
   setDialog: (dialog) => set({ dialog }),
   setFocus: (focus) => set({ focus }),
 }));

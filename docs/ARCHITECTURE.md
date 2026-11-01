@@ -33,7 +33,7 @@ How to test the whole app: see the end of this file.
 
 The real plant, in English. The plant plans in days ("type X: N a day"), so a **daily calculator** does it
 their way, from their own numbers. The app is `GrafikView.tsx`: it opens on the map, with its top bar
-(Map · Factory · Site · Plan, ⚙, Start over); `?view=grafik-site` and the like open one screen.
+(Map · Factory · Site, ⚙, Start over; Factory has 3D · Today · Calendar, Site has 3D · Plan); `?view=grafik-site` and the like open one screen.
 
 ```
 src/data/realPlant.ts    the plant's types (Socket, Column, Truss, Gutter, Purlin, Fachwerk, Beam, TT, Slab,
@@ -89,7 +89,7 @@ the next working day. Journal projects without a customer's date are ordered by 
 (the ones being cast now first).
 
 **Screens** (`src/grafik/`, laptop and phone; screenshots in `docs/screenshots/grafik/`):
-- Order (`Order.tsx`): the plan's two orders: which project the plant casts first (`grafik.priority`;
+- Order (`Order.tsx`): the project's own plan (Site → Plan) and the plant's casting order (on the Calendar): which project the plant casts first (`grafik.priority`;
   "By date" goes back to the customers' dates) and how each site goes up, with a chart of each zone and
   step: cast (light) and up (solid). A new project opens here first.
 - Calendar (`Calendar.tsx`): the projects as chips (finish, late), the calendar in their format
@@ -175,8 +175,8 @@ Every change written to the database asks for confirmation. Press confirm on Cla
 | 2 | In the chat: "Look at our journal: how are we working?" | An answer with real numbers from `files/ჩასხმები.xlsx`. |
 | 3 | In the chat: "Ponichala has come in. Let's take it." | You see when it finishes and what decides the date. Claude asks for the casting and erection order. |
 | 4 | In the chat: "Nikora has come in, due 1 July. Shall we take it?" | You see whether it meets the date and who gets pushed back. Claude also offers ways. |
-| 5 | **Plan → Order**: change the casting order, zones, direction, steps | The bars and dates change at once. The light bar is casting, the dark one erection. |
-| 6 | **Plan → Casting** | The calendar with the new order. The Excel button downloads the file. |
+| 5 | **Factory → Calendar** for the casting order, **Site → Plan** for zones, direction, steps | The bars and dates change at once. The light bar is casting, the dark one erection. |
+| 6 | **Factory → Calendar** | The calendar with the new order. The Excel button downloads the file. |
 | 7 | **Map**, ▶ | The factory and sites near Tbilisi, trucks move, the numbers on the pins change. |
 | 8 | **Factory**, ▶ | Casting in the molds, the yard fills, trucks load by the yard and leave by the road. |
 | 9 | **Site**, ▶ (on both sites) | The building grows in the chosen order, the zones panel fills. |

@@ -36,7 +36,7 @@ const shot = async (name) => {
   console.log(`${name}.png`);
 };
 const tab = (label) => page.locator('.gk-tabs button', { hasText: label }).click();
-const plan = (label) => page.locator('.gk-plan-switch button', { hasText: label }).click();
+const view = (label) => page.locator('.gk-views button', { hasText: label }).click();
 const seek = (k) => page.evaluate((d) => globalThis.__grafikTime.getState().seek(d), k);
 const canvas = async () => {
   await page.waitForSelector('.gk-world canvas', { timeout: 60000 });
@@ -101,11 +101,14 @@ if ((await state()).projects.length < 2) await say('Yes, take it.', { approvals:
 check((await state()).projects.length === 2, 'Nikora is in, after a yes');
 await say('Keep the default order.');
 
-// 5. The plan's two orders, by hand.
-await tab('Plan');
-await plan('Order');
+// 5. The two orders, by hand: the plant's on its calendar, the site's on its plan.
+await tab('Site');
+await view('Plan');
 await page.waitForSelector('.gk-gantt-row');
 await shot('05-order');
+await tab('Factory');
+await view('Calendar');
+await page.waitForSelector('.gk-order-sec');
 const first = (await page.locator('.gk-order-sec').first().locator('.gk-step-name').first().innerText()).trim();
 await page.locator('.gk-order-sec').first().locator('.gk-step').nth(1).locator('.gk-step-btn').first().click();
 await page.waitForTimeout(2500);
@@ -114,6 +117,9 @@ check(first !== firstNow && (await state()).priority.length === 2, 'the casting 
 await page.locator('.gk-order-reset').click();
 await page.waitForTimeout(2000);
 check((await state()).priority.length === 0, '"by date" takes it back');
+await tab('Site');
+await view('Plan');
+await page.waitForSelector('.gk-gantt-row');
 const rows = await page.locator('.gk-gantt-row').count();
 await page.locator('[aria-label="More zones"]').click();
 await page.waitForTimeout(2500);
@@ -127,13 +133,14 @@ await page.locator('.gk-seg button', { hasText: 'Zone by zone' }).click();
 await page.waitForTimeout(2000);
 
 // 6. The calendar and its Excel file.
-await plan('Casting');
+await tab('Factory');
+await view('Calendar');
 await page.waitForSelector('.gk-grid');
 await shot('07-calendar');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('a[href*="export.xlsx"]').click()]);
 await dl.saveAs(`${out}gegma-grafiki.xlsx`);
 check((await dl.suggestedFilename()).endsWith('.xlsx'), 'the Excel file downloads');
-await plan('Today');
+await view('Today');
 await page.waitForSelector('.gk-item');
 await shot('08-today');
 
@@ -171,7 +178,8 @@ for (const [i, name] of ['11-site-1', '12-site-2'].entries()) {
   check((await stat('Installed')) > 0, `site ${i + 1} goes up: ${await stat('Installed')} pieces`);
   await shot(name);
 }
-await tab('Plan');
+await tab('Site');
+await view('Plan');
 
 // 10-13. The day, through the chat.
 r = await say('The power went out today, we could not cast the Purlin. The rest was cast.', { approvals: 1 });
@@ -179,12 +187,13 @@ check((await state()).days.length >= 1, 'the day is closed');
 await shot('13-chat-day-closed');
 const siteEnd = async () => {
   await tab('Site');
+  await view('3D');
   await page.waitForTimeout(3000);
   const end = await page.evaluate(() => {
     const s = [...globalThis.__flows.sites.values()].find((x) => /nikora/i.test(`${x.site.project} ${x.site.def?.name}`)) ?? [...globalThis.__flows.sites.values()][0];
     return Math.max(...s.flow.site.installed);
   });
-  await tab('Plan');
+  await view('Plan');
   return end;
 };
 const endBefore = await siteEnd();
@@ -214,9 +223,9 @@ for (const [w, h, tag] of [[1280, 800, '1280'], [390, 844, 'm']]) {
     await shot('m-chat');
     await page.locator('.agent [aria-label="Close"]').click();
   }
-  for (const [label, name] of [['Map', 'map'], ['Factory', 'factory'], ['Site', 'site'], ['Plan', 'plan']]) {
+  for (const [label, name] of [['Map', 'map'], ['Factory', 'factory'], ['Site', 'site']]) {
     await tab(label);
-    await page.waitForTimeout(label === 'Map' || label === 'Plan' ? 2500 : 5000);
+    await page.waitForTimeout(label === 'Map' ? 2500 : 5000);
     await shot(`${tag}-${name}`);
     check(await noSideways(), `${w} wide, ${label}: no sideways scroll`);
   }

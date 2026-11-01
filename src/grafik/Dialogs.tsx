@@ -171,7 +171,8 @@ export function StartDialog() {
     useAgent.getState().reset();
     useGrafikTime.getState().set({ k: 0, p: 0.5, playing: false });
     useGrafikUi.getState().setFocus(null);
-    useGrafikUi.getState().setPlan('calendar');
+    useGrafikUi.getState().setFactoryView('3d');
+    useGrafikUi.getState().setSiteView('3d');
     if (mode === 'today') useGrafikUi.getState().setDialog({ kind: 'import', what: 'journal' });
     else {
       close();

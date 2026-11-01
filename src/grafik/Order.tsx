@@ -1,12 +1,13 @@
 /**
- * The plan's two orders, set in a few clicks: which project the plant casts first, and how each
- * site goes up (zone by zone or step by step, how many zones, from which end, the steps in order).
- * Under them, what that gives, straight from the flow: for each zone and step, when its pieces are
- * cast (light) and when they go up (solid).
+ * A project's own plan (Site → Plan): how its site goes up (zone by zone or step by step, how many
+ * zones, from which end, the steps in order) and what that gives, straight from the flow: for each
+ * zone and step, when its pieces are cast (light) and when they go up (solid). Under it, the plant's
+ * calendar for this project alone. Which project the plant casts first (CastOrder) is the plant's.
  */
 import { useMemo } from 'react';
 import clsx from 'clsx';
 import { ArrowLeft, ArrowRight, Loader2, Minus, Plus } from 'lucide-react';
+import CalendarScreen from './Calendar';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { useFlows } from './useFlows';
@@ -17,25 +18,38 @@ import { siteSteps } from './zones';
 import type { GrafikState } from './model';
 import type { Flow, SiteInput } from './flow';
 
-export default function OrderScreen() {
+export default function SitePlanScreen() {
   const s = useGrafik((x) => x.state);
   const flows = useFlows();
   const focus = useGrafikUi((u) => u.focus);
+  const setFocus = useGrafikUi((u) => u.setFocus);
   if (!s) return null;
+  if (!s.projects.length) return <CalendarScreen />;
   const sites = flows ? [...flows.sites.values()] : [];
-  const cur = sites.find((x) => x.site.project === focus) ?? sites[0];
+  const id = s.projects.some((p) => p.id === focus) ? focus! : (sites[0]?.site.project ?? s.projects[0]!.id);
+  const cur = sites.find((x) => x.site.project === id);
   return (
     <div className="gk-order">
-      <CastOrder s={s} />
+      {s.projects.length > 1 && (
+        <div className="gk-order-row" role="radiogroup" aria-label="Project">
+          {s.projects.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={p.id === id} className={clsx('gk-chip', p.id === id && 'is-on')} onClick={() => setFocus(p.id)}>
+              <i style={{ background: p.color }} />
+              <b>{p.name}</b>
+            </button>
+          ))}
+        </div>
+      )}
       {!flows ? (
         <p className="gk-wait">
           <Loader2 size={18} className="gk-spin" /> Loading…
         </p>
       ) : cur ? (
-        <SiteOrder s={s} site={cur.site} flow={cur.flow} all={sites.map((x) => x.site.project)} />
+        <SiteOrder s={s} site={cur.site} flow={cur.flow} />
       ) : (
         <p className="gk-muted">No site yet.</p>
       )}
+      <CalendarScreen only={id} />
     </div>
   );
 }
@@ -43,7 +57,7 @@ export default function OrderScreen() {
 const save = (events: Parameters<ReturnType<typeof useGrafik.getState>['add']>[0]) => void useGrafik.getState().add(events, 'Saving');
 
 /** Which project the plant casts first: the order now, moved by hand. */
-function CastOrder({ s }: { s: GrafikState }) {
+export function CastOrder({ s }: { s: GrafikState }) {
   const plan = usePlanOf(s);
   const order = plan?.order ?? [];
   const name = (id: string) => s.projects.find((p) => p.id === id);
@@ -86,7 +100,7 @@ function CastOrder({ s }: { s: GrafikState }) {
 }
 
 /** How one site goes up, and what that gives. */
-function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; flow: Flow; all: string[] }) {
+function SiteOrder({ s, site, flow }: { s: GrafikState; site: SiteInput; flow: Flow }) {
   const seq = sequenceOf(s, site.project);
   const set = (c: Partial<Sequence>) => save([{ type: 'grafik.sequence', data: { project: site.project, seq: { ...seq, ...c } } }]);
   const steps = stepsIn(site.def, seq);
@@ -97,22 +111,9 @@ function SiteOrder({ s, site, flow, all }: { s: GrafikState; site: SiteInput; fl
     [next[k], next[k + d]] = [next[k + d]!, next[k]!];
     set({ steps: next });
   };
-  const setFocus = useGrafikUi((u) => u.setFocus);
   return (
     <section className="gk-order-sec">
       <h3>Install order</h3>
-      <div className="gk-order-row">
-        {all.length > 1 &&
-          all.map((id) => {
-            const p = s.projects.find((x) => x.id === id);
-            return (
-              <button key={id} type="button" className={clsx('gk-chip', id === site.project && 'is-on')} onClick={() => setFocus(id)}>
-                <i style={{ background: p?.color }} />
-                <b>{p?.name ?? id}</b>
-              </button>
-            );
-          })}
-      </div>
       <div className="gk-order-row">
         <div className="gk-seg" role="radiogroup" aria-label="How">
           {(

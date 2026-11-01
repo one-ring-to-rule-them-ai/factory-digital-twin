@@ -1790,6 +1790,10 @@
   .gk-tabs button {
     flex: none;
   }
+  .gk-views {
+    order: 11;
+    margin-bottom: 8px;
+  }
   .gk-today-pill {
     margin-left: auto;
   }
@@ -1947,11 +1951,6 @@
 .gk-zone.is-on b {
   color: var(--orange-ink, #a8430a);
 }
-.gk-plan-switch {
-  display: inline-flex;
-  margin: 0 0 16px;
-}
-
 /* The map: the plant and the sites near Tbilisi. */
 .gk-map {
   position: absolute;

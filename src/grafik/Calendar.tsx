@@ -1,7 +1,8 @@
 /**
  * The calendar in the plant's own format: one pair of rows per type (the mark on top, the pieces
  * below), one column per day, the project's colour in each cell, Sundays red. Closed days on the
- * left show what was done (the fact); today is outlined. Below: when each project is done.
+ * left show what was done (the fact); today is outlined. Below: when each project is done. It is the
+ * plant's calendar, with its casting order on top; `only` narrows it to one project for that project's plan.
  */
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
@@ -9,6 +10,7 @@ import { Box, Download, Plus, Upload } from 'lucide-react';
 import { TYPE_IDS, isGuessed, typeName, type TypeId } from '@/data/realPlant';
 import { addDays, dayOf, isOff, whyFinish, type Cast, type DailyPlan } from '@/plan/daily';
 import { byType, leftOf, totalOf, type ClosedDay, type GrafikState } from './model';
+import { CastOrder } from './Order';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
 import { formatDate, formatN, MONTHS_SHORT, WEEKDAYS_SHORT } from './words';
@@ -22,7 +24,7 @@ const RANGES: { v: Range; label: string }[] = [
   { v: 0, label: 'All' },
 ];
 
-export default function CalendarScreen() {
+export default function CalendarScreen({ only }: { only?: string }) {
   const s = useGrafik((x) => x.state)!;
   const plan = usePlanOf(s)!;
   const [range, setRange] = useState<Range>(21);
@@ -49,7 +51,7 @@ export default function CalendarScreen() {
     <div className="gk-screen">
       <div className="gk-head">
         <div>
-          <h2>Plan</h2>
+          <h2>{only ? 'Casting' : 'Casting calendar'}</h2>
         </div>
         <div className="gk-head-actions">
           <div className="gk-seg" role="radiogroup" aria-label="Period">
@@ -59,14 +61,17 @@ export default function CalendarScreen() {
               </button>
             ))}
           </div>
-          <a className="ui-btn" href="api/company/grafik/export.xlsx" download>
-            <Download size={15} /> Excel
-          </a>
+          {!only && (
+            <a className="ui-btn" href="api/company/grafik/export.xlsx" download>
+              <Download size={15} /> Excel
+            </a>
+          )}
         </div>
       </div>
-      <Legend s={s} plan={plan} />
-      <Grid s={s} plan={plan} range={range} />
-      <Finish s={s} plan={plan} />
+      {!only && <CastOrder s={s} />}
+      {!only && <Legend s={s} plan={plan} />}
+      <Grid s={s} plan={plan} range={range} only={only} />
+      <Finish s={s} plan={plan} only={only} />
     </div>
   );
 }
@@ -100,8 +105,10 @@ interface Col {
   closed?: ClosedDay;
 }
 
-function Grid({ s, plan, range }: { s: GrafikState; plan: DailyPlan; range: Range }) {
-  const focus = useGrafikUi((u) => u.focus);
+function Grid({ s, plan, range, only }: { s: GrafikState; plan: DailyPlan; range: Range; only?: string }) {
+  const picked = useGrafikUi((u) => u.focus);
+  const focus = only ? null : picked;
+  const mine = (x: { project: string }) => !only || x.project === only;
   const cols = useMemo<Col[]>(() => {
     const past = s.days.slice(-5);
     const last = Object.values(plan.busyUntil).sort().at(-1) ?? s.today;
@@ -112,19 +119,20 @@ function Grid({ s, plan, range }: { s: GrafikState; plan: DailyPlan; range: Rang
         date: d.date,
         off: isOff(s.plant, d.date),
         kind: 'past' as const,
-        casts: d.items.filter((it) => it.done > 0).map((it) => ({ project: it.project, type: it.type, n: it.done, marks: it.marks.map((m) => ({ mark: m, n: 0 })), m3: null })),
-        closed: d,
+        casts: d.items.filter((it) => it.done > 0 && mine(it)).map((it) => ({ project: it.project, type: it.type, n: it.done, marks: it.marks.map((m) => ({ mark: m, n: 0 })), m3: null })),
+        closed: { ...d, items: d.items.filter(mine) },
       }));
     for (let d = s.today; d <= end && out.length < 500; d = addDays(d, 1)) {
       const day = dayOf(plan, s.plant, d);
-      out.push({ date: d, off: day.off, kind: d === s.today ? 'today' : 'plan', casts: day.casts });
+      out.push({ date: d, off: day.off, kind: d === s.today ? 'today' : 'plan', casts: day.casts.filter(mine) });
     }
     return out;
-  }, [s, plan, range]);
-  const types = TYPE_IDS.filter((t) => s.projects.some((p) => byType(p.lines).some((x) => x.type === t && x.left > 0)) || cols.some((c) => c.casts.some((x) => x.type === t)));
+  }, [s, plan, range, only]);
+  const projects = s.projects.filter((p) => mine({ project: p.id }));
+  const types = TYPE_IDS.filter((t) => projects.some((p) => byType(p.lines).some((x) => x.type === t && x.left > 0)) || cols.some((c) => c.casts.some((x) => x.type === t)));
   const color = (id: string) => s.projects.find((p) => p.id === id)?.color ?? '#d9d9d9';
   const name = (id: string) => s.projects.find((p) => p.id === id)?.name ?? id;
-  const leftOfType = (t: TypeId) => s.projects.reduce((a, p) => a + p.lines.filter((l) => l.type === t).reduce((x, l) => x + l.left, 0), 0);
+  const leftOfType = (t: TypeId) => projects.reduce((a, p) => a + p.lines.filter((l) => l.type === t).reduce((x, l) => x + l.left, 0), 0);
 
   return (
     <div className="gk-grid-wrap">
@@ -193,13 +201,13 @@ function TypeRows({ t, cols, color, name, focus, left }: { t: TypeId; cols: Col[
   );
 }
 
-function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
+function Finish({ s, plan, only }: { s: GrafikState; plan: DailyPlan; only?: string }) {
   const ui = useGrafikUi.getState();
   return (
     <section className="gk-card gk-finish">
       <h3>When it finishes</h3>
       <div className="gk-finish-list">
-        {plan.order.map((id) => {
+        {plan.order.filter((id) => !only || id === only).map((id) => {
           const p = s.projects.find((x) => x.id === id)!;
           const o = plan.projects[id]!;
           const w = whyFinish(plan, s.plant, id);
@@ -233,7 +241,7 @@ function Finish({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
                     : ''}
               </span>
               {p.ref && (
-                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setTab('site'))} title="View in 3D" aria-label="3D">
+                <button type="button" className="ui-icon-btn gk-3d" onClick={() => (ui.setFocus(p.id), ui.setSiteView('3d'), ui.setTab('site'))} title="View in 3D" aria-label="3D">
                   <Box size={15} />
                 </button>
               )}

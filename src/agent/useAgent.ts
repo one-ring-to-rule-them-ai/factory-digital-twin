@@ -45,7 +45,8 @@ let abort: AbortController | null = null;
 /** What is on screen, for Claude. */
 function context() {
   const g = useGrafikUi.getState();
-  return { view: `${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.tab}` };
+  const view = g.tab === 'factory' ? `factory ${g.factoryView}` : g.tab === 'site' ? `site ${g.siteView}` : g.tab;
+  return { view: `${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${view}` };
 }
 
 export function runAction(a: AgentAction) {

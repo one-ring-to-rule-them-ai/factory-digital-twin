@@ -1,6 +1,6 @@
 /**
- * Pourline: the client's real plant and its sites. The map, the factory and a site
- * (3D, day by day) and the plan; ⚙ holds the projects and the plant's numbers. Claude sits on the right,
+ * Pourline: the client's real plant and its sites. The map, the factory and a site, each place with
+ * its own views and plans; ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
 import { lazy, Suspense, useEffect } from 'react';
@@ -8,14 +8,14 @@ import clsx from 'clsx';
 import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles } from 'lucide-react';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
-import { useGrafikUi, type GrafikTab } from './useGrafikUi';
+import { useGrafikUi, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
 import CalendarScreen from './Calendar';
 import GrafikMap from './GrafikMap';
 import { TimeBar } from './TimeBar';
 import { useFlows } from './useFlows';
 import { useGrafikClock, useGrafikTime } from './time';
 import TodayScreen from './Today';
-import OrderScreen from './Order';
+import SitePlanScreen from './Order';
 import ProjectsScreen from './Projects';
 import PlantScreen from './Plant';
 import AddProject from './AddProject';
@@ -28,7 +28,6 @@ const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
   { id: 'map', label: 'Map', icon: MapIcon },
   { id: 'factory', label: 'Factory', icon: Factory },
   { id: 'site', label: 'Site', icon: Building2 },
-  { id: 'calendar', label: 'Plan', icon: CalendarDays },
 ];
 
 function Mark({ size = 26 }: { size?: number }) {
@@ -86,6 +85,7 @@ function Top() {
           </button>
         ))}
       </nav>
+      <Views />
       <span className="gk-spacer" />
       <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="All projects and days will be deleted">
         <RotateCcw size={15} /> Start over
@@ -102,8 +102,40 @@ function Top() {
   );
 }
 
+const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
+  { id: '3d', label: '3D' },
+  { id: 'today', label: 'Today' },
+  { id: 'calendar', label: 'Calendar' },
+];
+const SITE_VIEWS: { id: SiteView; label: string }[] = [
+  { id: '3d', label: '3D' },
+  { id: 'plan', label: 'Plan' },
+];
+
+/** The place's own views, beside the tabs. */
+function Views() {
+  const tab = useGrafikUi((u) => u.tab);
+  const factory = useGrafikUi((u) => u.factoryView);
+  const site = useGrafikUi((u) => u.siteView);
+  const ui = useGrafikUi.getState();
+  if (tab !== 'factory' && tab !== 'site') return null;
+  const views = tab === 'factory' ? FACTORY_VIEWS : SITE_VIEWS;
+  const on = tab === 'factory' ? factory : site;
+  return (
+    <div className="gk-seg gk-views" role="radiogroup" aria-label="Views">
+      {views.map((v) => (
+        <button key={v.id} type="button" role="radio" aria-checked={on === v.id} className={clsx(on === v.id && 'is-on')} onClick={() => (tab === 'factory' ? ui.setFactoryView(v.id as FactoryView) : ui.setSiteView(v.id as SiteView))}>
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Body() {
   const tab = useGrafikUi((u) => u.tab);
+  const factoryView = useGrafikUi((u) => u.factoryView);
+  const siteView = useGrafikUi((u) => u.siteView);
   const s = useGrafik((x) => x.state);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
@@ -114,8 +146,9 @@ function Body() {
         <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <><Loader2 size={18} className="gk-spin" /> Loading…</>}</p>
       </main>
     );
+  const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && siteView === '3d');
   return (
-    <main className={clsx('gk-body', (tab === 'map' || tab === 'factory' || tab === 'site') && 'is-3d')} key={tab === 'map' || tab === 'site' ? 'factory' : tab}>
+    <main className={clsx('gk-body', world && 'is-3d')} key={world ? 'world' : `${tab}-${factoryView}-${siteView}`}>
       {error && !dialog && (
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
@@ -124,15 +157,19 @@ function Body() {
           </button>
         </p>
       )}
-      {tab === 'map' || tab === 'factory' || tab === 'site' ? (
-        <Places tab={tab} />
+      {world ? (
+        <Places tab={tab as 'map' | 'factory' | 'site'} />
       ) : tab === 'plant' ? (
         <>
           <ProjectsScreen />
           <PlantScreen />
         </>
+      ) : tab === 'site' ? (
+        <SitePlanScreen />
+      ) : factoryView === 'today' ? (
+        <TodayScreen />
       ) : (
-        <PlanScreens />
+        <CalendarScreen />
       )}
     </main>
   );
@@ -171,30 +208,6 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
       </div>
       <TimeBar flows={flows} />
     </div>
-  );
-}
-
-/** The plan: the calendar, or today's list to tick by hand (what Claude also does from the chat). */
-function PlanScreens() {
-  const which = useGrafikUi((u) => u.plan);
-  const setWhich = useGrafikUi((u) => u.setPlan);
-  return (
-    <>
-      <div className="gk-seg gk-plan-switch" role="radiogroup" aria-label="Plan">
-        {(
-          [
-            ['order', 'Order'],
-            ['calendar', 'Casting'],
-            ['today', 'Today'],
-          ] as const
-        ).map(([v, label]) => (
-          <button key={v} type="button" role="radio" aria-checked={which === v} className={clsx(which === v && 'is-on')} onClick={() => setWhich(v)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {which === 'order' ? <OrderScreen /> : which === 'calendar' ? <CalendarScreen /> : <TodayScreen />}
-    </>
   );
 }
 

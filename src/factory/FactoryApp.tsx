@@ -22,19 +22,21 @@ import './factory.css';
 const World3D = lazy(() => import('@/grafik/World3D'));
 
 const PAGES = [
-  { id: 'factory', label: 'Today' },
+  { id: 'today', label: 'Today' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'plant', label: 'Tasks' },
 ] as const;
 
 export default function FactoryApp() {
   const tab = useGrafikUi((u) => u.tab);
+  const view = useGrafikUi((u) => u.factoryView);
+  const page = tab === 'plant' ? 'plant' : view === 'calendar' ? 'calendar' : 'today';
   const s = useGrafik((x) => x.state);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
   useEffect(() => {
     setWho('vakho');
-    useGrafikUi.getState().setTab('factory');
+    useGrafikUi.getState().setTab('today');
     return pollGrafik();
   }, []);
   return (
@@ -43,7 +45,7 @@ export default function FactoryApp() {
         <b>Plant</b>
         <nav className="gk-seg" aria-label="Pages">
           {PAGES.map((p) => (
-            <button key={p.id} type="button" className={clsx(tab === p.id && 'is-on')} aria-current={tab === p.id ? 'page' : undefined} onClick={() => useGrafikUi.getState().setTab(p.id)}>
+            <button key={p.id} type="button" className={clsx(page === p.id && 'is-on')} aria-current={page === p.id ? 'page' : undefined} onClick={() => useGrafikUi.getState().setTab(p.id)}>
               {p.label}
             </button>
           ))}
@@ -59,11 +61,11 @@ export default function FactoryApp() {
       )}
       {!s ? (
         <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <Loader2 size={18} className="gk-spin" />}</p>
-      ) : tab === 'calendar' ? (
+      ) : page === 'calendar' ? (
         <main className="fx-page">
           <CalendarScreen />
         </main>
-      ) : tab === 'plant' ? (
+      ) : page === 'plant' ? (
         <main className="fx-page">
           <Tasks />
         </main>
