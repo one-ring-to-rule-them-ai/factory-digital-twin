@@ -198,7 +198,7 @@ function PlanScreens() {
   );
 }
 
-function Dialog() {
+export function Dialog() {
   const d = useGrafikUi((u) => u.dialog);
   const s = useGrafik((x) => x.state);
   useEffect(() => {

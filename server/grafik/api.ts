@@ -316,7 +316,7 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-const WHO = ['owner', 'planner'];
+const WHO = ['owner', 'planner', 'vakho'];
 const whoOf = (b: { who?: unknown }) => (WHO.includes(b.who as string) ? (b.who as string) : 'owner');
 
 /** Handles /api/company/grafik*; false for other paths. */
