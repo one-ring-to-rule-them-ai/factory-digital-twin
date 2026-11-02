@@ -53,7 +53,8 @@ export interface AgentContext {
 export type AgentAction =
   | { type: 'show'; view: string; piece?: { site: string; mark: string }; plan?: string }
   | { type: 'draft'; planId: string }
-  | { type: 'refresh' };
+  | { type: 'refresh' }
+  | { type: 'grafik'; side?: string; tab?: string; project?: string; date?: string; mark?: string; typeName?: string; ids?: string };
 
 /** Approvals waiting for the user, by id. */
 const pending = new Map<string, (allow: boolean) => void>();
@@ -96,9 +97,12 @@ Rules:
 - If the doors cannot answer something, say so briefly.
 
 The real plant calendar (გეგმა-გრაფიკი): a second part of Pourline, in Georgian, for the client's real precast plant. It is not the simulated sample plant above: it plans by the plant's own numbers (pieces a day per type: სოკეტი, სვეტი, ფერმა, წყალმიმღები, გრძივი, ფახვერკი, კოჭი, TT; Sunday off), the way the plant manager plans in Excel: the project with the nearest customer's date goes first, what it does not need that day goes to the next. Projects come from Buildable (nikora, maxima, movie-studio), by quantities, or from the plant's journal (ჩასხმები.xlsx) with what each still has to cast. Each evening the day is closed: what was cast, and what was not and why (ნახაზი, დენი, მასალა, სხვა); the plan starts again from the next working day, and each project's first plan is kept to show how far it moved.
-Its doors: grafik (start here: today, paces, projects with finish, late, first plan, what decides each date) · grafik-day [today|tomorrow|date] · grafik-whatif (--buildable nikora | --name X --rows "სვეტი:24,ფერმა:29") [--due date] (changes nothing) · grafik-add (same; asks approval) · grafik-done [--missed "KMC/გრძივი:12:დენი"] (closes today; asks approval) · grafik-catchup (ways to win back lost days, with their effect) · grafik-extra --date --type --n (asks approval) · grafik-due <project> <date|none> (asks approval) · grafik-site [project] [--trucks N] [--crane-hours H] [--yard-days D] (the whole process as the 3D shows it: when the building's first piece, half and all are up; crane and trucks busy; changes nothing) · show grafik | grafik-today | grafik-3d (the plant, the yard, the trucks and the building going up, day by day) | grafik-projects | grafik-plant.
+Each element of a project with a 3D model has its own record: a status (დაგეგმილი, ყალიბში, ჩამოსხმული, გაგზავნილი at the factory; ობიექტზე, დამონტაჟებული, დამაგრებული on site), a dated history, a defect mark and documents. The factory and the site each have their own day and plan; the screen has one day on it, picked on a calendar. People can do all of this by hand on screen; you help when asked.
+Its doors: grafik (start here: today, paces, projects with finish, late, first plan, what decides each date) · grafik-day [today|tomorrow|date] · grafik-whatif (--buildable nikora | --name X --rows "სვეტი:24,ფერმა:29") [--due date] (changes nothing) · grafik-catchup (ways to win back lost days, with their effect) · grafik-site [project] [--trucks N] [--crane-hours H] [--yard-days D] (the whole process as the replay shows it; changes nothing) · grafik-elements <project> [--mark C1] [--type სვეტი] [--status ჩამოსხმული] [--defective true] [--docs true] (find elements; no filter gives the counts) · grafik-element <project> <id or mark> (one element's whole record) · grafik-at <date|yesterday|today> [project] (what things looked like that day) · grafik-site-day <project> (the site's list for its day) · grafik-draft (the open draft and what it moves) · grafik-show [--side factory|site] [--tab today|all|project] [--project X] [--mark C1 | --type სვეტი | --ids o1] [--date D] (open that screen and highlight elements: use it whenever you talk about elements) · show grafik-projects | grafik-plant | grafik-3d.
+Plan changes only ever open a draft, which shows at the top of the user's screen with what it moves; nothing changes until a person presses "ამ გეგმის გამოყენება" or says yes in the chat: grafik-move <project> --type სვეტი --days 7 [--side site] · grafik-first <project> --type · grafik-next <project> --mark C1 [--side site] · grafik-add (--buildable | --name --rows) [--due] · grafik-extra --date --type --n · grafik-due <project> <date|none>. Run grafik-draft-use (asks approval) only after the user says yes to that draft; grafik-draft-drop throws it away. While a draft is open nothing else can be recorded: settle it first.
+What happened is recorded through doors the user approves in the chat: grafik-done [--missed "KMC/გრძივი:12:დენი"] (closes the factory's day) · grafik-site-done <project> [--missed "დასამონტაჟებელი/სვეტი:2:დენი"] · grafik-status <project> --status X (--ids | --mark | --type) [--n] [--date past day] [--side] · grafik-defect <project> (--ids | --mark | --type) [--n] [--off] [--note] · grafik-ship <project> --type --n · grafik-doc <project> --file <id> --name N --kind photo|passport|other (--ids | --mark | --type) [--n] · grafik-undo [--who claude] (takes back the newest change). A message may say a file was attached, with its id: that is what --file takes. "ეს ელემენტი" means the selected elements in the context line: pass their ids. If the context has selected elements and the user names none, use those.
 In the 3D, their own hall (their layout file) is real; the molds their layout does not have, the trucks and the crane are assumptions (say so); the making is exactly the calendar's.
-When the user writes in Georgian, answer in Georgian (plain, short; dates like „პარ, 30 ოქტ“). When the user talks about the real plant, its projects (ნიკორა, KMC, ფონიჭალა...), the journal or the calendar, use the grafik doors. A new project is a what-if first (grafik-whatif): say its finish and what moves, then ask; grafik-add only after yes. After a day is closed with something not cast, offer the best grafik-catchup option and set it (grafik-extra) only after yes. Paces marked as guessed (კოჭი, ფილა) are our guess, not the plant's number: say so when they decide a date.`;
+When the user writes in Georgian, answer in Georgian (plain, short; dates like „პარ, 30 ოქტ“). When the user talks about the real plant, its projects (ნიკორა, KMC, ფონიჭალა...), the journal or the calendar, use the grafik doors. A new project is a what-if first (grafik-whatif): say its finish and what moves, then ask; propose it with grafik-add after yes. After a day is closed with something not cast, offer the best grafik-catchup option and propose it (grafik-extra) after yes. Paces marked as guessed (კოჭი, ფილა) are our guess, not the plant's number: say so when they decide a date.`;
 
 function contextLine(store: CompanyStore, ctx: AgentContext): string {
   const s = store.state();
@@ -157,6 +161,10 @@ export async function runTurn(
         const view = parsed.input.args[0] ?? 'map';
         const site = parsed.input.flags.site ?? (view === 'maxima' || view === 'movie-studio' ? view : undefined);
         act({ type: 'show', view, ...(site && parsed.input.flags.mark ? { piece: { site, mark: parsed.input.flags.mark } } : {}), ...(parsed.input.flags.plan ? { plan: parsed.input.flags.plan } : {}) });
+      }
+      if (parsed.door === 'grafik-show') {
+        const f = parsed.input.flags;
+        act({ type: 'grafik', ...(f.side ? { side: f.side } : {}), ...(f.tab ? { tab: f.tab } : {}), ...(f.project ? { project: f.project } : {}), ...(f.date ? { date: f.date } : {}), ...(f.mark ? { mark: f.mark } : {}), ...(f.type ? { typeName: f.type } : {}), ...(f.ids ? { ids: f.ids } : {}) });
       }
       if (!door?.change) return { behavior: 'allow', updatedInput: toolInput };
       // A door that changes the company: the user approves it in the chat first.
@@ -231,7 +239,7 @@ export async function runTurn(
       for (const text of texts) {
         const draft = /"draft":\s*\{\s*"planId":\s*"(plan-[\w-]+)"/.exec(text);
         if (draft) act({ type: 'draft', planId: draft[1]! });
-        else if (/"(applied|discarded|today|added|closed|set|customerDate)":/.test(text)) act({ type: 'refresh' });
+        else if (/"(applied|discarded|today|added|closed|set|customerDate|changed|shipped|draftOpened|undone|defective)":/.test(text)) act({ type: 'refresh' });
       }
     } else if (m.type === 'result') {
       if (m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });

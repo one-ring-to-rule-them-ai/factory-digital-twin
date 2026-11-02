@@ -5,7 +5,8 @@
  */
 import { create } from 'zustand';
 import type { TypeId } from '@/data/realPlant';
-import type { GrafikMode, GrafikState, JournalInfo, NewGrafikEvent, ProjectInput } from './model';
+import type { DocKind, GrafikMode, GrafikState, JournalInfo, MissReason, NewGrafikEvent, ProjectInput } from './model';
+import type { Side } from './elements';
 
 const API = 'api/company/grafik';
 const POLL_MS = 3000;
@@ -59,6 +60,54 @@ interface GrafikStore {
   buildable(): Promise<BuildableSummary[]>;
   buildableProject(id: string, due: string | null): Promise<ProjectInput | null>;
   clearError(): void;
+  /** What just changed, with a way back. */
+  toast: { text: string; canUndo: boolean; seq: number } | null;
+  /** Changes this person can take back, newest last. */
+  undoStack: { ids: number[]; text: string }[];
+  say(text: string, canUndo?: boolean): void;
+  dismiss(): void;
+  undo(): Promise<void>;
+  setElements(input: { side: Side; project: string; ids: string[]; status: number; date?: string }): Promise<{ changed: number; skipped: number; same: number } | null>;
+  setDefect(input: { side: Side; project: string; ids: string[]; on: boolean; date?: string; note?: string }): Promise<{ changed: number } | null>;
+  closeFactory(items: { project: string; type: TypeId; done: number; reason?: MissReason }[]): Promise<{ closed: string; today: string; items: { done: number; planned: number }[]; moved: { id: string; before: string | null; after: string | null; days: number | null }[] } | null>;
+  closeSite(project: string, items: { kind: 'receive' | 'install' | 'fix'; type: TypeId; done: number; reason?: MissReason }[]): Promise<{ closed: string; today: string; items: { done: number; planned: number }[] } | null>;
+  ship(project: string, type: TypeId, n: number): Promise<{ changed: number } | null>;
+  /** Keep a file and put it on elements. */
+  addDoc(input: { side: Side; project: string; ids: string[]; kind: DocKind; file: File; date: string }): Promise<boolean>;
+  removeDoc(input: { side: Side; project: string; ids: string[]; file: string; name: string }): Promise<boolean>;
+  /** A plan change waits for a person. */
+  propose(side: Side, note: string, events: NewGrafikEvent[]): Promise<boolean>;
+  decide(side: Side, use: boolean): Promise<boolean>;
+}
+
+type Added = { state: GrafikState; added: number[] };
+
+/** Big photos from a phone go in at a sensible size. */
+async function shrink(file: File): Promise<{ name: string; type: string; data: string }> {
+  const raw = { name: file.name, type: file.type || 'application/octet-stream' };
+  if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size > 1_500_000) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const k = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * k);
+      canvas.height = Math.round(bitmap.height * k);
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+      if (blob) return { name: file.name.replace(/\.\w+$/, '.jpg'), type: 'image/jpeg', data: await base64(new File([blob], file.name)) };
+    } catch {
+      // Keep the original if the browser cannot read it.
+    }
+  }
+  return { ...raw, data: await base64(file) };
+}
+
+/** Keep a file on the server; its id goes on elements, or in a message to Claude. */
+export async function uploadFile(file: File): Promise<{ file: string; name: string; type: string; size: number }> {
+  if (file.size > 40 * 1024 * 1024) throw new Error('ფაილი ძალიან დიდია.');
+  const body = await shrink(file);
+  const r = await post<{ file: { file: string; name: string; type: string; size: number } }>('/files', body);
+  return r.file;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -98,6 +147,13 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     }
   }
   const put = (state: GrafikState) => set({ state, status: 'ready', saved: Date.now() });
+  let toastSeq = 0;
+  /** A change that can be taken back: keep its events, show what happened. */
+  const done = (r: Added, text: string) => {
+    put(r.state);
+    if (r.added.length) set((x) => ({ undoStack: [...x.undoStack, { ids: r.added, text }].slice(-30) }));
+    set({ toast: { text, canUndo: r.added.length > 0, seq: ++toastSeq } });
+  };
 
   return {
     state: null,
@@ -105,7 +161,72 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     busy: null,
     error: null,
     saved: 0,
+    toast: null,
+    undoStack: [],
     clearError: () => set({ error: null }),
+    say: (text, canUndo = false) => set({ toast: { text, canUndo, seq: ++toastSeq } }),
+    dismiss: () => set({ toast: null }),
+    undo: async () => {
+      const last = get().undoStack.at(-1);
+      if (!last) return;
+      const r = await change('ბრუნდება', () => post<Added>('/undo', { ids: last.ids, who: 'owner' }));
+      if (!r) return;
+      put(r.state);
+      set((x) => ({ undoStack: x.undoStack.slice(0, -1), toast: { text: `დაბრუნდა: ${last.text}`, canUndo: false, seq: ++toastSeq } }));
+    },
+    setElements: async (input) => {
+      const r = await change('ინახება', () => post<Added & { changed: number; skipped: number; same: number }>('/elements', { ...input, who: input.side }));
+      if (r) done(r, `${r.changed} ელემენტი შეიცვალა${r.skipped ? `, ${r.skipped} უცვლელი დარჩა` : ''}`);
+      return r;
+    },
+    setDefect: async ({ side, ...input }) => {
+      const r = await change('ინახება', () => post<Added & { changed: number }>('/defect', { ...input, who: side }));
+      if (r) done(r, `${r.changed} ელემენტი: ${input.on ? 'დეფექტურად მოინიშნა' : 'დეფექტი მოიხსნა'}`);
+      return r;
+    },
+    closeFactory: async (items) => {
+      const r = await change('დღე იხურება', () => post<Added & { closed: string; today: string; items: { done: number; planned: number }[]; moved: { id: string; before: string | null; after: string | null; days: number | null }[] }>('/close', { side: 'factory', items, who: 'factory' }));
+      if (r) done(r, 'დღე დაიხურა');
+      return r;
+    },
+    closeSite: async (project, items) => {
+      const r = await change('დღე იხურება', () => post<Added & { closed: string; today: string; items: { done: number; planned: number }[] }>('/close', { side: 'site', project, items, who: 'site' }));
+      if (r) done(r, 'ობიექტის დღე დაიხურა');
+      return r;
+    },
+    ship: async (project, type, n) => {
+      const r = await change('ინახება', () => post<Added & { changed: number }>('/ship', { project, type, n, who: 'factory' }));
+      if (r) done(r, `${r.changed} ელემენტი გაიგზავნა`);
+      return r;
+    },
+    addDoc: async ({ side, project, ids, kind, file, date }) => {
+      const r = await change('ფაილი იტვირთება', async () => {
+        const f = await uploadFile(file);
+        return post<Added>('/events', { who: side, events: [{ type: 'grafik.doc', data: { project, ids, doc: { ...f, kind, date } } }] });
+      });
+      if (r) done(r, `ფაილი დაემატა: ${file.name}${ids.length > 1 ? ` (${ids.length} ელემენტი)` : ''}`);
+      return !!r;
+    },
+    removeDoc: async ({ side, project, ids, file, name }) => {
+      const r = await change('ინახება', () => post<Added>('/events', { who: side, events: [{ type: 'grafik.docRemoved', data: { project, ids, file } }] }));
+      if (r) done(r, `ფაილი მოიხსნა: ${name}`);
+      return !!r;
+    },
+    propose: async (side, note, events) => {
+      const r = await change('მონახაზი მზადდება', () => post<Added>('/draft', { note, events, who: side }));
+      if (r) put(r.state);
+      return !!r;
+    },
+    decide: async (side, use) => {
+      const r = await change(use ? 'გეგმა იცვლება' : 'უქმდება', () => post<Added>('/events', { who: side, events: [{ type: use ? 'grafik.draftUsed' : 'grafik.draftDropped', data: {} }] }));
+      if (!r) return false;
+      if (use) done(r, 'ახალი გეგმა მოქმედებს');
+      else {
+        put(r.state);
+        set({ toast: { text: 'მონახაზი გაუქმდა. გეგმა იგივეა.', canUndo: false, seq: ++toastSeq } });
+      }
+      return true;
+    },
     load: async () => {
       try {
         const have = get().state?.lastEventId;

@@ -5,7 +5,7 @@ import { parseDoorCommand } from '../company/doors';
 import { startGrafik, addGrafik, buildableInput } from './api';
 import { closeFactoryDay, closeSiteDay, decideDraft, elementsOf, openDraft, setDefect, setElements, shipElements, siteTodos, undoEvents, addFile } from './actions';
 import { docsOn, isDefective, planElements, siteToday, statusAt, statusOf, statusOn, STATUS } from '@/grafik/elements';
-import { buildGrafik, grafikPlan, withDraft, type GrafikEvent } from '@/grafik/model';
+import { buildGrafik, grafikPlan, withDraft } from '@/grafik/model';
 
 const fresh = () => {
   const store = new CompanyStore(':memory:');

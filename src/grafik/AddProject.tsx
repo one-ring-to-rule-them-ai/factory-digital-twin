@@ -180,7 +180,7 @@ function WhatIf({ s, cand, onBack }: { s: GrafikState; cand: ProjectInput; onBac
     const ok = await useGrafik.getState().add([{ type: 'grafik.project', data: cand }], 'ინახება');
     if (ok) {
       useGrafikUi.getState().setDialog(null);
-      useGrafikUi.getState().setTab('calendar');
+      useGrafikUi.getState().setTab('all');
     }
   };
   return (

@@ -5,9 +5,10 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Check, Loader2, RotateCcw, ShieldQuestion, Sparkles, X, Paperclip } from 'lucide-react';
 import { useAgent, type ChatMessage } from './useAgent';
 import { useGrafikUi } from '@/grafik/useGrafikUi';
+import { uploadFile, useGrafik } from '@/grafik/useGrafik';
 import './agent.css';
 
 const STARTERS = [
@@ -36,6 +37,19 @@ export default function AgentPanel() {
   const doing = useAgent((s) => s.doing);
   const { send, setOpen, reset } = useAgent.getState();
   const [draft, setDraft] = useState('');
+  const [attaching, setAttaching] = useState(false);
+  const attach = async (f: File) => {
+    setAttaching(true);
+    try {
+      const up = await uploadFile(f);
+      setDraft((d) => `${d}${d ? '\n' : ''}[მიმაგრებული ფაილი: ${up.name}, id=${up.file}]\n`);
+      input.current?.focus();
+    } catch (err) {
+      useGrafik.getState().say(`ფაილი ვერ აიტვირთა: ${(err as Error).message}`);
+    } finally {
+      setAttaching(false);
+    }
+  };
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -120,6 +134,21 @@ export default function AgentPanel() {
           submit();
         }}
       >
+        {ka && (
+          <label className="agent-attach" title="ფაილის მიმაგრება">
+            <input
+              type="file"
+              aria-label="ფაილის მიმაგრება"
+              disabled={busy || attaching}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void attach(f);
+              }}
+            />
+            {attaching ? <Loader2 size={17} className="agent-spin" /> : <Paperclip size={17} />}
+          </label>
+        )}
         <textarea
           id="agent-input"
           ref={input}

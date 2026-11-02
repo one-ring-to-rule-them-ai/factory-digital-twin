@@ -30,7 +30,7 @@ export function ImportDialog({ what }: { what: 'journal' | 'queue' }) {
     const ok = await useGrafik.getState().save(what, got.preview.file, got.data, sel);
     if (ok) {
       close();
-      useGrafikUi.getState().setTab('calendar');
+      useGrafikUi.getState().setTab('all');
     }
   };
   return (
@@ -168,7 +168,7 @@ export function StartDialog() {
     if (mode === 'today') useGrafikUi.getState().setDialog({ kind: 'import', what: 'journal' });
     else {
       close();
-      useGrafikUi.getState().setTab('calendar');
+      useGrafikUi.getState().setTab('all');
     }
   };
   return (

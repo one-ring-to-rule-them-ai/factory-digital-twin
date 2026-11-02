@@ -72,7 +72,7 @@ export default function World3D() {
   const plan = usePlanOf(s)!;
   const ui = useGrafikUi();
   const buildables = s.projects.filter((p) => p.ref);
-  const [siteId, setSiteId] = useState<string | null>(ui.focus && buildables.some((p) => p.id === ui.focus) ? ui.focus : (buildables[0]?.id ?? null));
+  const [siteId, setSiteId] = useState<string | null>(ui.project && buildables.some((p) => p.id === ui.project) ? ui.project : (buildables[0]?.id ?? null));
   useEffect(() => {
     if (!buildables.some((p) => p.id === siteId)) setSiteId(buildables[0]?.id ?? null);
   }, [buildables, siteId]);
@@ -90,9 +90,9 @@ export default function World3D() {
   useEffect(() => {
     if (site && site !== 'loading' && !shownSite.current) {
       shownSite.current = true;
-      setView(ui.focus && ui.tab === '3d' ? 'site' : 'all');
+      setView('all');
     }
-  }, [site, ui.focus, ui.tab]);
+  }, [site]);
   const last = (flow?.dates.length ?? 1) - 1;
   useEffect(() => {
     if (k > last) setK(last);

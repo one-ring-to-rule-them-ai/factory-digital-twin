@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { typeById, type TypeId } from '@/data/realPlant';
 import { dayOf, shifts } from '@/plan/daily';
-import { elementIndex, isDefective, maySet, planElements, siteToday, statusAt, STATUS, type ElementIndex, type Side } from '@/grafik/elements';
+import { elementIndex, isDefective, maySet, siteToday, siteTodos as siteTodosOf, statusAt, STATUS, type ElementIndex, type Side } from '@/grafik/elements';
 import { grafikPlan, withDraft, type DayItem, type ElementGroup, type GrafikProject, type GrafikState, type MissReason, type NewGrafikEvent, type SiteDayItem } from '@/grafik/model';
 import { formatKa } from '@/grafik/words';
 import type { CompanyStore } from '../company/store';
@@ -166,29 +166,8 @@ export function closeFactoryDay(store: CompanyStore, items: FactoryCloseItem[], 
   return answer(store, added, { closed: date, today: after.today, items: list, moved: shifts(before, grafikPlan(after)).filter((x) => x.days) });
 }
 
-export interface SiteTodo {
-  kind: SiteDayItem['kind'];
-  type: TypeId;
-  ids: string[];
-  /** Marks, for showing. */
-  marks: string[];
-}
-
-/** What a site has to do on its day: receive what is on the way, install, fix. */
-export function siteTodos(s: GrafikState, p: GrafikProject, idx: ElementIndex): SiteTodo[] {
-  const date = siteToday(s, p.id);
-  const ep = planElements(s, p, idx, grafikPlan(s));
-  const out: SiteTodo[] = [];
-  const add = (kind: SiteTodo['kind'], list: typeof idx.list) => {
-    const byType = new Map<TypeId, typeof list>();
-    for (const e of list) byType.set(e.type, [...(byType.get(e.type) ?? []), e]);
-    for (const [type, of] of byType) out.push({ kind, type, ids: of.map((e) => e.id), marks: [...new Set(of.map((e) => e.mark))] });
-  };
-  add('receive', idx.list.filter((e) => ep.byId.get(e.id)!.status === STATUS.shipped));
-  add('install', idx.list.filter((e) => ep.byId.get(e.id)!.install === date && ep.byId.get(e.id)!.status === STATUS.onSite));
-  add('fix', idx.list.filter((e) => ep.byId.get(e.id)!.status === STATUS.installed && (ep.byId.get(e.id)!.fix ?? '9') <= date));
-  return out;
-}
+/** What a site has to do on its day. */
+export const siteTodos = (s: GrafikState, p: GrafikProject, idx: ElementIndex) => siteTodosOf(s, p, idx, grafikPlan(s));
 
 export interface SiteCloseItem {
   kind: SiteDayItem['kind'];

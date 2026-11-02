@@ -9,7 +9,10 @@ import { useTwinStore } from '@/store/useTwinStore';
 import { usePlan } from '@/plan/usePlan';
 import { useCompany } from '@/company/useCompany';
 import { useCompanyUi } from '@/company/useCompanyUi';
-import { useGrafikUi, type GrafikTab } from '@/grafik/useGrafikUi';
+import { GRAFIK_TABS, useGrafikUi, type GrafikTab } from '@/grafik/useGrafikUi';
+import { elementIndex } from '@/grafik/elements';
+import { projectData, type ProjectData } from '@/data/projectData';
+import { typeById, TYPE_IDS } from '@/data/realPlant';
 import { useGrafik } from '@/grafik/useGrafik';
 
 export interface ChatMessage {
@@ -40,18 +43,58 @@ interface AgentState {
 type AgentAction =
   | { type: 'show'; view: string; piece?: { site: string; mark: string }; plan?: string }
   | { type: 'draft'; planId: string }
-  | { type: 'refresh' };
+  | { type: 'refresh' }
+  | { type: 'grafik'; side?: string; tab?: string; project?: string; date?: string; mark?: string; typeName?: string; ids?: string };
 
 let seq = 0;
 let abort: AbortController | null = null;
+
+/** The plant calendar on screen, for Claude: where, which day, which elements are selected. */
+function grafikContext(g: ReturnType<typeof useGrafikUi.getState>) {
+  const s = useGrafik.getState().state;
+  const p = s?.projects.find((x) => x.id === g.project);
+  const ids = [...g.selected];
+  return [
+    `plant calendar (გეგმა-გრაფიკი): ${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.side === 'site' ? 'the site' : 'the factory'}, screen ${g.tab}`,
+    p ? `project ${p.name}` : '',
+    g.date ? `day on screen ${g.date} (not today)` : 'day on screen: today',
+    ids.length ? `selected elements (${ids.length}): ${ids.slice(0, 20).join(',')}` : '',
+    s?.draft ? `a draft is open: ${s.draft.notes.join('; ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
 
 /** What is on screen and who is talking, for Claude. */
 function context() {
   const s = useTwinStore.getState();
   const ui = useCompanyUi.getState().open;
   const g = useGrafikUi.getState();
-  const view = g.open ? `plant calendar (გეგმა-გრაფიკი): ${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${g.tab}` : ui && typeof ui === 'object' ? `draft:${ui.draft}` : ui === 'new' ? 'new project' : s.planOpen ? 'factory plan' : s.mapOpen ? 'map' : s.place;
+  const view = g.open ? grafikContext(g) : ui && typeof ui === 'object' ? `draft:${ui.draft}` : ui === 'new' ? 'new project' : s.planOpen ? 'factory plan' : s.mapOpen ? 'map' : s.place;
   return { view, who: useCompany.getState().who };
+}
+
+/** Claude opens a screen for the user, on a day, with elements highlighted. */
+async function showGrafik(a: Extract<AgentAction, { type: 'grafik' }>) {
+  const ui = useGrafikUi.getState();
+  await useGrafik.getState().load();
+  const s = useGrafik.getState().state;
+  ui.setOpen(true);
+  const side = a.side === 'site' ? 'site' : 'factory';
+  const tab = (GRAFIK_TABS as readonly string[]).includes(a.tab ?? '') ? (a.tab as GrafikTab) : a.mark || a.typeName || a.ids ? 'project' : 'today';
+  ui.go(side, tab);
+  const q = a.project?.toLowerCase();
+  const p = q ? s?.projects.find((x) => x.id === q || x.name.toLowerCase() === q || x.name.toLowerCase().startsWith(q)) : s?.projects.find((x) => x.id === ui.project);
+  if (p) ui.setProject(p.id);
+  if (a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) ui.setDate(a.date);
+  if (!p?.ref || !(a.mark || a.typeName || a.ids)) return;
+  const data = projectData[p.ref] ?? (p.ref === 'nikora' ? ((await import('@/data/projects/nikora.json')).default as unknown as ProjectData) : null);
+  if (!data) return;
+  const idx = elementIndex(p.ref, data);
+  const want = a.ids ? new Set(a.ids.split(/[,\s]+/)) : null;
+  const type = TYPE_IDS.find((t) => t === a.typeName || typeById[t].name === a.typeName);
+  const mark = a.mark?.toLowerCase();
+  ui.select(idx.list.filter((e) => (!want || want.has(e.id)) && (!mark || e.mark.toLowerCase() === mark) && (!type || e.type === type)).map((e) => e.id), { fly: true });
 }
 
 export function runAction(a: AgentAction) {
@@ -60,9 +103,14 @@ export function runAction(a: AgentAction) {
     void useGrafik.getState().load();
     return void useCompany.getState().load();
   }
+  if (a.type === 'grafik') {
+    void showGrafik(a);
+    return;
+  }
   if (a.type === 'show' && a.view.startsWith('grafik')) {
-    const tab = a.view.split('-')[1] as GrafikTab | undefined;
-    useGrafikUi.getState().setOpen(true, tab && ['calendar', 'today', '3d', 'projects', 'plant'].includes(tab) ? tab : 'calendar');
+    const tab = a.view.split('-')[1] as string | undefined;
+    const known = (GRAFIK_TABS as readonly string[]).includes(tab ?? '') ? (tab as GrafikTab) : 'all';
+    useGrafikUi.getState().setOpen(true, known);
     void useGrafik.getState().load();
     return;
   }
