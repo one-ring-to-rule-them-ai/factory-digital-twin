@@ -1,9 +1,11 @@
-/** What the app shows: the map, the factory, a site, the settings (⚙); each place's own view; which dialog. */
+/** What the app shows: the map, the factory, a site, the settings (⚙); each place's own view; the day on screen; what is selected. */
 import { create } from 'zustand';
+import type { TypeId } from '@/data/realPlant';
+import type { Side } from './elements';
 
 export type GrafikTab = 'map' | 'factory' | 'site' | 'plant';
-export type FactoryView = '3d' | 'today' | 'yard' | 'calendar';
-export type SiteView = '3d' | 'plan' | 'report';
+export type FactoryView = 'today' | 'all' | 'project' | 'yard' | '3d';
+export type SiteView = 'today' | 'plan' | 'order' | '3d';
 
 export type GrafikDialog =
   | { kind: 'add' }
@@ -12,21 +14,59 @@ export type GrafikDialog =
   | { kind: 'start' }
   | null;
 
+/** A block picked on the calendar. */
+export interface CalendarBlock {
+  project: string;
+  type: TypeId;
+  date: string;
+}
+
 interface GrafikUi {
   tab: GrafikTab;
   dialog: GrafikDialog;
-  /** A project picked on the calendar: its cells stand out, and the site view shows its site. */
+  /** The site opened from the list; it also stands out on the calendar. */
   focus: string | null;
-  /** The plant's view: 3D, today's list, the yard form, its casting calendar. */
+  /** The project the factory's 3D is on. */
+  project: string | null;
   factoryView: FactoryView;
-  /** A site's view: 3D, its project's own plan, its daily report. */
   siteView: SiteView;
+  /** The day on screen; null follows today. */
+  date: string | null;
+  selected: ReadonlySet<string>;
+  /** Tapping adds to the selection (phones have no Shift key). */
+  multi: boolean;
+  block: CalendarBlock | null;
+  filterType: TypeId | null;
+  /** Status filter: "2", "3,4,5,6", "defect" or "docs". */
+  filterStatus: string | null;
+  /** Asks the 3D to fly: to the selection or back to the whole building. */
+  fly: { seq: number; to: 'selection' | 'home' };
+  /** Phones: the 3D is opened on request on the Today screen. */
+  show3d: boolean;
   setFactoryView(v: FactoryView): void;
   setSiteView(v: SiteView): void;
   setTab(tab: string): void;
   setDialog(d: GrafikDialog): void;
   setFocus(id: string | null): void;
+  setProject(id: string | null): void;
+  setDate(date: string | null): void;
+  select(ids: Iterable<string>, opts?: { fly?: boolean; add?: boolean }): void;
+  toggle(id: string): void;
+  clear(): void;
+  setMulti(on: boolean): void;
+  setBlock(b: CalendarBlock | null): void;
+  setFilterType(t: TypeId | null): void;
+  setFilterStatus(f: string | null): void;
+  flyHome(): void;
+  setShow3d(on: boolean): void;
+  /** Phones: open the 3D, to show what was just picked. */
+  window3d(): void;
 }
+
+/** The factory's or the site's work, from what is on screen. */
+export const sideOf = (u: Pick<GrafikUi, 'tab'>): Side => (u.tab === 'site' ? 'site' : 'factory');
+/** The view on screen within the place. */
+export const viewOf = (u: Pick<GrafikUi, 'tab' | 'factoryView' | 'siteView'>) => (u.tab === 'site' ? u.siteView : u.factoryView);
 
 type Route = Pick<GrafikUi, 'tab'> & Partial<Pick<GrafikUi, 'factoryView' | 'siteView'>>;
 
@@ -35,35 +75,35 @@ export function routeOf(name: string | undefined): Route {
   if (name === 'map' || name === 'site' || name === 'plant' || name === 'factory') return { tab: name };
   if (name === 'projects') return { tab: 'plant' };
   if (name === 'today') return { tab: 'factory', factoryView: 'today' };
-  if (name === 'calendar') return { tab: 'factory', factoryView: 'calendar' };
+  if (name === 'all' || name === 'calendar') return { tab: 'factory', factoryView: 'all' };
+  if (name === 'project') return { tab: 'factory', factoryView: 'project' };
   if (name === 'yard') return { tab: 'factory', factoryView: 'yard' };
-  if (name === 'order') return { tab: 'site', siteView: 'plan' };
   if (name === '3d') return { tab: 'factory', factoryView: '3d' };
+  if (name === 'plan') return { tab: 'site', siteView: 'plan' };
+  if (name === 'order') return { tab: 'site', siteView: 'order' };
   return { tab: 'map' };
 }
 
-/** What a link shows: ?view=sites, ?view=factory-calendar, ?site=nikora&view=plan. Old ?view=grafik-site too. */
+/** What a link shows: ?view=sites, ?view=factory-all, ?site=nikora&view=plan. Older links too. */
 const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'> => {
-  const base = { factoryView: '3d' as FactoryView, siteView: '3d' as SiteView, focus: null as string | null };
+  const base = { factoryView: 'today' as FactoryView, siteView: 'today' as SiteView, focus: null as string | null };
   if (typeof window === 'undefined') return { ...base, ...routeOf('map') };
   const q = new URLSearchParams(window.location.search);
   const v = q.get('view') ?? '';
   const site = q.get('site');
-  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' || v === 'report' ? v : '3d' };
+  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' || v === 'order' || v === '3d' ? v : 'today' };
   if (v === 'sites') return { ...base, ...routeOf('site') };
   if (v === 'settings') return { ...base, ...routeOf('plant') };
-  if (v === 'factory-today') return { ...base, ...routeOf('today') };
-  if (v === 'factory-calendar') return { ...base, ...routeOf('calendar') };
-  if (v === 'factory-yard') return { ...base, ...routeOf('yard') };
-  if (v === 'factory') return { ...base, ...routeOf('factory') };
+  const f = /^factory(?:-(today|all|calendar|project|yard|3d))?$/.exec(v);
+  if (f) return { ...base, ...routeOf(f[1] ?? 'factory') };
   return { ...base, ...routeOf(/^grafik-([a-z0-9]+)$/.exec(v)?.[1]) };
 };
 
 /** The link to what is on screen. */
 function linkOf(u: GrafikUi, slug: (id: string) => string): string {
   if (u.tab === 'plant') return '?view=settings';
-  if (u.tab === 'factory') return u.factoryView === '3d' ? '?view=factory' : `?view=factory-${u.factoryView}`;
-  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === '3d' ? '' : `&view=${u.siteView}`}` : '?view=sites';
+  if (u.tab === 'factory') return u.factoryView === 'today' ? '?view=factory' : `?view=factory-${u.factoryView}`;
+  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === 'today' ? '' : `&view=${u.siteView}`}` : '?view=sites';
   return '';
 }
 
@@ -83,12 +123,46 @@ export function followUrl(slug: (id: string) => string) {
   };
 }
 
+const NONE: ReadonlySet<string> = new Set();
+/** Moving to another screen or project starts with nothing picked. */
+const FRESH = { selected: NONE, block: null, filterStatus: null, filterType: null, show3d: false };
+
 export const useGrafikUi = create<GrafikUi>()((set) => ({
   ...fromUrl(),
   dialog: null,
-  setFactoryView: (factoryView) => set({ factoryView }),
-  setSiteView: (siteView) => set({ siteView }),
-  setTab: (tab) => set(routeOf(tab)),
+  project: null,
+  date: null,
+  selected: NONE,
+  multi: false,
+  block: null,
+  filterType: null,
+  filterStatus: null,
+  fly: { seq: 0, to: 'home' },
+  show3d: false,
+  setFactoryView: (factoryView) => set({ factoryView, ...FRESH }),
+  setSiteView: (siteView) => set({ siteView, ...FRESH }),
+  setTab: (tab) => set({ ...routeOf(tab), ...FRESH }),
   setDialog: (dialog) => set({ dialog }),
-  setFocus: (focus) => set({ focus }),
+  setFocus: (focus) => set((s) => (s.focus === focus ? {} : { focus, ...FRESH })),
+  setProject: (project) => set((s) => (s.project === project ? {} : { project, selected: NONE, block: null, filterStatus: null, filterType: null })),
+  setDate: (date) => set({ date }),
+  select: (ids, opts) =>
+    set((s) => {
+      const list = [...ids];
+      return { selected: new Set(opts?.add ? [...s.selected, ...list] : list), ...(opts?.fly ? { fly: { seq: s.fly.seq + 1, to: 'selection' as const } } : {}) };
+    }),
+  toggle: (id) =>
+    set((s) => {
+      const next = new Set(s.selected);
+      if (!next.delete(id)) next.add(id);
+      return { selected: next };
+    }),
+  clear: () => set({ selected: NONE, block: null }),
+  setMulti: (multi) => set({ multi }),
+  setBlock: (block) => set({ block }),
+  setFilterType: (filterType) => set({ filterType }),
+  setFilterStatus: (filterStatus) => set({ filterStatus }),
+  flyHome: () => set((s) => ({ selected: NONE, block: null, filterStatus: null, filterType: null, fly: { seq: s.fly.seq + 1, to: 'home' } })),
+  setShow3d: (show3d) => set({ show3d }),
+  window3d: () => set({ show3d: true }),
 }));

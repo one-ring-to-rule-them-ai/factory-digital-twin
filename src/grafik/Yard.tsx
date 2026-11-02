@@ -21,7 +21,7 @@ export default function YardScreen() {
     for (const l of p.lines) if (l.total > l.left) cast.set(l.type, (cast.get(l.type) ?? 0) + l.total - l.left);
     return [...cast].map(([type, n]) => ({ p, type, cast: n, key: `${p.id}|${type}` }));
   });
-  if (!rows.length) return <Empty title="Nothing in the yard yet" />;
+  if (!rows.length) return <Empty title="ეზოში ჯერ არაფერია" />;
   const edit = (k: string, c: Edit) => setEdits((e) => ({ ...e, [k]: { ...e[k], ...c } }));
   const num = (k: string, f: 'ready' | 'acts' | 'out', label: string) => (
     <input aria-label={label} type="number" min={0} value={edits[k]?.[f] ?? ''} placeholder="0" onChange={(e) => edit(k, { [f]: Math.max(0, Math.round(Number(e.target.value)) || 0) })} />
@@ -35,26 +35,26 @@ export default function YardScreen() {
       const e = edits[r.key]!;
       return { project: r.p.id, type: r.type, ready: e.ready ?? 0, acts: e.acts ?? 0, out: e.out ?? 0, ...(e.place !== undefined ? { place: e.place } : {}) };
     });
-    if (await useGrafik.getState().add([{ type: 'grafik.yardDay', data: { date: s.today, rows: data } }], 'Saving')) setEdits({});
+    if (await useGrafik.getState().add([{ type: 'grafik.yardDay', data: { date: s.today, rows: data } }], 'ინახება')) setEdits({});
   };
   return (
     <div className="gk-screen">
       <div className="gk-head">
-        <h2>Yard</h2>
+        <h2>ეზო</h2>
         <span className="gk-muted">{formatDate(s.today, { weekday: true, long: true })}</span>
       </div>
       <section className="gk-card gk-yard-wrap">
         <table className="gk-yard">
           <thead>
             <tr>
-              <th>Project</th>
-              <th>Type</th>
-              <th>Cast</th>
-              <th>Ready to ship</th>
-              <th>Act done</th>
-              <th>Left</th>
-              <th>In yard</th>
-              <th>Where</th>
+              <th>პროექტი</th>
+              <th>ტიპი</th>
+              <th>ჩამოსხმული</th>
+              <th>მზადაა გასაგზავნად</th>
+              <th>აქტი</th>
+              <th>გავიდა</th>
+              <th>ეზოშია</th>
+              <th>სად დევს</th>
             </tr>
           </thead>
           <tbody>
@@ -69,20 +69,20 @@ export default function YardScreen() {
                   <td>{typeName(r.type)}</td>
                   <td>{formatN(r.cast)}</td>
                   <td>
-                    {num(r.key, 'ready', 'Ready to ship today')}
+                    {num(r.key, 'ready', 'დღეს მზადაა გასაგზავნად')}
                     <small className={(y?.ready ?? 0) > r.cast ? 'is-bad' : undefined}>{formatN(y?.ready ?? 0)}</small>
                   </td>
                   <td>
-                    {num(r.key, 'acts', 'Acts done today')}
+                    {num(r.key, 'acts', 'დღეს შედგენილი აქტი')}
                     <small className={(y?.acts ?? 0) > r.cast ? 'is-bad' : undefined}>{formatN(y?.acts ?? 0)}</small>
                   </td>
                   <td>
-                    {num(r.key, 'out', 'Left today')}
+                    {num(r.key, 'out', 'დღეს გავიდა')}
                     <small className={(y?.out ?? 0) > (y?.ready ?? 0) ? 'is-bad' : undefined}>{formatN(y?.out ?? 0)}</small>
                   </td>
                   <td className={inYard < 0 ? 'is-bad' : undefined}>{formatN(inYard)}</td>
                   <td>
-                    <input aria-label="Where" type="text" maxLength={80} value={edits[r.key]?.place ?? y?.place ?? ''} onChange={(e) => edit(r.key, { place: e.target.value })} />
+                    <input aria-label="სად დევს" type="text" maxLength={80} value={edits[r.key]?.place ?? y?.place ?? ''} onChange={(e) => edit(r.key, { place: e.target.value })} />
                   </td>
                 </tr>
               );
@@ -92,7 +92,7 @@ export default function YardScreen() {
       </section>
       <div className="gk-yard-foot">
         <button type="button" className="ui-btn ui-btn-primary gk-big-btn" disabled={!!busy || !changed.length} onClick={() => void save()}>
-          Save
+          შენახვა
         </button>
       </div>
     </div>

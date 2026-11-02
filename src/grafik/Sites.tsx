@@ -10,11 +10,11 @@ export default function SitesScreen() {
   const s = useGrafik((x) => x.state)!;
   const plan = usePlanOf(s)!;
   const ui = useGrafikUi.getState();
-  if (!s.projects.length) return <Empty title="No site yet" />;
+  if (!s.projects.length) return <Empty title="ობიექტი ჯერ არ არის" />;
   return (
     <div className="gk-screen">
       <div className="gk-head">
-        <h2>Sites</h2>
+        <h2>ობიექტები</h2>
       </div>
       <div className="gk-sites">
         {s.projects.map((p) => {
@@ -22,7 +22,7 @@ export default function SitesScreen() {
           const made = total - leftOf(p);
           const finish = plan.projects[p.id]?.finish;
           return (
-            <button key={p.id} type="button" className="gk-site-card" onClick={() => (ui.setSiteView('3d'), ui.setFocus(p.id))}>
+            <button key={p.id} type="button" className="gk-site-card" onClick={() => (ui.setSiteView('today'), ui.setFocus(p.id))}>
               <span className="gk-site-top">
                 <Building2 size={18} />
                 <Dot color={p.color} />
@@ -36,7 +36,7 @@ export default function SitesScreen() {
                 <span>
                   {formatN(made)} / {formatN(total)}
                 </span>
-                {finish && <span>Finishes {formatDate(finish)}</span>}
+                {finish && <span>მორჩება {formatDate(finish)}</span>}
               </span>
             </button>
           );

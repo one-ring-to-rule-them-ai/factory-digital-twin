@@ -4,6 +4,10 @@
  * add a project, close a day), an approval card comes in and waits for the user's yes or no. Actions it
  * sends (open a screen, read the state again) are carried out here.
  */
+import { elementIndex } from '@/grafik/elements';
+import { sequenceOf } from '@/grafik/sequence';
+import { loadDesign } from '@/grafik/useFlows';
+import { TYPE_IDS, typeById } from '@/data/realPlant';
 import { create } from 'zustand';
 import { useGrafikUi } from '@/grafik/useGrafikUi';
 import { useGrafik } from '@/grafik/useGrafik';
@@ -35,6 +39,7 @@ interface AgentState {
 
 type AgentAction =
   | { type: 'show'; view: string }
+  | { type: 'grafik'; side?: string; tab?: string; project?: string; date?: string; mark?: string; typeName?: string; ids?: string }
   | { type: 'refresh' };
 
 let seq = 0;
@@ -44,11 +49,51 @@ let abort: AbortController | null = null;
 function context() {
   const g = useGrafikUi.getState();
   const view = g.tab === 'factory' ? `factory ${g.factoryView}` : g.tab === 'site' ? `site ${g.siteView}` : g.tab;
-  return { view: `${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${view}` };
+  const s = useGrafik.getState().state;
+  const p = s?.projects.find((x) => x.id === (g.tab === 'site' ? g.focus : g.project));
+  const ids = [...g.selected];
+  return {
+    view: [
+      `${g.dialog ? `${g.dialog.kind} dialog over ` : ''}${view}`,
+      p ? `project ${p.name}` : '',
+      g.date ? `day on screen ${g.date} (not today)` : 'day on screen: today',
+      ids.length ? `selected elements (${ids.length}): ${ids.slice(0, 20).join(',')}` : '',
+      s?.draft ? `a draft is open: ${s.draft.notes.join('; ')}` : '',
+    ]
+      .filter(Boolean)
+      .join('; '),
+  };
+}
+
+/** Claude opens a screen for the user, on a day, with elements highlighted. */
+async function showGrafik(a: Extract<AgentAction, { type: 'grafik' }>) {
+  const ui = useGrafikUi.getState();
+  await useGrafik.getState().load();
+  const s = useGrafik.getState().state;
+  const q = a.project?.toLowerCase();
+  const p = q ? s?.projects.find((x) => x.id === q || x.ref === q || x.name.toLowerCase() === q || x.name.toLowerCase().startsWith(q)) : s?.projects.find((x) => x.id === (ui.tab === 'site' ? ui.focus : ui.project));
+  const picks = !!(a.mark || a.typeName || a.ids);
+  if (a.side === 'site') {
+    ui.setTab('site');
+    if (p) ui.setFocus(p.id);
+    ui.setSiteView(a.tab === 'plan' || a.tab === 'order' || a.tab === '3d' ? a.tab : picks ? 'plan' : 'today');
+  } else {
+    ui.setTab('factory');
+    ui.setFactoryView(a.tab === 'all' || a.tab === 'project' || a.tab === 'yard' || a.tab === '3d' ? a.tab : picks ? 'project' : 'today');
+    if (p) ui.setProject(p.id);
+  }
+  if (a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) ui.setDate(a.date);
+  if (!p?.ref || !picks) return;
+  const idx = elementIndex(p.ref, await loadDesign(p.ref), s ? sequenceOf(s, p.id) : undefined);
+  const want = a.ids ? new Set(a.ids.split(/[,\s]+/)) : null;
+  const type = TYPE_IDS.find((t) => t === a.typeName || typeById[t].name === a.typeName);
+  const mark = a.mark?.toLowerCase();
+  ui.select(idx.list.filter((e) => (!want || want.has(e.id)) && (!mark || e.mark.toLowerCase() === mark) && (!type || e.type === type)).map((e) => e.id), { fly: true });
 }
 
 export function runAction(a: AgentAction) {
-  if (a.type === 'show') useGrafikUi.getState().setTab(a.view.replace(/^grafik-?/, '') || 'calendar');
+  if (a.type === 'grafik') return void showGrafik(a);
+  if (a.type === 'show') useGrafikUi.getState().setTab(a.view.replace(/^grafik-?/, '') || 'all');
   void useGrafik.getState().load();
 }
 

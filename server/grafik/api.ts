@@ -29,6 +29,7 @@ import {
   nextColor,
   projectId,
   totalOf,
+  type DayItem,
   type GrafikMode,
   type GrafikEventData,
   type GrafikState,
@@ -378,7 +379,11 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
       case 'POST /grafik/events': {
         const b = await readJson(req, 4_000_000);
         if (!Array.isArray(b.events) || !b.events.length) throw new GrafikError(400, 'No events');
-        json(res, 200, { state: addGrafik(store, b.events.map(checkGrafikEvent), whoOf(b)) });
+        const before = store.grafik().lastEventId;
+        const state = addGrafik(store, b.events.map(checkGrafikEvent), whoOf(b));
+        const ids: number[] = [];
+        for (let id = Math.max(before, state.started?.eventId ?? 0) + 1; id <= state.lastEventId; id++) ids.push(id);
+        json(res, 200, { state, added: ids });
         return true;
       }
       case 'POST /grafik/elements': {
@@ -394,7 +399,7 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
       case 'POST /grafik/close': {
         const b = await readJson(req, 400_000);
         const items = Array.isArray(b.items) ? (b.items as never[]) : [];
-        json(res, 200, b.side === 'site' ? closeSiteDay(store, String(b.project ?? ''), items, whoOf(b)) : closeFactoryDay(store, items, whoOf(b)));
+        json(res, 200, b.side === 'site' ? closeSiteDay(store, String(b.project ?? ''), items, whoOf(b)) : closeFactoryDay(store, items, whoOf(b), undefined, Array.isArray(b.added) ? (b.added as DayItem[]) : []));
         return true;
       }
       case 'POST /grafik/ship': {

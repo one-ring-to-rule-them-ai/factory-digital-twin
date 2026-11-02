@@ -218,6 +218,44 @@ export function planElements(s: GrafikState, p: Pick<GrafikProject, 'id'>, idx: 
   return { byId, factory, site, factoryFinish: latest((x) => x.cast), siteFinish: latest((x) => x.fix) };
 }
 
+export interface SiteTodo {
+  kind: 'receive' | 'install' | 'fix';
+  type: TypeId;
+  ids: string[];
+  /** Marks, for showing. */
+  marks: string[];
+}
+
+/** What a site has to do on its day: receive what is on the way, install, fix. */
+export function siteTodos(s: GrafikState, p: Pick<GrafikProject, 'id'>, idx: ElementIndex, plan: DailyPlan): SiteTodo[] {
+  const date = siteToday(s, p.id);
+  const ep = planElements(s, p, idx, plan);
+  const out: SiteTodo[] = [];
+  const add = (kind: SiteTodo['kind'], list: Element[]) => {
+    const byType = new Map<TypeId, Element[]>();
+    for (const e of list) byType.set(e.type, [...(byType.get(e.type) ?? []), e]);
+    for (const [type, of] of byType) out.push({ kind, type, ids: of.map((e) => e.id), marks: [...new Set(of.map((e) => e.mark))] });
+  };
+  add('receive', idx.list.filter((e) => ep.byId.get(e.id)!.status === STATUS.shipped));
+  add('install', idx.list.filter((e) => ep.byId.get(e.id)!.install === date && ep.byId.get(e.id)!.status === STATUS.onSite));
+  add('fix', idx.list.filter((e) => ep.byId.get(e.id)!.status === STATUS.installed && (ep.byId.get(e.id)!.fix ?? '9') <= date));
+  return out;
+}
+
+/** What is ready to leave the factory: cast, and out of the yard by this day. */
+export function readyToShip(ep: ProjectElementPlan, idx: ElementIndex, date: string): { type: TypeId; n: number; marks: string[] }[] {
+  const out = new Map<TypeId, { type: TypeId; n: number; marks: Set<string> }>();
+  for (const e of idx.list) {
+    const x = ep.byId.get(e.id)!;
+    if (x.status !== STATUS.cast || !x.ship || x.ship > date) continue;
+    const row = out.get(e.type) ?? { type: e.type, n: 0, marks: new Set<string>() };
+    row.n++;
+    row.marks.add(e.mark);
+    out.set(e.type, row);
+  }
+  return [...out.values()].map((r) => ({ type: r.type, n: r.n, marks: [...r.marks] }));
+}
+
 /** The first day each type may go up on this site, if someone moved it. */
 const siteDayStarts = (s: Pick<GrafikState, 'moves'>, project: string) => s.moves.site[project] ?? {};
 

@@ -32,7 +32,7 @@ const PAGES = [
 export default function FactoryApp() {
   const tab = useGrafikUi((u) => u.tab);
   const view = useGrafikUi((u) => u.factoryView);
-  const page = tab === 'plant' ? 'plant' : view === 'calendar' || view === 'yard' ? view : 'today';
+  const page = tab === 'plant' ? 'plant' : view === 'all' ? 'calendar' : view === 'yard' ? view : 'today';
   const s = useGrafik((x) => x.state);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
@@ -47,7 +47,7 @@ export default function FactoryApp() {
         <b>საწარმო</b>
         <nav className="gk-seg" aria-label="გვერდები">
           {PAGES.map((p) => (
-            <button key={p.id} type="button" className={clsx(page === p.id && 'is-on')} aria-current={page === p.id ? 'page' : undefined} onClick={() => useGrafikUi.getState().setTab(p.id)}>
+            <button key={p.id} type="button" className={clsx(page === p.id && 'is-on')} aria-current={page === p.id ? 'page' : undefined} onClick={() => useGrafikUi.getState().setTab(p.id === 'calendar' ? 'all' : p.id)}>
               {p.label}
             </button>
           ))}

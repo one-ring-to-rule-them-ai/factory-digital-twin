@@ -11,6 +11,17 @@ import { usePlanOf } from './parts';
 
 const loaded = new Map<string, ProjectData>();
 
+/** A Buildable project's design: loaded when first asked for, and kept. */
+const designs = new Map<string, Promise<ProjectData>>();
+export function loadDesign(ref: string): Promise<ProjectData> {
+  let d = designs.get(ref);
+  if (!d) {
+    d = loadData(ref);
+    designs.set(ref, d);
+  }
+  return d;
+}
+
 async function loadData(ref: string): Promise<ProjectData> {
   if (ref === 'nikora') return (await import('@/data/projects/nikora.json')).default as unknown as ProjectData;
   if (ref === 'ponichala') return (await import('@/data/projects/ponichala.json')).default as unknown as ProjectData;
@@ -26,7 +37,7 @@ export function useSites(): SiteInput[] {
   useEffect(() => {
     for (const r of refs)
       if (!loaded.has(r))
-        void loadData(r).then((d) => {
+        void loadDesign(r).then((d) => {
           loaded.set(r, d);
           bump((n) => n + 1);
         });

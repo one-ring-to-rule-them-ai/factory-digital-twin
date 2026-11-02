@@ -61,8 +61,9 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
       return { project: c.project, type: c.type, marks: c.marks.map((x) => x.mark), planned: c.n, done: m.done, ...(m.done < c.n ? { reason: m.reason ?? 'other' } : {}) };
     });
     const before = plan;
-    const next = await useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [...items, ...added] } }], 'დღე იხურება');
-    if (!next) return;
+    const r = await useGrafik.getState().closeFactory(items.map((x) => ({ project: x.project, type: x.type, done: x.done, ...(x.reason ? { reason: x.reason } : {}) })), added);
+    if (!r) return;
+    const next = useGrafik.getState().state!;
     const after = grafikPlan(next);
     setClosed({ date: s.today, next: next.today, moved: shifts(before, after).filter((x) => x.days), missed: items.filter((x) => x.done < x.planned), options: catchUp(next) });
   };
@@ -169,7 +170,7 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
 }
 
 /** What was cast outside the plan: project, type, pieces. It goes in with the day. */
-function AddCast({ added, onChange, name }: { added: DayItem[]; onChange: (x: DayItem[]) => void; name: (id: string) => string }) {
+export function AddCast({ added, onChange, name }: { added: DayItem[]; onChange: (x: DayItem[]) => void; name: (id: string) => string }) {
   const projects = useGrafik((x) => x.state!.projects);
   const [project, setProject] = useState('');
   const [type, setType] = useState<TypeId>(TYPE_IDS[0]!);
@@ -275,7 +276,7 @@ function ClosedCard({ c, name, onAnswer, onClose }: { c: Closed; name: (id: stri
         </div>
       )}
       <p className="gk-closed-foot">
-        პირველი გეგმა შენახულია: <button type="button" className="gk-link" onClick={() => useGrafikUi.getState().setTab('calendar')}>კალენდარში</button> ჩანს, რამდენით ჩამოვრჩით.
+        პირველი გეგმა შენახულია: <button type="button" className="gk-link" onClick={() => useGrafikUi.getState().setTab('all')}>კალენდარში</button> ჩანს, რამდენით ჩამოვრჩით.
       </p>
     </section>
   );

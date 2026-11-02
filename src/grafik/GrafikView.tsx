@@ -3,20 +3,26 @@
  * its own views and plans; ⚙ holds the projects and the plant's numbers. Claude sits on the right,
  * always open: it plans, and asks before it changes anything.
  */
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
-import { Building2, CalendarDays, Factory, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles } from 'lucide-react';
+import { AlertTriangle, Building2, CalendarDays, Factory, History, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles, Undo2, X } from 'lucide-react';
+import { shifts } from '@/plan/daily';
+import { grafikPlan, withDraft, type GrafikProject, type GrafikState } from './model';
+import { siteToday, type Side } from './elements';
+import { formatKa } from './words';
+import { Empty, usePlanOf } from './parts';
+import DatePicker, { type DateInfo } from './DatePicker';
+import Work from './Work';
+import './workspace.css';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
-import { followUrl, useGrafikUi, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
-import CalendarScreen from './Calendar';
+import { followUrl, sideOf, useGrafikUi, viewOf, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
+import CalendarScreen, { Finish } from './Calendar';
 import GrafikMap from './GrafikMap';
 import { TimeBar } from './TimeBar';
 import { useFlows } from './useFlows';
 import { useGrafikClock, useGrafikTime } from './time';
-import TodayScreen from './Today';
 import SitePlanScreen from './Order';
-import SiteReportScreen from './SiteReport';
 import SitesScreen from './Sites';
 import YardScreen from './Yard';
 import ProjectsScreen from './Projects';
@@ -55,13 +61,15 @@ export default function GrafikView() {
     if (p) useGrafikUi.getState().setFocus(p.id);
   }, [focus, projects]);
   useEffect(() => {
-    useAgent.getState().setOpen(true);
+    // Claude stays beside the work when there is room; otherwise a button away.
+    useAgent.getState().setOpen(window.innerWidth >= 1700);
     const stop = pollGrafik();
     const unfollow = followUrl((id) => useGrafik.getState().state?.projects.find((p) => p.id === id)?.ref ?? id);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || useGrafik.getState().busy) return;
       const ui = useGrafikUi.getState();
       if (ui.dialog) ui.setDialog(null);
+      else if (ui.selected.size) ui.clear();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -71,25 +79,57 @@ export default function GrafikView() {
     };
   }, []);
   return (
-    <div className={clsx('gk-layer', chat && 'has-chat')} lang="ka">
+    <div className={clsx('gk-layer gw', chat && 'has-chat')} lang="ka">
       <Top />
+      <Notices />
       <Body />
       <Dialog />
+      <Toast />
     </div>
   );
 }
 
+/** The project the work screens are on: the site opened, or the factory's pick (first with a 3D model). */
+function useCurrentProject(s: GrafikState | null): GrafikProject | undefined {
+  const tab = useGrafikUi((u) => u.tab);
+  const focus = useGrafikUi((u) => u.focus);
+  const project = useGrafikUi((u) => u.project);
+  const setProject = useGrafikUi((u) => u.setProject);
+  const list = s?.projects ?? [];
+  const current = tab === 'site' ? list.find((p) => p.id === focus) : (list.find((p) => p.id === project) ?? list.find((p) => p.ref) ?? list[0]);
+  useEffect(() => {
+    if (tab !== 'site' && current && current.id !== project) setProject(current.id);
+  }, [tab, current?.id, project]);
+  return current;
+}
+
+function dateInfo(s: GrafikState, side: Side, project: string | null): DateInfo {
+  const marks: DateInfo['marks'] = new Map();
+  if (side === 'factory') for (const d of s.days) marks.set(d.date, d.items.some((x) => x.done < x.planned) ? 'missed' : 'done');
+  else if (project) for (const d of s.siteDays) if (d.project === project) marks.set(d.date, d.missed > 0 ? 'missed' : 'done');
+  return { today: side === 'site' && project ? siteToday(s, project) : s.today, marks };
+}
+
 function Top() {
   const tab = useGrafikUi((u) => u.tab);
+  const side = useGrafikUi((u) => sideOf(u));
+  const view = useGrafikUi((u) => viewOf(u));
+  const date = useGrafikUi((u) => u.date);
   const chat = useAgent((a) => a.open);
+  const s = useGrafik((x) => x.state);
+  const canUndo = useGrafik((x) => x.undoStack.length > 0);
+  const current = useCurrentProject(s);
   const ui = useGrafikUi.getState();
+  const projectId = current?.id ?? null;
+  const info = useMemo(() => (s ? dateInfo(s, side, projectId) : null), [s, side, projectId]);
+  const pickProject = tab === 'factory' && (view === 'today' || view === 'project');
   return (
-    <header className="gk-top" data-occlude="top">
+    <header className="gw-top" data-occlude="top">
       <div className="ui-brand gk-brand">
         <Mark />
         <b>Pourline</b>
       </div>
-      <nav className="gk-tabs gk-seg" aria-label="ეკრანები">
+      <nav className="gk-tabs gk-seg gw-places" aria-label="ეკრანები">
         {TABS.map((t) => (
           <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => (t.id === 'site' && ui.setFocus(null), ui.setTab(t.id))}>
             <t.icon size={15} />
@@ -98,32 +138,168 @@ function Top() {
         ))}
       </nav>
       <Views />
+      {pickProject && s && s.projects.length > 1 && (
+        <label className="gw-project">
+          <span className="gw-vh">პროექტი</span>
+          <i style={{ background: current?.color }} />
+          <select value={current?.id ?? ''} onChange={(e) => ui.setProject(e.target.value)}>
+            {s.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <span className="gk-spacer" />
-      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="ყველა პროექტი და დღე წაიშლება">
-        <RotateCcw size={15} /> თავიდან
+      {s && info && tab !== 'plant' && <DatePicker s={s} info={info} date={date ?? info.today} onChange={ui.setDate} />}
+      {canUndo && (
+        <button type="button" className="ui-btn gk-icon" onClick={() => void useGrafik.getState().undo()} title="ბოლო ცვლილების დაბრუნება" aria-label="ბოლო ცვლილების დაბრუნება">
+          <Undo2 size={16} />
+        </button>
+      )}
+      <button type="button" className="ui-btn gk-icon" onClick={() => ui.setDialog({ kind: 'start' })} title="თავიდან დაწყება: ყველა პროექტი და დღე წაიშლება" aria-label="თავიდან დაწყება">
+        <RotateCcw size={15} />
       </button>
-      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
+      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'factory' : 'plant')} title="პროექტები და საწარმოს ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
       </button>
       {!chat && (
-        <button type="button" className="ui-btn gk-icon" onClick={() => useAgent.getState().setOpen(true)} title="Claude" aria-label="Claude">
-          <Sparkles size={16} />
+        <button type="button" className="ui-btn gw-claude" onClick={() => useAgent.getState().setOpen(true)} title="Claude" aria-label="Claude">
+          <Sparkles size={16} /> Claude
         </button>
       )}
     </header>
   );
 }
 
+/** A past or a coming day on screen, and a plan change waiting: always in plain sight. */
+function Notices() {
+  const ui = useGrafikUi();
+  const side = sideOf(ui);
+  const s = useGrafik((x) => x.state);
+  const busy = useGrafik((x) => x.busy);
+  if (!s || ui.tab === 'plant') return null;
+  const project = side === 'site' ? ui.focus : null;
+  const now = project ? siteToday(s, project) : s.today;
+  const date = ui.date ?? now;
+  return (
+    <>
+      {s.draft && <DraftBar s={s} busy={!!busy} side={side} />}
+      {date < now && (
+        <div className="gw-notice is-past" role="status">
+          <History size={16} />
+          <span>ეს წარსული დღეა: {formatKa(date, { weekday: true, long: true })}. ცვლილება ამ დღეს გაასწორებს და ჩაიწერება, ვინ შეცვალა.</span>
+          <button type="button" className="ui-btn" onClick={() => ui.setDate(null)}>
+            დღევანდელზე დაბრუნება
+          </button>
+        </div>
+      )}
+      {date > now && (
+        <div className="gw-notice is-future" role="status">
+          <History size={16} />
+          <span>ეს გეგმაა: {formatKa(date, { weekday: true, long: true })}. სტატუსი იცვლება მხოლოდ დღევანდელ დღემდე.</span>
+          <button type="button" className="ui-btn" onClick={() => ui.setDate(null)}>
+            დღევანდელზე დაბრუნება
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function DraftBar({ s, busy, side }: { s: GrafikState; busy: boolean; side: Side }) {
+  const moved = useMemo(() => shifts(grafikPlan(s), grafikPlan(withDraft(s))).filter((x) => x.days), [s]);
+  const name = (id: string) => withDraft(s).projects.find((p) => p.id === id)?.name ?? id;
+  const draft = s.draft!;
+  return (
+    <div className="gw-notice is-draft" role="status">
+      {draft.by === 'claude' ? <Sparkles size={16} /> : <AlertTriangle size={16} />}
+      <span className="gw-draft-text">
+        <b>{draft.by === 'claude' ? 'Claude გთავაზობთ მონახაზს' : 'მონახაზი'}: ჯერ არაფერი შეცვლილა</b>
+        <small>{draft.notes.join(' · ')}</small>
+        {draft.why && <small>{draft.why}</small>}
+        <small>{moved.length ? moved.map((m) => `${name(m.id)}: ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'}`).join(' · ') : 'დასრულების თარიღი საწარმოში არ იცვლება.'}</small>
+      </span>
+      <span className="gw-actions">
+        <button type="button" className="ui-btn ui-btn-primary" disabled={busy} onClick={() => void useGrafik.getState().decide(side, true)}>
+          ამ გეგმის გამოყენება
+        </button>
+        <button type="button" className="ui-btn" disabled={busy} onClick={() => void useGrafik.getState().decide(side, false)}>
+          გაუქმება
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function Toast() {
+  const toast = useGrafik((x) => x.toast);
+  const canUndo = useGrafik((x) => x.undoStack.length > 0);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => useGrafik.getState().dismiss(), toast.canUndo ? 14000 : 6000);
+    return () => clearTimeout(t);
+  }, [toast?.seq]);
+  if (!toast) return null;
+  return (
+    <div className="gw-toast" role="status">
+      <span>{toast.text}</span>
+      {toast.canUndo && canUndo && (
+        <button type="button" onClick={() => void useGrafik.getState().undo()}>
+          <Undo2 size={14} /> დაბრუნება
+        </button>
+      )}
+      <button type="button" className="is-x" onClick={() => useGrafik.getState().dismiss()} aria-label="დახურვა">
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
+function FirstProject() {
+  const ui = useGrafikUi.getState();
+  return (
+    <Empty
+      title="საწარმო ჯერ ცარიელია"
+      actions={
+        <>
+          <button type="button" className="ui-btn ui-btn-primary gk-big-btn" onClick={() => ui.setDialog({ kind: 'add' })}>
+            პროექტის დამატება
+          </button>
+          <button type="button" className="ui-btn gk-big-btn" onClick={() => ui.setDialog({ kind: 'import', what: 'journal' })}>
+            ჟურნალის ატვირთვა
+          </button>
+        </>
+      }
+    >
+      დაამატეთ პირველი პროექტი Buildable-დან ან რაოდენობებით, ან ატვირთეთ ჟურნალი (ჩასხმები.xlsx). მერე გეგმა თავისით აეწყობა.
+    </Empty>
+  );
+}
+
+function FinishBelow({ s }: { s: GrafikState }) {
+  const shown = useMemo(() => withDraft(s), [s]);
+  const plan = usePlanOf(shown)!;
+  return (
+    <div className="gw-finish-below">
+      <Finish s={shown} plan={plan} />
+    </div>
+  );
+}
+
 const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
-  { id: '3d', label: '3D' },
-  { id: 'today', label: 'Today' },
-  { id: 'yard', label: 'Yard' },
-  { id: 'calendar', label: 'Calendar' },
+  { id: 'today', label: 'დღეს' },
+  { id: 'all', label: 'ყველა პროექტი' },
+  { id: 'project', label: 'ერთი პროექტი' },
+  { id: 'yard', label: 'ეზო' },
+  { id: '3d', label: 'დაკვრა' },
 ];
 const SITE_VIEWS: { id: SiteView; label: string }[] = [
-  { id: '3d', label: '3D' },
-  { id: 'plan', label: 'Plan' },
-  { id: 'report', label: 'Report' },
+  { id: 'today', label: 'დღეს' },
+  { id: 'plan', label: 'მონტაჟის გეგმა' },
+  { id: 'order', label: 'რიგი' },
+  { id: '3d', label: 'დაკვრა' },
 ];
 
 /** The place's own views, beside the tabs. */
@@ -138,8 +314,8 @@ function Views() {
   const on = tab === 'factory' ? factory : site;
   return (
     <>
-      {tab === 'site' && open && <b className="gk-views-name">{open.name}</b>}
-      <div className="gk-seg gk-views" role="radiogroup" aria-label="Views">
+      {tab === 'site' && open && <b className="gk-views-name"><i style={{ background: open.color }} />{open.name}</b>}
+      <div className="gk-seg gk-views" role="radiogroup" aria-label="ხედები">
         {views.map((v) => (
           <button key={v.id} type="button" role="radio" aria-checked={on === v.id} className={clsx(on === v.id && 'is-on')} onClick={() => (tab === 'factory' ? ui.setFactoryView(v.id as FactoryView) : ui.setSiteView(v.id as SiteView))}>
             {v.label}
@@ -162,6 +338,7 @@ function Body() {
   const siteView = useGrafikUi((u) => u.siteView);
   const open = useOpenSite();
   const s = useGrafik((x) => x.state);
+  const current = useCurrentProject(s);
   const status = useGrafik((x) => x.status);
   const error = useGrafik((x) => x.error);
   const dialog = useGrafikUi((u) => u.dialog);
@@ -172,8 +349,9 @@ function Body() {
       </main>
     );
   const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && !!open && siteView === '3d');
+  const work = (tab === 'factory' && (factoryView === 'today' || factoryView === 'all' || factoryView === 'project')) || (tab === 'site' && !!open && (siteView === 'today' || siteView === 'plan'));
   return (
-    <main className={clsx('gk-body', world && 'is-3d')} key={world ? 'world' : `${tab}-${factoryView}-${siteView}`}>
+    <main className={clsx('gk-body', world && 'is-3d', work && 'gw-body')} key={world ? 'world' : `${tab}-${factoryView}-${siteView}`}>
       {error && !dialog && (
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
@@ -189,14 +367,20 @@ function Body() {
           <ProjectsScreen />
           <PlantScreen />
         </>
+      ) : work && !s.projects.length ? (
+        <FirstProject />
       ) : tab === 'site' ? (
-        !open ? <SitesScreen /> : siteView === 'report' ? <SiteReportScreen /> : <SitePlanScreen />
-      ) : factoryView === 'today' ? (
-        <TodayScreen />
+        !open ? <SitesScreen /> : siteView === 'order' ? <SitePlanScreen /> : <Work p={open} />
       ) : factoryView === 'yard' ? (
         <YardScreen />
+      ) : factoryView === 'all' ? (
+        <>
+          <CalendarScreen />
+          <Work p={current} />
+          <FinishBelow s={s} />
+        </>
       ) : (
-        <CalendarScreen />
+        <Work p={current} />
       )}
     </main>
   );
@@ -210,6 +394,20 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
     if (flows) useGrafikTime.getState().set({ last: flows.last });
     if (import.meta.env.DEV) (globalThis as unknown as { __flows?: unknown }).__flows = flows;
   }, [flows]);
+  // The replay and the calendar are one clock: picking a day goes there; playing moves the day.
+  const date = useGrafikUi((u) => u.date);
+  const dates = flows ? (flows.plant.dates.length > flows.last ? flows.plant.dates : ([...flows.sites.values()].map((x) => x.flow.dates).sort((a, b) => b.length - a.length)[0] ?? flows.plant.dates)) : null;
+  useEffect(() => {
+    if (!dates || useGrafikTime.getState().playing) return;
+    const k = date ? dates.indexOf(date) : 0;
+    if (k >= 0 || !date) useGrafikTime.getState().seek(Math.max(0, k));
+    else useGrafikTime.getState().seek(date < dates[0]! ? 0 : dates.length - 1);
+  }, [date, dates]);
+  const k = useGrafikTime((t) => t.k);
+  const playing = useGrafikTime((t) => t.playing);
+  useEffect(() => {
+    if (playing && dates?.[k]) useGrafikUi.getState().setDate(k === 0 ? null : dates[k]!);
+  }, [k, playing]);
   if (!flows)
     return (
       <p className="gk-wait">
