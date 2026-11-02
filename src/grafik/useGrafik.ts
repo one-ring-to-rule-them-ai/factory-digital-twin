@@ -176,12 +176,14 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     say: (text, canUndo = false) => set({ toast: { text, canUndo, seq: ++toastSeq } }),
     dismiss: () => set({ toast: null }),
     undo: async () => {
-      const last = get().undoStack.at(-1);
+      // Your own change, or the one Claude just made.
+      const b = get().state?.lastBatch;
+      const last = get().undoStack.at(-1) ?? (b?.who === 'claude' ? { ids: b.ids, text: 'Claude-ის ცვლილება' } : undefined);
       if (!last) return;
       const r = await change('უქმდება', () => post<Added>('/undo', { ids: last.ids, who: 'owner' }));
       if (!r) return;
       put(r.state);
-      set((x) => ({ undoStack: x.undoStack.slice(0, -1), toast: { text: `გაუქმდა: ${last.text}`, canUndo: false, seq: ++toastSeq } }));
+      set((x) => ({ undoStack: x.undoStack.filter((u) => u.ids !== last.ids), toast: { text: `გაუქმდა: ${last.text}`, canUndo: false, seq: ++toastSeq } }));
     },
     setElements: async (input) => {
       const r = await change('ინახება', () => post<Added & { changed: number; skipped: number; same: number }>('/elements', { ...input, who: actor(input.side) }));

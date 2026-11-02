@@ -14,6 +14,7 @@ import { GrafikError, buildableInput, ensureStarted, rowsArg, withBaselines } fr
 import { closeFactoryDay, closeSiteDay, decideDraft, elementsOf, openDraft, setDefect, setElements, shipElements, siteTodos, undoEvents } from './actions';
 import { STATUS, STATUS_NAMES, docsOn, isDefective, planElements, siteToday, statusAt, statusOn, type ElementIndex } from '@/grafik/elements';
 import { withDraft, type NewGrafikEvent } from '@/grafik/model';
+import { draftWords } from '@/grafik/draftWords';
 import { catchUp } from '@/grafik/catchup';
 import { buildFlows, setupOf, type Flow, type FlowSetup } from '@/grafik/flow';
 import { buildSiteFrom } from '@/data/sites';
@@ -111,7 +112,8 @@ const movedWords = movedWordsOf;
 /** A plan change Claude proposes: only a draft. A person decides on the screen or in the chat. */
 function draftChange(store: CompanyStore, note: string, events: NewGrafikEvent[], i: DoorInput) {
   const r = openDraft(store, { note, events, ...(why(i) ? { why: why(i) } : {}) }, 'claude');
-  return { draftOpened: note, nothingChangedYet: true, moved: movedWordsOf(store.grafik(), r.moved), next: 'The draft is on the screen. Say what it moves, then ask. A person uses it there, or say yes and run grafik-draft-use.' };
+  const words = draftWords(store.grafik());
+  return { draftOpened: note, nothingChangedYet: true, moved: movedWordsOf(store.grafik(), r.moved), whatMoves: words.changes, breaksDates: words.breaks, next: 'Tell the user each of whatMoves and breaksDates, then ask. A person confirms on screen, or says yes here and you run grafik-draft-use.' };
 }
 
 /** Which project's elements: a Buildable project in the calendar. */
@@ -976,10 +978,23 @@ export const GRAFIK_LABELS: Record<string, string> = {
 export function grafikApproval(store: CompanyStore, door: string, args: string[], flags: Record<string, string>): { title: string; detail?: string } | null {
   const s = store.grafik();
   const reason = flags.why;
-  const what = (f: Record<string, string>) => [f.ids && `${f.ids.split(/[,\s]+/).length} ელემენტი`, f.mark, f.type, f.n && `${f.n} ცალი`].filter(Boolean).join(' · ');
+  const what = (f: Record<string, string>) => {
+    const q = args[0]?.toLowerCase();
+    const p = s.projects.find((x) => x.name.toLowerCase() === q || x.id === q || x.ref === q);
+    const idx = elementsOf(p, s);
+    const ids = f.ids?.split(/[,\s]+/).filter(Boolean) ?? [];
+    const named = ids.flatMap((id) => {
+      const e = idx?.byId.get(id);
+      return e ? [`${typeName(e.type)} ${e.mark}`] : [];
+    });
+    const list = [...new Set(named)];
+    return [list.length ? `${list.slice(0, 4).join(', ')}${list.length > 4 ? '…' : ''}${ids.length > 1 ? ` (${ids.length} ცალი)` : ''}` : ids.length ? `${ids.length} ელემენტი` : '', f.type && !ids.length ? f.type : '', f.mark && !ids.length ? f.mark : '', f.n ? `${f.n} ცალი` : ''].filter(Boolean).join(' · ');
+  };
+  // "KMC/გრძივი:12:დენი" as people say it.
+  const missedWords = (m: string) => m.split(/;+/).map((x) => /^(.+?)\s*\/\s*(.+?)\s*:\s*(\d+)\s*(?::\s*(.+))?$/.exec(x.trim())).flatMap((x) => (x ? [`${x[1]}, ${x[2]} ${x[3]} ცალი${x[4] ? ` (${x[4]})` : ''}`] : [])).join('; ') || m;
   if (door === 'grafik-done') {
     const date = flags.date && /^\d{4}-\d{2}-\d{2}$/.test(flags.date) ? flags.date : s.today;
-    return { title: `დღის დახურვა: ${formatKa(date, { weekday: true })}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
+    return { title: `დღის დახურვა: ${formatKa(date, { weekday: true })}${flags.missed ? ` (არ შესრულდა: ${missedWords(flags.missed)})` : ', ყველაფერი შესრულდა'}`, detail: reason };
   }
   if (door === 'grafik-extra') return { title: flags.remove ? `ჩვეულებრივი ტემპი: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''}` : `დამატებითი სამუშაო: ${flags.date ? formatKa(flags.date, { weekday: true }) : ''} · ${flags.type ?? ''} ${flags.n ?? ''}`, detail: reason };
   if (door === 'grafik-revise') return { title: `ახალი ნახაზი: ${args[0] ?? ''} → ${flags.to ?? ''}`, detail: reason };
@@ -991,16 +1006,18 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
     };
   if (door === 'grafik-priority') return { title: `ჩამოსხმის რიგი: ${!args[0] || args[0] === 'none' ? 'ვადის მიხედვით' : args[0].split(',').join(' → ')}`, detail: reason };
   if (door === 'grafik-due') return { title: `ვადა: ${args[0] ?? ''} → ${args[1] === 'none' ? 'ვადის გარეშე' : args[1] ? formatKa(args[1], { year: true }) : ''}`, detail: reason };
-  if (door === 'grafik-site-done') return { title: `ობიექტის დღის დახურვა: ${args[0] ?? ''}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
+  if (door === 'grafik-site-done') return { title: `ობიექტის დღის დახურვა: ${args[0] ?? ''}${flags.missed ? ` (არ შესრულდა: ${missedWords(flags.missed)})` : ', ყველაფერი შესრულდა'}`, detail: reason };
   if (door === 'grafik-status') return { title: `სტატუსი „${flags.status ?? ''}“: ${args[0] ?? ''} · ${what(flags)}${flags.date ? ` (${formatKa(flags.date, { weekday: true })}-ის შესწორება)` : ''}`, detail: reason };
-  if (door === 'grafik-defect') return { title: `${flags.off === 'true' ? 'დეფექტის მოხსნა' : 'დეფექტურია'}: ${args[0] ?? ''} · ${what(flags)}`, detail: reason ?? flags.note };
-  if (door === 'grafik-doc') return { title: `ფაილი „${(flags.file && store.file(flags.file)?.name) ?? flags.name ?? ''}“ → ${args[0] ?? ''} · ${what(flags)}`, detail: reason };
+  if (door === 'grafik-defect') return { title: `${flags.off === 'true' ? 'დეფექტის მოხსნა' : 'დეფექტურად მონიშვნა'}: ${args[0] ?? ''}, ${what(flags)}`, detail: reason ?? flags.note };
+  if (door === 'grafik-doc') return { title: `ფაილის დამატება: ${(flags.file && store.file(flags.file)?.name) ?? flags.name ?? ''} → ${args[0] ?? ''}, ${what(flags)}`, detail: reason };
   if (door === 'grafik-ship') return { title: `გაგზავნა: ${args[0] ?? ''} · ${what(flags)}`, detail: reason };
-  if (door === 'grafik-draft-use') return { title: `მონახაზის გამოყენება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
-  if (door === 'grafik-draft-drop') return { title: `მონახაზის გაუქმება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
+  if (door === 'grafik-draft-use') return { title: `ცვლილების დადასტურება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
+  if (door === 'grafik-draft-drop') return { title: `ცვლილების გაუქმება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
   if (door === 'grafik-undo') {
     const b = store.lastGrafikBatch(flags.who);
-    return { title: `ბოლო ცვლილების დაბრუნება${b.length ? ` (${b.map((e) => e.type.replace('grafik.', '')).join(', ')}, ${b[0]!.who})` : ''}`, detail: reason };
+    const WORDS: Record<string, string> = { 'grafik.defect': 'დეფექტის ნიშანი', 'grafik.elements': 'სტატუსი', 'grafik.doc': 'დოკუმენტი', 'grafik.day': 'დღის დახურვა', 'grafik.siteDay': 'ობიექტის დღის დახურვა', 'grafik.draftUsed': 'დადასტურებული ცვლილება', 'grafik.yardDay': 'ეზოს ჩანაწერი' };
+    const said = [...new Set(b.map((e) => WORDS[e.type]).filter(Boolean))];
+    return { title: `ბოლო ცვლილების გაუქმება${said.length ? `: ${said.join(', ')}` : ''}`, detail: reason };
   }
   return null;
 }

@@ -309,6 +309,8 @@ export interface GrafikState {
   sitePriority: Record<string, string[]>;
   /** A plan change waiting for a person. */
   draft: PlanDraft | null;
+  /** The newest change still in force (events added together), and who made it. */
+  lastBatch: { who: string; at: string; ids: number[] } | null;
   lastEventId: number;
 }
 
@@ -337,6 +339,7 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   first: {},
   sitePriority: {},
   draft: null,
+  lastBatch: null,
   lastEventId: 0,
 });
 
@@ -530,7 +533,11 @@ export function mergeSetup(a: SetupChange, b: SetupChange): SetupChange {
 
 export function applyGrafik(s: GrafikState, e: GrafikEvent): GrafikState {
   const r = reducers[e.type] as ((s: GrafikState, e: GrafikEvent) => GrafikState) | undefined;
-  return { ...(r ? r(s, e) : s), lastEventId: e.id };
+  const next = r ? r(s, e) : s;
+  if (e.type === 'grafik.undo' || e.type === 'grafik.started') return { ...next, lastEventId: e.id };
+  const b = next.lastBatch;
+  const lastBatch = b && b.at === e.at && b.who === e.who ? { ...b, ids: b.ids.includes(e.id) ? b.ids : [...b.ids, e.id] } : { who: e.who, at: e.at, ids: [e.id] };
+  return { ...next, lastBatch, lastEventId: e.id };
 }
 
 /** The state after these events (oldest first), from the newest start on. */

@@ -6,14 +6,13 @@
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Building2, CalendarDays, Factory, History, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles, Undo2, X } from 'lucide-react';
-import { shifts } from '@/plan/daily';
-import { TYPE_IDS, typeName } from '@/data/realPlant';
-import { grafikPlan, withDraft, type GrafikProject, type GrafikState } from './model';
+import { withDraft, type GrafikProject, type GrafikState } from './model';
+import { draftWords } from './draftWords';
 import { siteToday, type Side } from './elements';
 import { formatKa } from './words';
 import { Empty, usePlanOf } from './parts';
 import DatePicker, { type DateInfo } from './DatePicker';
-import Work from './Work';
+import Work, { who } from './Work';
 import './workspace.css';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
@@ -117,7 +116,7 @@ function Top() {
   const date = useGrafikUi((u) => u.date);
   const chat = useAgent((a) => a.open);
   const s = useGrafik((x) => x.state);
-  const canUndo = useGrafik((x) => x.undoStack.length > 0);
+  const canUndo = useGrafik((x) => x.undoStack.length > 0 || x.state?.lastBatch?.who === 'claude');
   const current = useCurrentProject(s);
   const ui = useGrafikUi.getState();
   const projectId = current?.id ?? null;
@@ -190,41 +189,20 @@ function Notices() {
 }
 
 function DraftBar({ s, busy, side }: { s: GrafikState; busy: boolean; side: Side }) {
-  const { moved, changes } = useMemo(() => {
-    const a = grafikPlan(s);
-    const shown = withDraft(s);
-    const b = grafikPlan(shown);
-    const out: string[] = [];
-    for (const id of b.order) {
-      const name = shown.projects.find((p) => p.id === id)?.name ?? id;
-      for (const t of TYPE_IDS) {
-        const x = a.projects[id]?.byType[t];
-        const y = b.projects[id]?.byType[t];
-        if (x && y && (x.start !== y.start || x.finish !== y.finish)) out.push(`${name}, ${typeName(t)}: ${formatKa(x.start)} → ${formatKa(x.finish)} ხდება ${formatKa(y.start)} → ${formatKa(y.finish)}`);
-      }
-      const due = shown.projects.find((p) => p.id === id)?.due;
-      const was = a.projects[id]?.byType;
-      for (const t of TYPE_IDS) {
-        const y = b.projects[id]?.byType[t];
-        if (due && y && y.finish > due && !(was?.[t] && was[t]!.finish > due)) out.push(`${name}, ${typeName(t)}: ვადას (${formatKa(due)}) გადასცდება`);
-      }
-    }
-    return { moved: shifts(a, b).filter((x) => x.days), changes: out };
-  }, [s]);
-  const name = (id: string) => withDraft(s).projects.find((p) => p.id === id)?.name ?? id;
+  const { changes, breaks, finishes } = useMemo(() => draftWords(s), [s]);
   const draft = s.draft!;
   return (
     <div className="gw-notice is-draft" role="status">
       {draft.by === 'claude' ? <Sparkles size={16} /> : <AlertTriangle size={16} />}
       <span className="gw-draft-text">
-        <b>{draft.by === 'claude' ? 'Claude გთავაზობთ ცვლილებას' : 'წინასწარი ხედი'}: გეგმა ჯერ არ შეცვლილა</b>
+        <b>{draft.by === 'claude' ? 'Claude გთავაზობთ ცვლილებას' : `წინასწარი ხედი (${who(draft.by)})`}: გეგმა ჯერ არ შეცვლილა</b>
         <small>{draft.notes.join(' · ')}</small>
         {draft.why && <small>{draft.why}</small>}
-        {changes.slice(0, 4).map((c) => (
+        {[...breaks, ...changes].slice(0, 4).map((c) => (
           <small key={c}>{c}</small>
         ))}
-        {changes.length > 4 && <small>და კიდევ {changes.length - 4}</small>}
-        <small>{moved.length ? `პროექტის დასრულება: ${moved.map((m) => `${name(m.id)} ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'}`).join(' · ')}` : 'პროექტების დასრულების თარიღი საწარმოში არ იცვლება.'}</small>
+        {breaks.length + changes.length > 4 && <small>და კიდევ {breaks.length + changes.length - 4}</small>}
+        <small>{finishes.length ? `პროექტის დასრულება: ${finishes.join(' · ')}` : 'პროექტების დასრულების თარიღი საწარმოში არ იცვლება.'}</small>
       </span>
       <span className="gw-actions">
         <button type="button" className="ui-btn ui-btn-primary" disabled={busy} onClick={() => void useGrafik.getState().decide(side, true)}>

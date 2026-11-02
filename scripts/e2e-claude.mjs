@@ -97,6 +97,12 @@ if (runs('3')) {
   await ask('დააბრუნე ეს ცვლილება.', { view: selected });
   const s2 = await state();
   check(!Object.values(s2.elements[ponichala.id] ?? {}).some((r) => r.defect), 'undo cleared it');
+  // Claude's change can be taken back on screen too: the newest batch says who made it.
+  await ask('ისევ მონიშნე ეს ელემენტი დეფექტურად.', { view: selected });
+  const s3 = await state();
+  check(s3.lastBatch?.who === 'claude', "the screen's undo knows Claude's change");
+  await fetch(`${base}/api/company/grafik/undo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: s3.lastBatch.ids, who: 'owner' }) });
+  check(!Object.values((await state()).elements[ponichala.id] ?? {}).some((r) => r.defect), 'and undoes it');
 }
 
 if (runs('4')) {

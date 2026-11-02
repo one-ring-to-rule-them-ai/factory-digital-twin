@@ -311,3 +311,17 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
   .gw-find { flex: none; }
   .gw-find input { height: 36px; width: 120px; }
 }
+
+/* The chat never covers what the work needs: everything above the body stops at its edge. */
+@media (min-width: 761px) {
+  .gk-layer.has-chat .gw-top { padding-right: 412px; }
+  .gk-layer.has-chat .gw-notice { margin-right: 400px; }
+}
+.gw-find input { width: 150px; }
+.agent-files { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 10px 0; }
+.agent-files span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 4px 3px 8px; border-radius: 12px; background: var(--paper-3); font-size: 12.5px; overflow-wrap: anywhere; }
+.agent-files button { border: 0; background: none; font-size: 15px; line-height: 1; padding: 0 4px; cursor: pointer; color: var(--ink-2); }
+@media (max-width: 760px) {
+  /* Above the card and its buttons. */
+  .gw-toast { bottom: auto; top: 8px; right: 12px; z-index: 80; }
+}

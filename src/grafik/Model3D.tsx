@@ -3,7 +3,7 @@
  * click an element to select it. What the plant does not make (steel, walls cast in place) stands
  * in grey for context. Draws only when something changes, so a phone stays cool.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -200,10 +200,44 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
   return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.495} minDistance={3} maxDistance={built.size * 4} onStart={() => (motion.current = null)} />;
 }
 
+/** Keeps the camera at hand: a click that just misses a thin element still picks the nearest one. */
+function Eye({ to }: { to: React.MutableRefObject<{ camera: THREE.Camera; size: { width: number; height: number } } | null> }) {
+  const { camera, size } = useThree();
+  to.current = { camera, size };
+  return null;
+}
+
 export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selected }: { data: ProjectData; idx: ElementIndex; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void; onMiss: () => void; fly: Fly; selected: ReadonlySet<string> }) {
   const built = useMemo(() => build(data, idx), [data, idx]);
   const live = useRef(selected);
   live.current = selected;
+  const eye = useRef<{ camera: THREE.Camera; size: { width: number; height: number } } | null>(null);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const nearest = (e: MouseEvent): string | null => {
+    const c = eye.current;
+    const el = e.target as HTMLElement | null;
+    if (!c || !el?.getBoundingClientRect) return null;
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const reach = window.matchMedia('(pointer: coarse)').matches ? 28 : 12;
+    let best: string | null = null;
+    let d = reach * reach;
+    for (const pc of idx.list) {
+      if (paint(pc).hidden) continue;
+      const m = data.pieces[pc.piece]!.centre;
+      v.set(m[0], m[2], -m[1]).project(c.camera);
+      if (v.z > 1) continue;
+      const dx = ((v.x + 1) / 2) * c.size.width - x;
+      const dy = ((1 - v.y) / 2) * c.size.height - y;
+      const q = dx * dx + dy * dy;
+      if (q < d) {
+        d = q;
+        best = pc.id;
+      }
+    }
+    return best;
+  };
   const focus = () => [...live.current].flatMap((id) => {
     const e = idx.byId.get(id);
     if (!e) return [];
@@ -211,7 +245,13 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => e.type === 'click' && onMiss()}>
+    <Canvas frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+        if (e.type !== 'click') return;
+        const near = nearest(e as MouseEvent);
+        if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
+        else onMiss();
+      }}>
+      <Eye to={eye} />
       <color attach="background" args={['#e6e2d9']} />
       <hemisphereLight args={['#ffffff', '#b8b0a2', 1.15]} />
       <directionalLight position={[120, 240, 80]} intensity={1.25} />

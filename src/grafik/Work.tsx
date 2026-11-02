@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Box, Check, CheckCheck, FileText, Loader2, Minus, Plus, Rocket, Sparkles, Truck, X, ZoomIn } from 'lucide-react';
 import { TYPE_IDS, typeName, type TypeId } from '@/data/realPlant';
-import { addDays, dayOf, isOff, shifts, type Cast } from '@/plan/daily';
+import { addDays, dayOf, isOff, shifts, whyFinish, type Cast } from '@/plan/daily';
 import { useAgent } from '@/agent/useAgent';
 import { REASONS, grafikPlan, type DayItem, type DocKind, type ElementDoc, type GrafikProject, type GrafikState, type MissReason, type SiteDayItem } from './model';
 import { FACTORY_STATUSES, SITE_STATUSES, STATUS, STATUS_NAMES, docsOn, isDefective, readyToShip, siteToday, siteTodos, statusAt, statusOn, type Element, type ElementPlan, type ProjectElementPlan, type Side, type SiteTodo } from './elements';
@@ -146,7 +146,6 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
                   if (!q) return;
                   if (near.length) {
                     ui.select(near.map((x) => x.id), { fly: true });
-                    setFind('');
                   } else useGrafik.getState().say(`ასეთი მარკა ვერ ვიპოვე: ${find}`);
                 }}
               >
@@ -451,7 +450,7 @@ function ShipRow({ p, model, now }: { p: GrafikProject; model: Model | null; now
         return (
           <div key={`${p.id}|${r.type}`} className="gw-row">
             <span className="gw-row-name">
-              <Dot color={p.color} /> <b>{typeName(r.type)}</b> <small>{p.name} · ეზოშია {r.n}</small>
+              <Dot color={p.color} /> <b>{typeName(r.type)}</b> <small>{p.name} · მზადაა გასაგზავნად {r.n}</small>
             </span>
             <Stepper n={n} max={r.n} onChange={(v) => setEdits((x) => ({ ...x, [r.type]: v }))} />
             <button type="button" className="ui-btn gw-row-go" disabled={!n || !!busy || !!s.draft} onClick={() => void useGrafik.getState().ship(p.id, r.type, n)}>
@@ -617,6 +616,14 @@ function PlannedInstalls({ p, model, date }: { p: GrafikProject; model: Model | 
 }
 
 function ClosedCard({ c, name, onAnswer, onClose }: { c: ClosedInfo; name: (id: string) => string; onAnswer: (a: 'yes' | 'no') => void; onClose: () => void }) {
+  const s = useGrafik((x) => x.state)!;
+  // Why it moved, even when another project's piece is the one missed.
+  const why = (id: string) => {
+    const w = whyFinish(grafikPlan(s), s.plant, id);
+    if (!w) return '';
+    const ahead = w.after.map((x) => s.projects.find((q) => q.id === x)?.name ?? x);
+    return `: თარიღს განსაზღვრავს ${typeName(w.type)}${ahead.length ? ` (ჯერ ${ahead.join(', ')})` : ''}`;
+  };
   const best = c.options[0];
   const later = c.moved.filter((m) => (m.days ?? 0) > 0);
   const ask = () => {
@@ -641,7 +648,7 @@ function ClosedCard({ c, name, onAnswer, onClose }: { c: ClosedInfo; name: (id: 
       {c.missed.length > 0 && <p>არ გაკეთდა: {c.missed.map((m) => `${name(m.project)} ${typeName(m.type)} ${m.planned - m.done} (${REASONS[m.reason ?? 'other']})`).join(', ')}.</p>}
       {later.length ? (
         <p>
-          <AlertTriangle size={14} /> გადაიწია: {later.map((m) => `${name(m.id)} ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'} (${moveWords(m.days)})`).join(' · ')}
+          <AlertTriangle size={14} /> გადაიწია: {later.map((m) => `${name(m.id)} ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'} (${moveWords(m.days)})${why(m.id)}`).join(' · ')}
         </p>
       ) : (
         <p>{c.missed.length ? 'დასრულების თარიღები არ იცვლება.' : 'ყველაფერი გეგმით შესრულდა.'}</p>
@@ -751,7 +758,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
     <section className="gw-card gw-selected" aria-label="მონიშნული ელემენტები">
       <div className="gw-card-head">
         <h3>{one ? `${one.mark} · ${typeName(one.type)}` : `${formatN(list.length)} ელემენტი მონიშნულია`}</h3>
-        <span className="gk-muted">{one ? `${one.weightT} ტ` : marks.length === 1 ? marks[0] : `${marks.length} მარკა`}</span>
+        <span className="gk-muted">{one ? `${one.weightT} ტ` : `${marks.slice(0, 5).join(', ')}${marks.length > 5 ? ` +${marks.length - 5}` : ''}`}</span>
         <button type="button" className="gw-x" onClick={() => ui.clear()} aria-label="მონიშვნის მოხსნა">
           <X size={15} />
         </button>
@@ -951,7 +958,7 @@ function PlanCard({ p, model, ep, date, now, shownState }: { p: GrafikProject; m
   return (
     <section className="gw-card">
       <div className="gw-card-head">
-        <h3>{factory ? 'წარმოების გეგმა' : 'მონტაჟის გეგმა'}</h3>
+        <h3>{factory ? 'წარმოების გეგმა' : 'მონტაჟის გეგმა'} · {p.name}</h3>
         <span className={clsx('gw-finish', isOverdue && 'is-bad')}>მთავრდება {finish ? formatKa(finish) : '—'}</span>
       </div>
       <div className="gw-sched">

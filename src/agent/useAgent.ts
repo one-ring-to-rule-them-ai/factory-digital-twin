@@ -185,7 +185,7 @@ export const useAgent = create<AgentState>()((set, get) => ({
             const card: ChatMessage = { id: ++seq, role: 'approval', text: '', approval: { id: e.id, title: e.title ?? 'Change the company', detail: e.detail, answer: 'ask' } };
             answer = { id: ++seq, role: 'assistant', text: '' };
             got = '';
-            set((s) => ({ messages: [...s.messages, card, answer], doing: 'Waiting for your answer', open: true }));
+            set((s) => ({ messages: [...s.messages, card, answer], doing: 'პასუხს გელოდებით', open: true }));
           } else if (e.t === 'approved' && e.id) {
             set((s) => ({
               doing: e.allow ? 'მუშაობს' : 'ფიქრობს',

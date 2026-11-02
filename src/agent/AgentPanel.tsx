@@ -13,8 +13,8 @@ import './agent.css';
 const STARTERS = [
   'დილის მიმოხილვა',
   'ჩვენი ჟურნალი ნახე: როგორ ვმუშაობთ?',
-  'ფონიჭალა შემოვიდა',
-  'ნიკორა შემოვიდა, ვადა 1 ივლისი. ავიღოთ?',
+  'რომელი პროექტი აგვიანებს?',
+  'დღევანდელი შეჯამება',
 ];
 
 export default function AgentPanel() {
@@ -25,11 +25,12 @@ export default function AgentPanel() {
   const { send, setOpen, reset } = useAgent.getState();
   const [draft, setDraft] = useState('');
   const [attaching, setAttaching] = useState(false);
+  const [files, setFiles] = useState<{ name: string; id: string }[]>([]);
   const attach = async (f: File) => {
     setAttaching(true);
     try {
       const up = await uploadFile(f);
-      setDraft((d) => `${d}${d ? '\n' : ''}[მიმაგრებული ფაილი: ${up.name}, id=${up.file}]\n`);
+      setFiles((x) => [...x, { name: up.name, id: up.file }]);
       input.current?.focus();
     } catch (err) {
       useGrafik.getState().say(`ფაილი ვერ აიტვირთა: ${(err as Error).message}`);
@@ -42,7 +43,7 @@ export default function AgentPanel() {
 
   useLayoutEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [messages, doing]);
+  }, [messages, doing, open]);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
@@ -55,9 +56,10 @@ export default function AgentPanel() {
 
   if (!open) return null;
   const submit = (text = draft) => {
-    if (!text.trim() || busy) return;
-    void send(text);
+    if ((!text.trim() && !files.length) || busy) return;
+    void send(`${files.map((f) => `[მიმაგრებული ფაილი: ${f.name}, id=${f.id}]\n`).join('')}${text}`);
     setDraft('');
+    setFiles([]);
   };
   const last = messages[messages.length - 1];
   return (
@@ -68,11 +70,11 @@ export default function AgentPanel() {
           <b>Claude</b>
         </div>
         {messages.length > 0 && (
-          <button type="button" className="ui-icon-btn" onClick={reset} aria-label="ახალი საუბარი" title="New conversation">
+          <button type="button" className="ui-icon-btn" onClick={reset} aria-label="ახალი საუბარი" title="ახალი საუბარი">
             <RotateCcw size={15} />
           </button>
         )}
-        <button type="button" className="ui-icon-btn" onClick={() => setOpen(false)} aria-label="დახურვა" title="Close (Esc)">
+        <button type="button" className="ui-icon-btn" onClick={() => setOpen(false)} aria-label="დახურვა" title="დახურვა (Esc)">
           <X size={16} />
         </button>
       </header>
@@ -93,7 +95,7 @@ export default function AgentPanel() {
             <Approval key={m.id} m={m} />
           ) : m.role === 'user' ? (
             <div key={m.id} className="agent-msg is-user">
-              {m.text}
+              {m.text.replace(/\[მიმაგრებული ფაილი: (.+?), id=[^\]]+\]/g, 'ფაილი: $1')}
             </div>
           ) : m.text ? (
             <div key={m.id} className={clsx('agent-msg is-bot', m.failed && 'is-failed')}>
@@ -108,6 +110,18 @@ export default function AgentPanel() {
           </div>
         )}
       </div>
+      {files.length > 0 && (
+        <div className="agent-files">
+          {files.map((f) => (
+            <span key={f.id}>
+              <Paperclip size={13} /> {f.name}
+              <button type="button" onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))} aria-label={`მოხსნა: ${f.name}`}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <form
         className="agent-input"
         onSubmit={(e) => {
@@ -143,7 +157,7 @@ export default function AgentPanel() {
           }}
           aria-label="თქვენი კითხვა"
         />
-        <button type="submit" className="agent-send" disabled={busy || !draft.trim()} aria-label="გაგზავნა">
+        <button type="submit" className="agent-send" disabled={busy || (!draft.trim() && !files.length)} aria-label="გაგზავნა">
           <ArrowUp size={17} />
         </button>
       </form>

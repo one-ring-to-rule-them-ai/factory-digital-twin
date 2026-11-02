@@ -232,6 +232,31 @@ console.log('A past day can be corrected, and says who did it; the future cannot
   void s;
 }
 
+console.log('With the chat open, nothing the work needs is covered');
+{
+  await page.locator('.gw-claude').click();
+  await page.waitForTimeout(500);
+  await page.locator('.gw-date-main').click();
+  await page.locator('.gw-cal-quick').getByRole('button', { name: 'გუშინ' }).click({ timeout: 4000 });
+  await page.waitForTimeout(400);
+  await page.locator('.gw-notice.is-past').getByRole('button', { name: 'დღევანდელზე დაბრუნება' }).click({ timeout: 4000 });
+  check(!(await page.locator('.gw-notice.is-past').count()), 'the calendar and the way back can be pressed');
+  await page.locator('.agent-attach input').setInputFiles({ name: 'ჩატი.png', mimeType: 'image/png', buffer: PNG });
+  await page.waitForSelector('.agent-files span');
+  check(/ჩატი\.png/.test(await page.locator('.agent-files').textContent()) && !(await page.locator('#agent-input').inputValue()), 'an attached file shows as a chip, not as text in the message');
+  await page.locator('.agent-files button').click();
+  await tab(page, 'ყველა პროექტი');
+  await page.waitForTimeout(1500);
+  await page.locator('.gk-row-n td.has-cast:not(.is-past)[title*="ნიკორა"]').filter({ hasNotText: '+' }).first().click();
+  await page.getByRole('button', { name: '1 კვირით გვიან' }).click();
+  await page.waitForSelector('.gw-notice.is-draft');
+  await shot(page, 'laptop-chat-draft');
+  await page.getByRole('button', { name: 'გაუქმება', exact: true }).click({ timeout: 4000 });
+  await page.waitForTimeout(400);
+  check(!(await state()).draft, 'the draft can be decided');
+  await page.locator('.agent').getByRole('button', { name: 'დახურვა' }).click();
+}
+
 console.log('Everything is still there after a reload');
 {
   const before = await state();
