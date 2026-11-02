@@ -16,17 +16,17 @@ import { useGrafik, pollGrafik, setWho } from '@/grafik/useGrafik';
 import { useGrafikUi } from '@/grafik/useGrafikUi';
 import { useFlows } from '@/grafik/useFlows';
 import { useGrafikTime } from '@/grafik/time';
-import { formatDate, formatN } from '@/grafik/words';
+import { formatKa, formatN } from '@/grafik/words';
 import '@/grafik/grafik.css';
 import './factory.css';
 
 const World3D = lazy(() => import('@/grafik/World3D'));
 
 const PAGES = [
-  { id: 'today', label: 'Today' },
-  { id: 'yard', label: 'Yard' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'plant', label: 'Tasks' },
+  { id: 'today', label: 'დღეს' },
+  { id: 'yard', label: 'ეზო' },
+  { id: 'calendar', label: 'კალენდარი' },
+  { id: 'plant', label: 'დავალებები' },
 ] as const;
 
 export default function FactoryApp() {
@@ -42,10 +42,10 @@ export default function FactoryApp() {
     return pollGrafik();
   }, []);
   return (
-    <div className="gk-layer fx">
+    <div className="gk-layer fx" lang="ka">
       <header className="fx-top">
-        <b>Plant</b>
-        <nav className="gk-seg" aria-label="Pages">
+        <b>საწარმო</b>
+        <nav className="gk-seg" aria-label="გვერდები">
           {PAGES.map((p) => (
             <button key={p.id} type="button" className={clsx(page === p.id && 'is-on')} aria-current={page === p.id ? 'page' : undefined} onClick={() => useGrafikUi.getState().setTab(p.id)}>
               {p.label}
@@ -57,12 +57,12 @@ export default function FactoryApp() {
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
           <button type="button" className="gk-link" onClick={() => useGrafik.getState().clearError()}>
-            OK
+            კარგი
           </button>
         </p>
       )}
       {!s ? (
-        <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <Loader2 size={18} className="gk-spin" />}</p>
+        <p className="gk-wait">{status === 'offline' ? 'სერვერთან კავშირი არ არის. ცოტა ხანში ისევ ვცდი…' : <Loader2 size={18} className="gk-spin" />}</p>
       ) : page === 'calendar' ? (
         <main className="fx-page">
           <CalendarScreen />
@@ -77,7 +77,7 @@ export default function FactoryApp() {
         </main>
       ) : (
         <main className="fx-today">
-          <section className="fx-world" aria-label="3D view of the plant">
+          <section className="fx-world" aria-label="საწარმოს 3D ხედი">
             <Plant3D />
           </section>
           <section className="fx-list">
@@ -119,16 +119,16 @@ function Tasks() {
   const lastReason = (p: GrafikProject): string | null => {
     for (const d of [...s.days].reverse()) {
       const miss = d.items.find((i) => i.project === p.id && i.done < i.planned);
-      if (miss) return `${formatDate(d.date)}: ${REASONS[(miss.reason ?? 'other') as MissReason]}`;
+      if (miss) return `${formatKa(d.date)}: ${REASONS[(miss.reason ?? 'other') as MissReason]}`;
     }
     return null;
   };
   return (
     <div className="gk-screen fx-tasks">
       <div className="fx-tasks-head">
-        <h2>Tasks</h2>
+        <h2>დავალებები</h2>
         <button type="button" className="ui-btn ui-btn-primary" onClick={() => useGrafikUi.getState().setDialog({ kind: 'add' })}>
-          New task
+          ახალი დავალება
         </button>
       </div>
       {s.projects.map((p) => {
@@ -150,12 +150,12 @@ function Tasks() {
                 {formatN(made)} / {formatN(total)}
               </span>
               <label>
-                Due{' '}
+                ვადა{' '}
                 <input type="date" value={p.due ?? ''} onChange={(e) => void useGrafik.getState().add([{ type: 'grafik.due', data: { id: p.id, due: e.target.value || null } }])} />
               </label>
-              {finish && <span>Finishes {formatDate(finish)}</span>}
+              {finish && <span>მორჩება {formatKa(finish)}</span>}
             </div>
-            {why && <p className="fx-why">Last delay: {why}</p>}
+            {why && <p className="fx-why">ბოლო შეფერხება: {why}</p>}
           </article>
         );
       })}

@@ -204,7 +204,7 @@ export function planDaily(plant: DailyPlant, projects: readonly DailyProject[], 
   return { from: opts.from, days, projects: outcome, order: order.map((p) => p.id), busyUntil };
 }
 
-/** Working days a type needs for `n` pieces at `perDay` (100 Fachwerk at 4 a day: 25). */
+/** Working days a type needs for `n` pieces at `perDay` (100 ფახვერკი at 4 a day: 25). */
 export const workdaysFor = (n: number, perDay: number) => (perDay > 0 ? Math.ceil(n / perDay) : Infinity);
 
 /** One day of a plan (an empty working or off day if the plan has nothing there). */

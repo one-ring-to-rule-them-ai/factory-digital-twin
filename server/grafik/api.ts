@@ -1,5 +1,5 @@
 /**
- * The plant calendar's HTTP API, under /api/company/grafik:
+ * The plant calendar's HTTP API (გეგმა-გრაფიკი), under /api/company/grafik:
  *
  *   GET  /grafik?have=<lastEventId>     the state ({ same: true } if nothing changed since)
  *   POST /grafik/events { who, events }  add events the app may add (plant, project, removed, due, day, extra)
@@ -11,7 +11,7 @@
  */
 import type http from 'node:http';
 import { z } from 'zod';
-import { TYPE_IDS, defaultPlant, typeById, typeFromWord } from '@/data/realPlant';
+import { TYPE_IDS, defaultPlant, typeById } from '@/data/realPlant';
 import {
   cleanLine,
   grafikPlan,
@@ -33,7 +33,6 @@ import { readQueue } from './queue';
 import { buildableProject, buildableProjects, castOrder } from './buildable';
 import { STEPS, sequenceOf } from '@/grafik/sequence';
 import { calendarXlsx } from './export';
-import { nameKey } from '@/grafik/words';
 
 export class GrafikError extends Error {
   constructor(
@@ -115,9 +114,9 @@ export type ClientGrafikType = keyof typeof CLIENT;
 export function checkGrafikEvent(e: unknown): NewGrafikEvent {
   const ev = e as { type?: unknown; data?: unknown; why?: unknown };
   const schema = typeof ev?.type === 'string' ? CLIENT[ev.type as ClientGrafikType] : undefined;
-  if (!schema) throw new GrafikError(400, `This kind of change is not allowed: ${String(ev?.type)}`);
+  if (!schema) throw new GrafikError(400, `ამ ტიპის ცვლილება არ შეიძლება: ${String(ev?.type)}`);
   const r = schema.safeParse(ev.data);
-  if (!r.success) throw new GrafikError(400, `Bad data (${ev.type}): ${r.error.issues[0]?.path.join('.')} ${r.error.issues[0]?.message}`);
+  if (!r.success) throw new GrafikError(400, `არასწორი მონაცემები (${ev.type}): ${r.error.issues[0]?.path.join('.')} ${r.error.issues[0]?.message}`);
   const why = typeof ev.why === 'string' && ev.why.trim() ? ev.why.slice(0, 500) : undefined;
   return { type: ev.type as ClientGrafikType, data: r.data, ...(why ? { why } : {}) } as NewGrafikEvent;
 }
@@ -182,13 +181,13 @@ interface ImportBody {
 export async function importFile(store: CompanyStore, body: ImportBody, who: string) {
   ensureStarted(store);
   const kind = body.kind === 'queue' ? 'queue' : 'journal';
-  const file = typeof body.file === 'string' ? body.file.slice(0, 120) : kind === 'journal' ? 'journal.xlsx' : 'quantities.xlsx';
-  if (typeof body.data !== 'string' || !body.data) throw new GrafikError(400, 'The file is empty');
+  const file = typeof body.file === 'string' ? body.file.slice(0, 120) : kind === 'journal' ? 'ჩასხმები.xlsx' : 'რაოდენობები.xlsx';
+  if (typeof body.data !== 'string' || !body.data) throw new GrafikError(400, 'ფაილი ცარიელია');
   let sheets;
   try {
     sheets = await readSheets(Buffer.from(body.data, 'base64'));
   } catch {
-    throw new GrafikError(400, 'Could not read this Excel file (.xlsx).');
+    throw new GrafikError(400, 'ეს Excel-ის ფაილი (.xlsx) ვერ წავიკითხე.');
   }
   const s = store.grafik();
   const taken = s.projects.map((p) => p.id);
@@ -242,12 +241,11 @@ export async function importFile(store: CompanyStore, body: ImportBody, who: str
     throw new GrafikError(400, (err as Error).message);
   }
   // A project of the same name is offered as "add to it": the journal's ფონიჭალა is ფონიჭალა I
-  // (the first of that name); ფონიჭალა II is another building. The file's names are Georgian, a
-  // Buildable project's are English (nameKey: ფონიჭალა is Ponichala).
+  // (the first of that name); ფონიჭალა II is another building.
   const match = (name: string) => {
     const n = name.toLowerCase().trim();
     const first = n.replace(/\s+(i|1)$/i, '').trim();
-    return s.projects.find((p) => nameKey(p.name) === nameKey(n) || (first !== n && nameKey(p.name) === nameKey(first)))?.id ?? null;
+    return s.projects.find((p) => p.name.toLowerCase() === n || (first !== n && p.name.toLowerCase() === first))?.id ?? null;
   };
   const found = q.projects.map((p) => ({ name: p.name, total: totalOf(p), lines: p.lines, match: match(p.name) }));
   const preview = {
@@ -293,20 +291,20 @@ export function buildableInput(s: GrafikState, id: string, due: string | null, i
   const pid0 = into ?? s.projects.find((p) => p.ref === id)?.id;
   // In the order its site goes up (as set for it, or the usual one).
   const b = buildableProject(id, pid0 ? sequenceOf(s, pid0) : undefined);
-  if (!b) throw new GrafikError(404, `No such project in Buildable: ${id}`);
+  if (!b) throw new GrafikError(404, `Buildable-ში ასეთი პროექტი არ არის: ${id}`);
   const pid = pid0 ?? projectId(b.name, s.projects.map((p) => p.id));
   return { id: pid, name: b.name, due, color: s.projects.find((p) => p.id === pid)?.color ?? nextColor(s.projects), source: 'buildable', ref: id, lines: b.lines };
 }
 
-/** "Column:24,Truss:29,Column 60x60:8" (a door's --rows) as lines. The old Georgian type words work too. */
+/** "სვეტი:24,ფერმა:29,სვეტი 60x60:8" (a door's --rows) as lines. */
 export function rowsArg(text: string): ProjectInput['lines'] {
   const out: ProjectInput['lines'] = [];
   for (const part of text.split(/[,;]+/)) {
     const m = /^\s*([^:=]+?)\s*[:=]\s*(\d+)\s*$/.exec(part);
-    if (!m) throw new GrafikError(400, `Not understood: "${part.trim()}" (like this: Column:24,Truss:29)`);
+    if (!m) throw new GrafikError(400, `ვერ გავიგე: „${part.trim()}“ (ასე: სვეტი:24,ფერმა:29)`);
     const [name, size = ''] = m[1]!.split(/\s+(?=\d)/);
-    const t = typeFromWord(name);
-    if (!t) throw new GrafikError(400, `Unknown type: "${name}" (${TYPE_IDS.map((id) => typeById[id].name).join(', ')})`);
+    const t = TYPE_IDS.find((id) => typeById[id].name === name!.trim() || id === name!.trim().toLowerCase());
+    if (!t) throw new GrafikError(400, `ასეთი ტიპი არ ვიცით: „${name}“ (${TYPE_IDS.map((id) => typeById[id].name).join(', ')})`);
     const n = Number(m[2]);
     const l = cleanLine({ type: t, mark: size, total: n, left: n });
     if (l && n > 0) out.push(l);
@@ -318,7 +316,7 @@ async function readJson(req: http.IncomingMessage, max: number): Promise<Record<
   let body = '';
   for await (const c of req) {
     body += c;
-    if (body.length > max) throw new GrafikError(413, 'The file is too large');
+    if (body.length > max) throw new GrafikError(413, 'ფაილი ძალიან დიდია');
   }
   if (!body) return {};
   try {
@@ -384,7 +382,7 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         const buf = await calendarXlsx(s, grafikPlan(s));
         res.writeHead(200, {
           'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'content-disposition': `attachment; filename="plant-calendar-${s.today}.xlsx"`,
+          'content-disposition': `attachment; filename="gegma-grafiki-${s.today}.xlsx"; filename*=UTF-8''${encodeURIComponent(`გეგმა-გრაფიკი ${s.today}.xlsx`)}`,
           'cache-control': 'no-store',
         });
         res.end(buf);

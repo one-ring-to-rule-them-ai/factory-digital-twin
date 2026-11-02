@@ -75,7 +75,7 @@ export default function GrafikMap({ flows }: { flows: Flows }) {
 
   const pins = useMemo<Pin[]>(
     () => [
-      { id: 'plant', kind: 'plant', name: 'Factory', color: '#3b3833', at: PLANT },
+      { id: 'plant', kind: 'plant', name: 'ქარხანა', color: '#3b3833', at: PLANT },
       ...projects.filter((p) => p.ref).map((p, i): Pin => ({ id: p.id, kind: 'site', name: p.name, color: p.color, at: placeOf(p.ref, i) })),
     ],
     [projects],
@@ -176,7 +176,7 @@ export default function GrafikMap({ flows }: { flows: Flows }) {
     <div className={clsx('gk-map', flying && 'is-flying')}>
       <div ref={box} className="map-canvas" />
       {ready && pins.map((p) => <MapPin key={p.id} map={mapRef.current!} pin={p} flows={flows} onOpen={() => open(p)} />)}
-      <span className="gk-map-note">Locations are approximate</span>
+      <span className="gk-map-note">ადგილები დაახლოებითია</span>
     </div>
   );
 }
@@ -209,16 +209,16 @@ function PlantBody({ flows, k }: { flows: Flows; k: number }) {
     <>
       <span className="map-pin-title">
         <Factory size={14} />
-        <b>Factory</b>
+        <b>ქარხანა</b>
       </span>
       <span className="gk-pin-stats">
         <span>
           <b>{formatN(cast)}</b>
-          <small>Cast</small>
+          <small>ჩამოისხა</small>
         </span>
         <span>
           <b>{formatN(yard)}</b>
-          <small>In yard</small>
+          <small>ეზოში</small>
         </span>
       </span>
     </>
@@ -235,7 +235,7 @@ function SiteBody({ pin, flows, k }: { pin: Pin; flows: Flows; k: number }) {
       <span className="map-pin-title">
         <Building2 size={14} />
         <b>{pin.name}</b>
-        <small>{km(PLANT, pin.at).toFixed(0)} km</small>
+        <small>{km(PLANT, pin.at).toFixed(0)} კმ</small>
       </span>
       <span className="map-pin-bar">
         <i style={{ width: `${pct}%`, background: darker(pin.color) }} />
@@ -243,11 +243,11 @@ function SiteBody({ pin, flows, k }: { pin: Pin; flows: Flows; k: number }) {
       <span className="gk-pin-stats">
         <span>
           <b>{pct}%</b>
-          <small>Built</small>
+          <small>აშენდა</small>
         </span>
         <span>
           <b>{formatN(t?.waiting ?? 0)}</b>
-          <small>Waiting</small>
+          <small>ელოდება</small>
         </span>
       </span>
     </>

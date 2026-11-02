@@ -13,7 +13,7 @@ describe('the real plant', () => {
     expect(p.rates.wall).toBe(0);
   });
 
-  it('works out the questionnaire example: 100 Fachwerk at 4 a day are 25 working days', () => {
+  it('works out the questionnaire example: 100 ფახვერკი at 4 a day are 25 working days', () => {
     expect(workdaysFor(100, 4)).toBe(25);
     // With three days off in between, 28 calendar days (their example)...
     const r = planDaily(plant({ fachwerk: 4 }, []), [project('a', [{ type: 'fachwerk', mark: 'FK', left: 100 }])], {
@@ -112,7 +112,7 @@ describe('the daily calculator', () => {
   });
 
   // The plant's own plan (files/KMC გეგმა გრაფიკი გაერთიანებულლი.xlsx), KMC: the same arithmetic
-  // gives the same dates. Their paces there: purlins 12, trusses 1, Fachwerk 4 every other day,
+  // gives the same dates. Their paces there: purlins 12, trusses 1, ფახვერკი 4 every other day,
   // footings 2 on weekdays only.
   it('gives the dates of the plant\'s own KMC plan from its starts and paces', () => {
     const one = (type: 'purlin' | 'truss' | 'fachwerk' | 'socket', n: number, perDay: number, from: string, off = [0]) =>

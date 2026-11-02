@@ -20,7 +20,7 @@ const nikoraLines = () => buildableProject('nikora')!.lines;
 function state(extra: GrafikEvent[] = []): GrafikState {
   return buildGrafik([
     ev('grafik.started', { mode: 'zero', date: '2026-10-30' }),
-    ev('grafik.project', { id: 'nikora', name: 'Nikora', due: '2027-07-01', color: '#A9D08E', source: 'buildable', ref: 'nikora', lines: nikoraLines() }),
+    ev('grafik.project', { id: 'nikora', name: 'ნიკორა', due: '2027-07-01', color: '#A9D08E', source: 'buildable', ref: 'nikora', lines: nikoraLines() }),
     ev('grafik.project', { id: 'kmc', name: 'KMC', due: '2026-11-30', color: '#9BC2E6', source: 'manual', lines: [{ type: 'column', mark: '60x60', total: 24, left: 24 }, { type: 'purlin', mark: '', total: 120, left: 120 }, { type: 'socket', mark: '', total: 12, left: 12 }] }),
     ...extra,
   ]);
@@ -59,7 +59,7 @@ describe('the 3D flow: the calendar, day by day', () => {
       for (const c of f.casts[k]!) perMold.set(c.mold, (perMold.get(c.mold) ?? 0) + 1);
       for (const [id, n] of perMold) expect(n).toBeLessThanOrEqual(f.molds.find((m) => m.id === id)!.slots);
     }
-    expect(f.warnings.filter((w) => w.text.includes('mold'))).toEqual([]);
+    expect(f.warnings.filter((w) => w.text.includes('ყალიბი'))).toEqual([]);
   });
 
   it("casts each of Nikora's pieces once, the ones the site needs first first", () => {
@@ -117,9 +117,9 @@ describe('the 3D flow: the calendar, day by day', () => {
   it('says when a mold is missing for what the calendar casts', () => {
     const more = state([ev('grafik.plant', { rates: { ...s.plant.rates, column: 13 }, offDays: [0] })]);
     const g = run(more);
-    expect(g.warnings.some((w) => w.text.includes('not enough molds'))).toBe(true);
+    expect(g.warnings.some((w) => w.text.includes('ყალიბი არ ჰყოფნის'))).toBe(true);
     const fewer = state([ev('grafik.setup', { molds: { truss: { count: 0, slots: 1 } } })]);
-    expect(run(fewer).warnings.some((w) => w.text.includes('Truss') && w.text.includes('no mold'))).toBe(true);
+    expect(run(fewer).warnings.some((w) => w.text.includes('ფერმა') && w.text.includes('ყალიბი არ არის'))).toBe(true);
   });
 
   it('takes the assumptions changed in the app', () => {
@@ -171,7 +171,7 @@ it('a site set to go up step by step from the far end: all footings first, the f
   expect(lines[0]!.type).toBe('socket');
   const s = buildGrafik([
     { id: 1, at: '', type: 'grafik.started', data: { mode: 'zero', date: '2026-10-30' }, who: 't' },
-    { id: 2, at: '', type: 'grafik.project', data: { id: 'nikora', name: 'Nikora', due: null, color: '#9BC2E6', source: 'buildable', ref: 'nikora', lines: buildableProject('nikora')!.lines }, who: 't' },
+    { id: 2, at: '', type: 'grafik.project', data: { id: 'nikora', name: 'ნიკორა', due: null, color: '#9BC2E6', source: 'buildable', ref: 'nikora', lines: buildableProject('nikora')!.lines }, who: 't' },
     { id: 3, at: '', type: 'grafik.sequence', data: { project: 'nikora', seq, lines: lines.map(({ left: _l, ...l }) => l) }, who: 't' },
   ] as GrafikEvent[]);
   expect(s.sequences.nikora).toEqual(seq);
@@ -191,7 +191,7 @@ it('the plant casts the project set first by hand first, whatever the dates', ()
 });
 
 it("starts the site from what it reported: the pieces up stay up, the held ones go up first", () => {
-  const f = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 40, missed: 2, reason: 'Wind' })]));
+  const f = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 40, missed: 2, reason: 'ქარი' })]));
   const sf = f.site!;
   const before = sf.plant.filter((x, i) => x && sf.before[i]).length;
   expect(before).toBe(40);
@@ -203,7 +203,7 @@ it("starts the site from what it reported: the pieces up stay up, the held ones 
 
 it('a bad day on site never brings the end nearer: the calendar still casts as it did, the rest keep their days', () => {
   const was = run(state());
-  const now = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 6, missed: 2, reason: 'Wind' })]));
+  const now = run(state([ev('grafik.siteDay', { project: 'nikora', date: '2026-10-30', up: 6, missed: 2, reason: 'ქარი' })]));
   const a = was.site!;
   const b = now.site!;
   let moved = 0;
@@ -213,7 +213,7 @@ it('a bad day on site never brings the end nearer: the calendar still casts as i
 });
 
 it('sites share one fleet: together they never send more trips a day than the trucks can make', () => {
-  const s = state([ev('grafik.project', { id: 'nikora2', name: 'Nikora 2', due: '2027-09-01', color: '#FFD966', source: 'buildable', ref: 'nikora', lines: nikoraLines() })]);
+  const s = state([ev('grafik.project', { id: 'nikora2', name: 'ნიკორა 2', due: '2027-09-01', color: '#FFD966', source: 'buildable', ref: 'nikora', lines: nikoraLines() })]);
   const def2 = buildSiteFrom('nikora', nikora, { projectId: 'nikora2' });
   const flows = buildFlows(s, grafikPlan(s), setupOf(s.setup), [
     { project: 'nikora', def, data: nikora },

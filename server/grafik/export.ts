@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs';
 import { typeName, TYPE_IDS, type TypeId } from '@/data/realPlant';
 import { addDays, isOff, type DailyPlan } from '@/plan/daily';
 import type { GrafikState } from '@/grafik/model';
-import { formatDate, lateWords } from '@/grafik/words';
+import { formatKa } from '@/grafik/words';
 
 const argb = (hex: string) => `FF${hex.replace('#', '').toUpperCase()}`;
 const solid = (hex: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: argb(hex) } });
@@ -36,19 +36,19 @@ export async function calendarXlsx(s: GrafikState, plan: DailyPlan, opts: { to?:
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Pourline';
-  const ws = wb.addWorksheet('Plant calendar', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToHeight: 0 } });
+  const ws = wb.addWorksheet('გეგმა-გრაფიკი', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToHeight: 0 } });
   ws.getColumn(1).width = 16;
   ws.getColumn(2).width = 11;
   for (let k = 0; k < days.length; k++) ws.getColumn(3 + k).width = 7;
 
-  ws.getCell(1, 1).value = 'Plant calendar';
+  ws.getCell(1, 1).value = 'გეგმა-გრაფიკი';
   ws.getCell(1, 1).font = { bold: true, size: 14 };
-  ws.getCell(1, 3).value = `${formatDate(from, { year: true })} – ${formatDate(to, { year: true })} · Pourline`;
+  ws.getCell(1, 3).value = `${formatKa(from, { year: true })} – ${formatKa(to, { year: true })} · Pourline`;
   ws.getCell(1, 3).font = { color: { argb: 'FF595959' } };
 
   const head = ws.getRow(3);
-  head.getCell(1).value = 'Type';
-  head.getCell(2).value = 'Quantity';
+  head.getCell(1).value = 'ტიპი';
+  head.getCell(2).value = 'რაოდენობა';
   days.forEach((d, k) => {
     const c = head.getCell(3 + k);
     c.value = dateValue(d);
@@ -101,7 +101,7 @@ export async function calendarXlsx(s: GrafikState, plan: DailyPlan, opts: { to?:
 
   // The projects: colour, finish, customer's date.
   r += 1;
-  ws.getCell(r, 1).value = 'Projects';
+  ws.getCell(r, 1).value = 'პროექტები';
   ws.getCell(r, 1).font = { bold: true };
   r++;
   for (const id of plan.order) {
@@ -110,10 +110,10 @@ export async function calendarXlsx(s: GrafikState, plan: DailyPlan, opts: { to?:
     if (!p || !o) continue;
     ws.getCell(r, 1).fill = solid(p.color);
     ws.getCell(r, 1).value = p.name;
-    ws.getCell(r, 2).value = o.finish ? `Finishes ${formatDate(o.finish, { year: true })}` : 'Will not finish: no pace';
+    ws.getCell(r, 2).value = o.finish ? `მორჩება ${formatKa(o.finish, { year: true })}` : 'ვერ მორჩება: ტემპი აკლია';
     ws.getCell(r, 2).alignment = { horizontal: 'left' };
     ws.mergeCells(r, 2, r, 6);
-    ws.getCell(r, 7).value = p.due ? `Due ${formatDate(p.due, { year: true })}${o.late ? ` · ${lateWords(o.late)}` : ''}` : 'No due date';
+    ws.getCell(r, 7).value = p.due ? `ვადა ${formatKa(p.due, { year: true })}${o.late ? ` · ${o.late} დღით გვიან` : ''}` : 'ვადა არ არის';
     if (o.late) ws.getCell(r, 7).font = { color: { argb: 'FFC00000' }, bold: true };
     r++;
   }
@@ -130,8 +130,8 @@ export async function calendarXlsx(s: GrafikState, plan: DailyPlan, opts: { to?:
     ws.getCell(rr, c0).value = p.name;
     ws.getCell(rr, c0).fill = solid(p.color);
     ws.getCell(rr, c0).font = { bold: true };
-    ws.getCell(rr, c0 + 1).value = 'Start';
-    ws.getCell(rr, c0 + 2).value = 'Finish';
+    ws.getCell(rr, c0 + 1).value = 'დაწყება';
+    ws.getCell(rr, c0 + 2).value = 'დასრულება';
     rr++;
     for (const t of TYPE_IDS) {
       const span = o.byType[t];

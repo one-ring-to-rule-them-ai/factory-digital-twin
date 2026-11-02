@@ -3,7 +3,7 @@
  * day's casts in their molds, the yard) or a site (the building going up in a valid order, its
  * crane and trucks). The one clock (time.ts) moves every place together. The making is exactly the
  * calendar's (flow.ts); what we assume (the molds their layout does not have, the trucks, the
- * crane) is marked "guess".
+ * crane) is marked "ვარაუდი".
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -18,7 +18,7 @@ import { loftGeometry } from '@/scene/loft';
 import type { Flow, HallMold, SiteInput } from './flow';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
-import { formatDate, formatN } from './words';
+import { formatKa, formatN } from './words';
 import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
@@ -93,7 +93,7 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
   if (place === 'site' && !one)
     return (
       <div className="gk-world">
-        <p className="gk-world-note gk-world-empty">No site yet</p>
+        <p className="gk-world-note gk-world-empty">ობიექტი ჯერ არ არის</p>
       </div>
     );
 
@@ -109,24 +109,24 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
         </Canvas>
         <div className="gk-world-top">
           <div className="gk-world-date">
-            <b>{formatDate(date, { weekday: true, long: true, year: true })}</b>
+            <b>{formatKa(date, { weekday: true, long: true, year: true })}</b>
           </div>
           <div className="gk-world-stats">
             {view === 'factory' ? (
               <>
                 <span>
-                  <small>Cast today</small>
+                  <small>დღეს ჩამოისხა</small>
                   <b>{formatN(t.cast)}</b>
                 </span>
                 <span>
-                  <small>In yard</small>
+                  <small>ეზოში</small>
                   <b>{formatN(yard)}</b>
                 </span>
               </>
             ) : (
               <>
                 <span className="is-big">
-                  <small>Installed</small>
+                  <small>აწყობილია</small>
                   <b>
                     {formatN(t.installed)} <em>/ {formatN(plantPieces)}</em>
                   </b>
@@ -135,11 +135,11 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
                   </i>
                 </span>
                 <span>
-                  <small>Waiting for crane</small>
+                  <small>ელოდება ამწეს</small>
                   <b>{formatN(t.waiting)}</b>
                 </span>
                 <span>
-                  <small>By truck today</small>
+                  <small>მანქანით დღეს</small>
                   <b>{formatN(t.shipped)}</b>
                 </span>
               </>
@@ -159,7 +159,7 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
 function Zones({ site, flow, k }: { site: SiteInput; flow: Flow; k: number }) {
   const seq = useGrafik((x) => (x.state ? sequenceOf(x.state, site.project) : null));
   const zones = useMemo(() => (seq ? siteZones(site.def, flow.site!, seq) : []), [site, flow, seq]);
-  const day = (i: number) => (i >= 0 ? formatDate(flow.dates[i]!) : '—');
+  const day = (i: number) => (i >= 0 ? formatKa(flow.dates[i]!) : '—');
   return (
     <div className="gk-zones">
       {zones.map((z) => {
@@ -247,7 +247,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
             <FloorMarks w={PLANT_W} l={HALL_L} />
           </group>
           <RebarShop area={WORK_ZONE} />
-          <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="Concrete factory" width={34} />
+          <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="ბეტონის ქარხანა" width={34} />
           <CastWorkers flow={flow} k={k} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
           <ParkedTrucks at={[-HALL_W / 2 - 22, YARD_AREA.z0 + 6]} n={3} />
@@ -340,7 +340,7 @@ function Hall({ labels }: { labels: boolean }) {
         })}
       {labels && (
         <Html position={[0, 10, -HALL_L / 2 - 2]} center className="gk-3d-tag is-big" zIndexRange={[5, 0]}>
-          Hall {HALL_W} × {HALL_L} m (their layout)
+          საამქრო {HALL_W} × {HALL_L} მ (მათი განლაგება)
         </Html>
       )}
     </group>
@@ -428,7 +428,7 @@ function Molds({ molds, labels }: { molds: HallMold[]; labels: boolean }) {
           const z = xs.reduce((a, v) => a + v[2], 0) / xs.length;
           return (
             <Html key={t} position={[x, 2, z]} className="gk-3d-tag is-assumed" zIndexRange={[5, 0]}>
-              {typeName(t)} · guess
+              {typeName(t)} · ვარაუდი
             </Html>
           );
         })}
@@ -536,7 +536,7 @@ function Yard({ flow, site, k, p, colors, names, labels }: { flow: Flow; site: S
       <instancedMesh ref={mesh} args={[boxGeo, solidMat, MAX_YARD]} frustumCulled={false} />
       {labels && (
         <Html position={[cx, 6, S(0, YARD.y1)[2] - 2]} center className="gk-3d-tag is-big" zIndexRange={[5, 0]}>
-          Yard{text ? `: ${text}` : ': empty'}
+          ეზო{text ? `: ${text}` : ': ცარიელია'}
         </Html>
       )}
     </group>
@@ -610,7 +610,7 @@ function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInp
             {labels && (
               <Html position={[0, 7, 0]} center className="gk-3d-tag" zIndexRange={[5, 0]}>
                 🚚 {t.truck + 1}
-                {go ? ` · ${t.pieces.length} pcs · ${t.tonnes} t` : ''}
+                {go ? ` · ${t.pieces.length} ელ. · ${t.tonnes} ტ` : ''}
               </Html>
             )}
           </group>

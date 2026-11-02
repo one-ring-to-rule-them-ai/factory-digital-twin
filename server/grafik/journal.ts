@@ -87,14 +87,14 @@ export function readJournal(sheet: Sheet, opts: { file: string; today: string })
   const rows = sheet.rows;
   // The header row has "დარჩენილი" (left) and "მზა" (made).
   const hr = rows.findIndex((r) => r.some((v) => cellText(v) === 'დარჩენილი'));
-  if (hr < 0) throw new Error('This does not look like the journal: column "დარჩენილი" not found.');
+  if (hr < 0) throw new Error('ეს ჟურნალი არ ჩანს: სვეტი „დარჩენილი“ ვერ ვიპოვე.');
   const header = rows[hr]!;
   const leftCol = header.findIndex((v) => cellText(v) === 'დარჩენილი');
   const madeCol = header.findIndex((v) => cellText(v) === 'მზა');
   const totalCol = leftCol - 1;
   const markCol = totalCol - 1;
   const sizeCol = markCol - 1;
-  if (sizeCol < 0) throw new Error('The journal\'s columns are not as expected (A size, B mark, C total, D დარჩენილი, E მზა).');
+  if (sizeCol < 0) throw new Error('ჟურნალის სვეტები ისე არ არის, როგორც ველოდით (A ზომა, B მარკა, C სულ, D დარჩენილი, E მზა).');
   const firstDay = Math.max(leftCol, madeCol) + 1;
   const width = Math.max(...rows.map((r) => r.length));
   const dates = dayColumns(Array.from({ length: width - firstDay }, (_, k) => header[firstDay + k]), opts.today);
@@ -114,12 +114,12 @@ export function readJournal(sheet: Sheet, opts: { file: string; today: string })
     const mark = cellText(row[markCol]);
     if (!mark) continue;
     if (!cur) {
-      problems.push(`Row ${r + 1}: ${mark} — no project name`);
+      problems.push(`სტრიქონი ${r + 1}: ${mark} — პროექტის სახელის გარეშე`);
       continue;
     }
     const type = typeOfMark(mark, isName(a) ? null : (a as string | number | null));
     if (!type) {
-      problems.push(`${cur.name}, row ${r + 1}: "${mark}" — type not understood`);
+      problems.push(`${cur.name}, სტრიქონი ${r + 1}: „${mark}“ — ტიპი ვერ გავიგე`);
       cur.made += Math.max(0, Math.round(cellNumber(row[madeCol]) ?? 0));
       continue;
     }

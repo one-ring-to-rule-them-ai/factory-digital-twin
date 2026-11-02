@@ -14,7 +14,7 @@ export type TypeId = 'socket' | 'column' | 'truss' | 'gutter' | 'purlin' | 'fach
 
 export interface ElementType {
   id: TypeId;
-  /** Its name. */
+  /** The plant's word for it. */
   name: string;
   /** Pieces a day (24 h) by default; null when the plant has not said. */
   perDay: number | null;
@@ -24,17 +24,17 @@ export interface ElementType {
 
 /** In the order the plant's own calendar lists them. */
 export const ELEMENT_TYPES: readonly ElementType[] = [
-  { id: 'socket', name: 'Socket', perDay: 3, inPlant: true },
-  { id: 'column', name: 'Column', perDay: 3, inPlant: true },
-  { id: 'truss', name: 'Truss', perDay: 2, inPlant: true },
-  { id: 'gutter', name: 'Gutter', perDay: 2, inPlant: true },
-  { id: 'purlin', name: 'Purlin', perDay: 12, inPlant: true },
-  { id: 'fachwerk', name: 'Fachwerk', perDay: 4, inPlant: true },
+  { id: 'socket', name: 'სოკეტი', perDay: 3, inPlant: true },
+  { id: 'column', name: 'სვეტი', perDay: 3, inPlant: true },
+  { id: 'truss', name: 'ფერმა', perDay: 2, inPlant: true },
+  { id: 'gutter', name: 'წყალმიმღები', perDay: 2, inPlant: true },
+  { id: 'purlin', name: 'გრძივი', perDay: 12, inPlant: true },
+  { id: 'fachwerk', name: 'ფახვერკი', perDay: 4, inPlant: true },
   // Not in the questionnaire: the journal shows about one a day on the days they cast beams.
-  { id: 'beam', name: 'Beam', perDay: null, inPlant: true },
+  { id: 'beam', name: 'კოჭი', perDay: null, inPlant: true },
   { id: 'tt', name: 'TT', perDay: 2, inPlant: true },
-  { id: 'slab', name: 'Slab', perDay: null, inPlant: true },
-  { id: 'wall', name: 'Wall', perDay: null, inPlant: false },
+  { id: 'slab', name: 'ფილა', perDay: null, inPlant: true },
+  { id: 'wall', name: 'კედელი', perDay: null, inPlant: false },
 ];
 
 export const TYPE_IDS: readonly TypeId[] = ELEMENT_TYPES.map((t) => t.id);
@@ -42,37 +42,18 @@ export const typeById = Object.fromEntries(ELEMENT_TYPES.map((t) => [t.id, t])) 
 export const typeName = (id: TypeId) => typeById[id]?.name ?? id;
 export const isTypeId = (s: unknown): s is TypeId => typeof s === 'string' && (TYPE_IDS as readonly string[]).includes(s);
 
-/** The types' old Georgian words, still accepted from people. */
-const TYPE_ALIASES = new Map<string, TypeId>([
-  ['სოკეტი', 'socket'],
-  ['სვეტი', 'column'],
-  ['ფერმა', 'truss'],
-  ['წყალმიმღები', 'gutter'],
-  ['გრძივი', 'purlin'],
-  ['ფახვერკი', 'fachwerk'],
-  ['კოჭი', 'beam'],
-  ['ფილა', 'slab'],
-  ['კედელი', 'wall'],
-]);
-
-/** A type from its id, its name or its old Georgian word. */
-export function typeFromWord(word: string | undefined): TypeId | null {
-  const w = (word ?? '').trim().toLowerCase();
-  return TYPE_IDS.find((id) => id === w || typeById[id].name.toLowerCase() === w) ?? TYPE_ALIASES.get(w) ?? null;
-}
-
 /**
  * The paces in the plant's own plan for KMC (files/KMC გეგმა გრაფიკი გაერთიანებულლი.xlsx): footings
  * 2 a day (weekdays), columns 1 a day of each size (two sizes at once), trusses and gutters 1,
- * purlins 12, Fachwerk 4 every other day. Slower than the questionnaire: shown next to it.
+ * purlins 12, ფახვერკი 4 every other day. Slower than the questionnaire: shown next to it.
  */
 export const OWN_PLAN_PACE: Partial<Record<TypeId, { perDay: number; note?: string }>> = {
   socket: { perDay: 2 },
-  column: { perDay: 2, note: '1 per size' },
+  column: { perDay: 2, note: '1 თითო ზომაზე' },
   truss: { perDay: 1 },
   gutter: { perDay: 1 },
   purlin: { perDay: 12 },
-  fachwerk: { perDay: 2, note: '4 every other day' },
+  fachwerk: { perDay: 2, note: '4 ყოველ მეორე დღეს' },
 };
 
 /** The pace used when the plant has not given one (asked in the app with a "?"). */
@@ -102,8 +83,8 @@ const norm = (s: string) => s.trim().toUpperCase().replace(/\s+/g, ' ');
 
 /**
  * The type of a row in the plant's journal (ჩასხმები.xlsx), from its mark (column B) and size
- * or length (column A). Marks: RT Truss, C Column, GT Gutter, P Purlin, FK / PBFK / FCK /
- * C.FK / FC Fachwerk, TT, BB / B / BI / BR / RB Beam; a footing is written by its size (135x135)
+ * or length (column A). Marks: RT ფერმა, C სვეტი, GT წყალმიმღები, P გრძივი, FK / PBFK / FCK /
+ * C.FK / FC ფახვერკი, TT, BB / B / BI / BR / RB კოჭი; a footing is written by its size (135x135)
  * or as F1 / S1. Null when the mark says nothing we know.
  */
 export function typeOfMark(mark: string, size?: string | number | null): TypeId | null {

@@ -28,9 +28,9 @@ import './grafik.css';
 const World3D = lazy(() => import('./World3D'));
 
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
-  { id: 'map', label: 'Map', icon: MapIcon },
-  { id: 'factory', label: 'Factory', icon: Factory },
-  { id: 'site', label: 'Sites', icon: Building2 },
+  { id: 'map', label: 'რუკა', icon: MapIcon },
+  { id: 'factory', label: 'საწარმო', icon: Factory },
+  { id: 'site', label: 'ობიექტები', icon: Building2 },
 ];
 
 function Mark({ size = 26 }: { size?: number }) {
@@ -71,7 +71,7 @@ export default function GrafikView() {
     };
   }, []);
   return (
-    <div className={clsx('gk-layer', chat && 'has-chat')}>
+    <div className={clsx('gk-layer', chat && 'has-chat')} lang="ka">
       <Top />
       <Body />
       <Dialog />
@@ -89,7 +89,7 @@ function Top() {
         <Mark />
         <b>Pourline</b>
       </div>
-      <nav className="gk-tabs gk-seg" aria-label="Screens">
+      <nav className="gk-tabs gk-seg" aria-label="ეკრანები">
         {TABS.map((t) => (
           <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => (t.id === 'site' && ui.setFocus(null), ui.setTab(t.id))}>
             <t.icon size={15} />
@@ -99,10 +99,10 @@ function Top() {
       </nav>
       <Views />
       <span className="gk-spacer" />
-      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="All projects and days will be deleted">
-        <RotateCcw size={15} /> Start over
+      <button type="button" className="ui-btn" onClick={() => ui.setDialog({ kind: 'start' })} title="ყველა პროექტი და დღე წაიშლება">
+        <RotateCcw size={15} /> თავიდან
       </button>
-      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="Projects and plant figures" aria-label="Settings">
+      <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'map' : 'plant')} title="პროექტები და ქარხნის ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
       </button>
       {!chat && (
@@ -168,7 +168,7 @@ function Body() {
   if (!s)
     return (
       <main className="gk-body">
-        <p className="gk-wait">{status === 'offline' ? 'No connection to the server. Retrying soon…' : <><Loader2 size={18} className="gk-spin" /> Loading…</>}</p>
+        <p className="gk-wait">{status === 'offline' ? 'სერვერთან კავშირი არ არის. ცოტა ხანში ისევ ვცდი…' : <><Loader2 size={18} className="gk-spin" /> იტვირთება…</>}</p>
       </main>
     );
   const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && !!open && siteView === '3d');
@@ -178,7 +178,7 @@ function Body() {
         <p className="gk-error gk-error-top" role="alert">
           {error}{' '}
           <button type="button" className="gk-link" onClick={() => useGrafik.getState().clearError()}>
-            OK
+            კარგი
           </button>
         </p>
       )}
@@ -213,7 +213,7 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
   if (!flows)
     return (
       <p className="gk-wait">
-        <Loader2 size={18} className="gk-spin" /> Loading…
+        <Loader2 size={18} className="gk-spin" /> იტვირთება…
       </p>
     );
   return (
@@ -225,7 +225,7 @@ function Places({ tab }: { tab: 'map' | 'factory' | 'site' }) {
           <Suspense
             fallback={
               <p className="gk-wait">
-                <Loader2 size={18} className="gk-spin" /> 3D loading…
+                <Loader2 size={18} className="gk-spin" /> 3D იტვირთება…
               </p>
             }
           >

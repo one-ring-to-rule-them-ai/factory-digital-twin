@@ -12,7 +12,7 @@ import { DEFAULT_SETUP, setupOf } from './flow';
 import type { SetupChange } from './model';
 import { isOff, nextWorkday } from '@/plan/daily';
 import { useGrafik } from './useGrafik';
-import { formatDate, WEEKDAYS, WEEKDAYS_MID } from './words';
+import { formatKa, WEEKDAYS, WEEKDAYS_MID } from './words';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
@@ -20,22 +20,22 @@ export default function PlantScreen() {
   const s = useGrafik((x) => x.state)!;
   const plant = s.plant;
   const save = (rates: Partial<Record<TypeId, number>>, offDays = plant.offDays) =>
-    void useGrafik.getState().add([{ type: 'grafik.plant', data: { rates: { ...plant.rates, ...rates }, offDays } }], 'Saving');
+    void useGrafik.getState().add([{ type: 'grafik.plant', data: { rates: { ...plant.rates, ...rates }, offDays } }], 'ინახება');
   const types = ELEMENT_TYPES.filter((t) => t.inPlant);
   return (
     <div className="gk-screen gk-plant">
       <div className="gk-head">
         <div>
-          <h2>Plant</h2>
+          <h2>საწარმო</h2>
         </div>
       </div>
       <section className="gk-card">
-        <div className="gk-rates" role="table" aria-label="Daily output">
+        <div className="gk-rates" role="table" aria-label="დღიური წარმადობა">
           <div className="gk-rates-h" role="row">
-            <span role="columnheader">Type</span>
-            <span role="columnheader">Per day</span>
-            <span role="columnheader">Your plan</span>
-            <span role="columnheader">Journal</span>
+            <span role="columnheader">ტიპი</span>
+            <span role="columnheader">დღეში</span>
+            <span role="columnheader">თქვენს გეგმაში</span>
+            <span role="columnheader">ჟურნალში</span>
           </div>
           {types.map((t) => {
             const rate = plant.rates[t.id] ?? 0;
@@ -47,8 +47,8 @@ export default function PlantScreen() {
                 <span role="cell">
                   <b>{t.name}</b>
                   {isGuessed(t.id, rate) && (
-                    <em className="gk-ask" title="Not in the questionnaire: our guess. Please confirm.">
-                      ? Guess
+                    <em className="gk-ask" title="კითხვარში არ წერია: ჩვენი ვარაუდია. დააზუსტეთ.">
+                      ? ვარაუდი
                     </em>
                   )}
                 </span>
@@ -69,7 +69,7 @@ export default function PlantScreen() {
                   {pace != null ? (
                     <>
                       {pace.toLocaleString('en-US')}
-                      {most ? <small> · max {most}</small> : null}
+                      {most ? <small> · მაქს. {most}</small> : null}
                     </>
                   ) : (
                     '—'
@@ -80,14 +80,14 @@ export default function PlantScreen() {
           })}
         </div>
         <p className="gk-note">
-          <Info size={14} /> “Per day”: the plant head’s answers (questionnaire, question 3). “Your plan”: KMC’s plan. “Journal”: average casts per working day over the last 12 weeks, and the most in one day
-          {s.journal ? '' : ' (journal not uploaded yet)'}.
+          <Info size={14} /> „დღეში“: საწარმოს ხელმძღვანელის პასუხებიდან (კითხვარი, კითხვა 3). „თქვენს გეგმაში“: KMC-ის გეგმა-გრაფიკიდან. „ჟურნალში“: ჩასხმების საშუალო სამუშაო დღეზე ბოლო 12 კვირაში და ყველაზე მეტი ერთ დღეში
+          {s.journal ? '' : ' (ჟურნალი ჯერ არ არის ატვირთული)'}.
         </p>
       </section>
 
       <section className="gk-card">
-        <h3>Days off</h3>
-        <div className="gk-week" role="group" aria-label="Days off">
+        <h3>დასვენების დღეები</h3>
+        <div className="gk-week" role="group" aria-label="დასვენების დღეები">
           {WEEK.map((k) => {
             const off = plant.offDays.includes(k);
             return (
@@ -104,7 +104,7 @@ export default function PlantScreen() {
             );
           })}
         </div>
-        <p className="gk-note">Red: not working. Usually Sunday.</p>
+        <p className="gk-note">წითელი: არ მუშაობენ. ჩვეულებრივ კვირა.</p>
       </section>
 
       <Extra />
@@ -115,79 +115,79 @@ export default function PlantScreen() {
 
 /**
  * What the 3D view needs and the plant has not told us yet: the molds their layout does not have,
- * the trucks, the crane on site. Each is our assumption ("Guess") until they say.
+ * the trucks, the crane on site. Each is our assumption ("ვარაუდი") until they say.
  */
 function Assumptions() {
   const s = useGrafik((x) => x.state)!;
   const setup = setupOf(s.setup, s.plant.rates);
-  const save = (c: SetupChange) => void useGrafik.getState().add([{ type: 'grafik.setup', data: c }], 'Saving');
+  const save = (c: SetupChange) => void useGrafik.getState().add([{ type: 'grafik.setup', data: c }], 'ინახება');
   const own = (t: string) => REAL_HALL.objects.filter((o) => o.type === t).length;
   const assumedTypes = ELEMENT_TYPES.filter((t) => t.inPlant && DEFAULT_SETUP.molds[t.id]);
   const changed = Object.keys(s.setup).length > 0;
   return (
     <section className="gk-card gk-assume" id="gk-assumptions">
       <h3>
-        For 3D: molds, trucks, crane <em className="gk-ask">? Guess</em>
+        3D-სთვის: ყალიბები, მანქანები, ამწე <em className="gk-ask">? ვარაუდი</em>
       </h3>
       <p className="gk-sub">
-        From their file (Plant • 3D layout): Column molds {own('frame')}, Fachwerk {own('fachwerk')} (4 grooves), Socket {own('socket')}. The rest is our guess until the factory
-        tells us. Change it and the 3D follows.
+        მათი ფაილიდან (საწარმო • 3D განლაგება): სვეტის {own('frame')} ყალიბი, ფახვერკის {own('fachwerk')} (4 ღარი), სოკეტის {own('socket')}. დანარჩენი ჩვენი ვარაუდია, სანამ ქარხანა არ
+        გვეტყვის. შეცვალეთ და 3D მაშინვე შეიცვლება.
       </p>
       <div className="gk-assume-grid">
         <div>
-          <h4>Molds not in their file</h4>
+          <h4>ყალიბები, რომლებიც მათ ფაილში არ არის</h4>
           {assumedTypes.map((t) => {
             const m = setup.molds[t.id] ?? { count: 0, slots: 1 };
             return (
               <div key={t.id} className="gk-assume-row">
                 <b>{t.name}</b>
-                <RateInput value={m.count} onSave={(v) => save({ molds: { [t.id]: { ...m, count: Math.max(0, Math.round(v)) } } })} label={`${t.name}: molds`} />
-                <small>mold{m.count === 1 ? '' : 's'},</small>
-                <RateInput value={m.slots} onSave={(v) => save({ molds: { [t.id]: { ...m, slots: Math.max(1, Math.round(v)) } } })} label={`${t.name}: spots per mold`} />
-                <small>spot{m.slots === 1 ? '' : 's'} each</small>
+                <RateInput value={m.count} onSave={(v) => save({ molds: { [t.id]: { ...m, count: Math.max(0, Math.round(v)) } } })} label={`${t.name}: ყალიბი`} />
+                <small>ყალიბი,</small>
+                <RateInput value={m.slots} onSave={(v) => save({ molds: { [t.id]: { ...m, slots: Math.max(1, Math.round(v)) } } })} label={`${t.name}: ადგილი ყალიბში`} />
+                <small>ადგილი თითოში</small>
               </div>
             );
           })}
         </div>
         <div>
-          <h4>Trucks</h4>
+          <h4>მანქანები</h4>
           <div className="gk-assume-row">
-            <b>How many</b>
-            <RateInput value={setup.trucks.count} onSave={(v) => save({ trucks: { count: Math.max(0, Math.round(v)) } })} label="Trucks" />
+            <b>რამდენი</b>
+            <RateInput value={setup.trucks.count} onSave={(v) => save({ trucks: { count: Math.max(0, Math.round(v)) } })} label="მანქანა" />
           </div>
           <div className="gk-assume-row">
-            <b>Capacity</b>
-            <RateInput value={setup.trucks.tonnes} onSave={(v) => save({ trucks: { tonnes: Math.max(1, v) } })} label="Tonnes" />
-            <small>t</small>
+            <b>ტვირთამწეობა</b>
+            <RateInput value={setup.trucks.tonnes} onSave={(v) => save({ trucks: { tonnes: Math.max(1, v) } })} label="ტონა" />
+            <small>ტ</small>
           </div>
           <div className="gk-assume-row">
-            <b>Trips a day</b>
-            <RateInput value={setup.trucks.tripsPerDay} onSave={(v) => save({ trucks: { tripsPerDay: Math.max(1, Math.round(v)) } })} label="Trips" />
+            <b>რეისი დღეში</b>
+            <RateInput value={setup.trucks.tripsPerDay} onSave={(v) => save({ trucks: { tripsPerDay: Math.max(1, Math.round(v)) } })} label="რეისი" />
           </div>
           <div className="gk-assume-row">
-            <b>Yard minimum</b>
-            <RateInput value={setup.yardDays} onSave={(v) => save({ yardDays: Math.max(0, Math.round(v)) })} label="Days in yard" />
-            <small>day{setup.yardDays === 1 ? '' : 's'} (curing)</small>
+            <b>ეზოში მინიმუმ</b>
+            <RateInput value={setup.yardDays} onSave={(v) => save({ yardDays: Math.max(0, Math.round(v)) })} label="დღე ეზოში" />
+            <small>დღე (გამაგრება)</small>
           </div>
-          <h4>Crane on site</h4>
+          <h4>ამწე ობიექტზე</h4>
           <div className="gk-assume-row">
-            <b>Work day</b>
-            <RateInput value={setup.crane.hoursPerDay} onSave={(v) => save({ crane: { hoursPerDay: Math.max(1, Math.min(24, v)) } })} label="Hours" />
-            <small>h</small>
+            <b>სამუშაო დღე</b>
+            <RateInput value={setup.crane.hoursPerDay} onSave={(v) => save({ crane: { hoursPerDay: Math.max(1, Math.min(24, v)) } })} label="საათი" />
+            <small>სთ</small>
           </div>
           <div className="gk-assume-row">
-            <b>Laydown</b>
-            <RateInput value={setup.laydown} onSave={(v) => save({ laydown: Math.max(1, Math.round(v)) })} label="Pieces on laydown" />
-            <small>pieces max</small>
+            <b>მოედანი</b>
+            <RateInput value={setup.laydown} onSave={(v) => save({ laydown: Math.max(1, Math.round(v)) })} label="ელემენტი მოედანზე" />
+            <small>ელემენტი მაქს.</small>
           </div>
         </div>
         <div>
-          <h4>One lift, minutes</h4>
+          <h4>ერთი აწევა, წუთი</h4>
           {ELEMENT_TYPES.filter((t) => t.inPlant && typeById[t.id]).map((t) => (
             <div key={t.id} className="gk-assume-row">
               <b>{t.name}</b>
-              <RateInput value={setup.crane.minutes[t.id] ?? 30} onSave={(v) => save({ crane: { minutes: { [t.id]: Math.max(1, Math.round(v)) } } })} label={`${t.name}: minutes`} />
-              <small>min</small>
+              <RateInput value={setup.crane.minutes[t.id] ?? 30} onSave={(v) => save({ crane: { minutes: { [t.id]: Math.max(1, Math.round(v)) } } })} label={`${t.name}: წუთი`} />
+              <small>წთ</small>
             </div>
           ))}
         </div>
@@ -198,7 +198,7 @@ function Assumptions() {
           className="ui-btn"
           onClick={() => save({ molds: DEFAULT_SETUP.molds, trucks: DEFAULT_SETUP.trucks, crane: DEFAULT_SETUP.crane, yardDays: DEFAULT_SETUP.yardDays, laydown: DEFAULT_SETUP.laydown })}
         >
-          Reset guesses
+          ვარაუდების დაბრუნება საწყისზე
         </button>
       )}
     </section>
@@ -216,11 +216,11 @@ function RateInput({ value, onSave, label }: { value: number; onSave: (v: number
   };
   return (
     <span className="gk-num">
-      <button type="button" onClick={() => onSave(Math.max(0, value - 1))} aria-label={`${label}: less`} disabled={value <= 0}>
+      <button type="button" onClick={() => onSave(Math.max(0, value - 1))} aria-label={`${label}: ნაკლები`} disabled={value <= 0}>
         −
       </button>
       <input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label={label} />
-      <button type="button" onClick={() => onSave(value + 1)} aria-label={`${label}: more`}>
+      <button type="button" onClick={() => onSave(value + 1)} aria-label={`${label}: მეტი`}>
         +
       </button>
     </span>
@@ -241,18 +241,18 @@ function Extra() {
   };
   return (
     <section className="gk-card">
-      <h3>Extra work</h3>
-      <p className="gk-sub">A different quantity for one type on one day: overtime, second shift, working Sunday (or 0 if the mold is out).</p>
+      <h3>დამატებითი სამუშაო</h3>
+      <p className="gk-sub">ერთ დღეს ერთ ტიპზე სხვა რაოდენობა: ზეგანაკვეთური, მეორე ცვლა, სამუშაო კვირა (ან 0, თუ ყალიბი არ მუშაობს).</p>
       {list.length > 0 && (
         <ul className="gk-extra">
           {list.map((x) => (
             <li key={`${x.date}|${x.type}`}>
-              <b>{formatDate(x.date, { weekday: true })}</b>
+              <b>{formatKa(x.date, { weekday: true })}</b>
               <span>
-                {typeName(x.type)}: {x.n} <small>(usually {s.plant.rates[x.type] ?? 0})</small>
+                {typeName(x.type)}: {x.n} <small>(ჩვეულებრივ {s.plant.rates[x.type] ?? 0})</small>
               </span>
               {x.why && <small className="gk-why">{x.why}</small>}
-              <button type="button" className="ui-icon-btn" onClick={() => void useGrafik.getState().add([{ type: 'grafik.extraRemoved', data: { date: x.date, type: x.type } }])} aria-label="Delete" title="Delete">
+              <button type="button" className="ui-icon-btn" onClick={() => void useGrafik.getState().add([{ type: 'grafik.extraRemoved', data: { date: x.date, type: x.type } }])} aria-label="წაშლა" title="წაშლა">
                 <Trash2 size={14} />
               </button>
             </li>
@@ -260,17 +260,17 @@ function Extra() {
         </ul>
       )}
       <div className="gk-extra-add">
-        <input type="date" value={date} min={s.today} onChange={(e) => setDate(e.target.value)} aria-label="Day" />
-        <select value={type} onChange={(e) => setType(e.target.value as TypeId)} aria-label="Type">
+        <input type="date" value={date} min={s.today} onChange={(e) => setDate(e.target.value)} aria-label="დღე" />
+        <select value={type} onChange={(e) => setType(e.target.value as TypeId)} aria-label="ტიპი">
           {ELEMENT_TYPES.filter((t) => t.inPlant).map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
         </select>
-        <input inputMode="numeric" placeholder="How many" value={n} onChange={(e) => setN(e.target.value)} aria-label="How many" />
+        <input inputMode="numeric" placeholder="რამდენი" value={n} onChange={(e) => setN(e.target.value)} aria-label="რამდენი" />
         <button type="button" className="ui-btn" onClick={add} disabled={!n.trim()}>
-          <Plus size={15} /> Add
+          <Plus size={15} /> დამატება
         </button>
       </div>
     </section>

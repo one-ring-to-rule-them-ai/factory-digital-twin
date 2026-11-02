@@ -38,8 +38,6 @@ type AgentAction =
   | { type: 'refresh' };
 
 let seq = 0;
-/** How Claude talks to itself before a tool: "Let me check", "I'll look", "Trying…". */
-const SELF_TALK = /^(let me|let's|i'll|i will|i need to|i should|now i|try|trying|checking|looking)\b[^\n]*$/i;
 let abort: AbortController | null = null;
 
 /** What is on screen, for Claude. */
@@ -125,11 +123,13 @@ export const useAgent = create<AgentState>()((set, get) => ({
             write({ text: got });
             set({ doing: null });
           } else if (e.t === 'tool' && e.label) {
-            // A short line just before a tool call that reads as a note to itself ("Let me check
-            // the plan.") goes; anything else it wrote before calling a tool stays, as an answer.
+            // A short line just before a tool call is Claude talking to itself ("Try options in
+            // parallel."): it goes; an answer it wrote before calling a tool stays.
             const cut = got.lastIndexOf('\n\n');
             const tail = cut < 0 ? got : got.slice(cut + 2);
-            if (tail.length < 160 && SELF_TALK.test(tail)) {
+            const latin = (tail.match(/[a-zA-Z]/g) ?? []).length;
+            const ka = (tail.match(/[ა-ჰ]/g) ?? []).length;
+            if (tail && tail.length < 160 && latin > ka * 2) {
               got = cut < 0 ? '' : got.slice(0, cut);
               write({ text: got });
             }

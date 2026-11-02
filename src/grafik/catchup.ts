@@ -7,7 +7,7 @@
 import { typeName, type TypeId } from '@/data/realPlant';
 import { addDays, isOff, nextWorkday, shifts } from '@/plan/daily';
 import { grafikPlan, type GrafikState } from './model';
-import { formatDate } from './words';
+import { formatKa } from './words';
 
 export interface CatchUp {
   date: string;
@@ -32,10 +32,10 @@ export function catchUp(s: GrafikState): CatchUp[] {
     const rate = s.plant.rates[t] ?? 0;
     const most = Math.max(s.journal?.most[t] ?? 0, rate * 2);
     const options: { date: string; n: number; text: string }[] = [];
-    if (most > rate) options.push({ date: next, n: most, text: `${formatDate(next, { weekday: true })}: ${typeName(t)} ${most} (usually ${rate})${s.journal?.most[t] === most ? '; the journal shows days like this' : ''}` });
+    if (most > rate) options.push({ date: next, n: most, text: `${formatKa(next, { weekday: true })}: ${typeName(t)} ${most} (ჩვეულებრივ ${rate})${s.journal?.most[t] === most ? '; ჟურნალში ასეთი დღეები ჩანს' : ''}` });
     let sunday = addDays(next, 1);
     for (let k = 0; k < 7 && !isOff(s.plant, sunday); k++) sunday = addDays(sunday, 1);
-    if (isOff(s.plant, sunday) && rate > 0) options.push({ date: sunday, n: rate, text: `${formatDate(sunday, { weekday: true })} (day off): ${typeName(t)} ${rate}` });
+    if (isOff(s.plant, sunday) && rate > 0) options.push({ date: sunday, n: rate, text: `${formatKa(sunday, { weekday: true })} (დასვენება): ${typeName(t)} ${rate}` });
     for (const o of options) {
       const plan = grafikPlan(s, { extra: [...s.extra, { date: o.date, type: t, n: o.n }] });
       const effect = shifts(now, plan)

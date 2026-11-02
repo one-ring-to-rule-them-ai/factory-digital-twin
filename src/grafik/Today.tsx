@@ -13,7 +13,7 @@ import { REASONS, grafikPlan, type DayItem, type MissReason } from './model';
 import { catchUp, type CatchUp } from './catchup';
 import { useGrafik } from './useGrafik';
 import { useGrafikUi } from './useGrafikUi';
-import { formatDate, formatN, moveWords } from './words';
+import { formatKa, formatN, moveWords } from './words';
 import { Dot, Empty, concrete, usePlanOf } from './parts';
 import { useAgent } from '@/agent/useAgent';
 
@@ -61,7 +61,7 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
       return { project: c.project, type: c.type, marks: c.marks.map((x) => x.mark), planned: c.n, done: m.done, ...(m.done < c.n ? { reason: m.reason ?? 'other' } : {}) };
     });
     const before = plan;
-    const next = await useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [...items, ...added] } }], 'Closing the day');
+    const next = await useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [...items, ...added] } }], 'დღე იხურება');
     if (!next) return;
     const after = grafikPlan(next);
     setClosed({ date: s.today, next: next.today, moved: shifts(before, after).filter((x) => x.days), missed: items.filter((x) => x.done < x.planned), options: catchUp(next) });
@@ -72,23 +72,23 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
       {closed && <ClosedCard c={closed} name={name} onAnswer={(a) => setClosed({ ...closed, answered: a })} onClose={() => setClosed(null)} />}
       <div className="gk-head">
         <div>
-          <span className="gk-kicker">{closed ? 'New day' : 'Today'}</span>
-          <h2>{formatDate(s.today, { weekday: true, long: true })}</h2>
+          <span className="gk-kicker">{closed ? 'ახალი დღე' : 'დღეს'}</span>
+          <h2>{formatKa(s.today, { weekday: true, long: true })}</h2>
           <p className="gk-sub">
             {day.off
-              ? 'Day off.'
+              ? 'დასვენების დღეა.'
               : pieces
-                ? `${formatN(pieces)} piece${pieces === 1 ? '' : 's'}${conc ? ` · Concrete ${conc.m3.toLocaleString('en-US')} m³${conc.all ? '' : ' (Buildable projects only: the rest have no volume)'}` : ''}`
-                : 'Nothing to cast today.'}
+                ? `${formatN(pieces)} ელემენტი${conc ? ` · ბეტონი ${conc.m3.toLocaleString('en-US')} მ³${conc.all ? '' : ' (მხოლოდ Buildable-ის პროექტებში: დანარჩენის მოცულობა უცნობია)'}` : ''}`
+                : 'დღეს ჩამოსასხმელი არაფერია.'}
           </p>
         </div>
         {!day.off && casts.length > 0 && (
           <div className="gk-head-actions">
             <button type="button" className="ui-btn" onClick={() => setMarks({})} disabled={!notDone.length}>
-              <CheckCheck size={15} /> All done
+              <CheckCheck size={15} /> ყველა შესრულდა
             </button>
             <button type="button" className="ui-btn ui-btn-primary" onClick={() => void close()} disabled={!!busy}>
-              <Check size={15} /> Close the day
+              <Check size={15} /> დღის დახურვა
             </button>
           </div>
         )}
@@ -96,23 +96,23 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
 
       {day.off || !casts.length ? (
         <Empty
-          title={day.off ? 'Day off today' : 'Nothing planned today'}
+          title={day.off ? 'დღეს დასვენებაა' : 'დღეს გეგმა ცარიელია'}
           actions={
-            <button type="button" className="ui-btn ui-btn-primary" onClick={() => void useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [] } }], 'Closing the day')}>
-              Next working day: {formatDate(nextWorkday(s.plant, s.today), { weekday: true })}
+            <button type="button" className="ui-btn ui-btn-primary" onClick={() => void useGrafik.getState().add([{ type: 'grafik.day', data: { date: s.today, items: [] } }], 'დღე იხურება')}>
+              შემდეგ სამუშაო დღეზე: {formatKa(nextWorkday(s.plant, s.today), { weekday: true })}
             </button>
           }
         >
-          {s.projects.length ? 'This day is empty in the calendar.' : 'No project yet.'}
+          {s.projects.length ? 'კალენდარში ეს დღე ცარიელია.' : 'ჯერ პროექტი არ არის.'}
         </Empty>
       ) : (
-        <section className="gk-card gk-list" aria-label="Day list">
+        <section className="gk-card gk-list" aria-label="დღის სია">
           {casts.map((c) => {
             const m = markOf(c);
             const ok = m.done >= c.n;
             return (
               <div key={key(c)} className={clsx('gk-item', !ok && 'is-not')}>
-                <button type="button" className={clsx('gk-check', ok && 'is-on')} onClick={() => set(c, ok ? { done: 0, reason: m.reason } : { done: c.n })} aria-pressed={ok} aria-label={ok ? 'Done' : 'Not done'}>
+                <button type="button" className={clsx('gk-check', ok && 'is-on')} onClick={() => set(c, ok ? { done: 0, reason: m.reason } : { done: c.n })} aria-pressed={ok} aria-label={ok ? 'გაკეთდა' : 'არ გაკეთდა'}>
                   {ok ? <Check size={16} /> : <X size={16} />}
                 </button>
                 <Dot color={color(c.project)} />
@@ -130,22 +130,22 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
                   {ok ? (
                     <b>× {c.n}</b>
                   ) : (
-                    <span className="gk-stepper" aria-label="How many done">
-                      <button type="button" onClick={() => set(c, { ...m, done: Math.max(0, m.done - 1) })} aria-label="Less" disabled={m.done <= 0}>
+                    <span className="gk-stepper" aria-label="რამდენი გაკეთდა">
+                      <button type="button" onClick={() => set(c, { ...m, done: Math.max(0, m.done - 1) })} aria-label="ნაკლები" disabled={m.done <= 0}>
                         <Minus size={13} />
                       </button>
                       <b>
                         {m.done} / {c.n}
                       </b>
-                      <button type="button" onClick={() => set(c, { ...m, done: Math.min(c.n, m.done + 1) })} aria-label="More">
+                      <button type="button" onClick={() => set(c, { ...m, done: Math.min(c.n, m.done + 1) })} aria-label="მეტი">
                         <Plus size={13} />
                       </button>
                     </span>
                   )}
                 </span>
                 {!ok && (
-                  <div className="gk-reasons" role="radiogroup" aria-label="Why">
-                    <span>Why:</span>
+                  <div className="gk-reasons" role="radiogroup" aria-label="რატომ">
+                    <span>რატომ:</span>
                     {(Object.keys(REASONS) as MissReason[]).map((r) => (
                       <button key={r} type="button" role="radio" aria-checked={(m.reason ?? 'other') === r} className={clsx((m.reason ?? 'other') === r && 'is-on')} onClick={() => set(c, { ...m, reason: r })}>
                         {REASONS[r]}
@@ -158,7 +158,7 @@ export default function TodayScreen({ addable = false }: { addable?: boolean }) 
           })}
           {notDone.length > 0 && (
             <p className="gk-list-foot">
-              Not done: {notDone.map((c) => `${name(c.project)} ${typeName(c.type)} ${c.n - markOf(c).done}`).join(', ')}. After closing, the plan recounts from tomorrow.
+              არ გაკეთდება: {notDone.map((c) => `${name(c.project)} ${typeName(c.type)} ${c.n - markOf(c).done}`).join(', ')}. დახურვის შემდეგ გეგმა ხვალიდან თავიდან დაითვლება.
             </p>
           )}
         </section>
@@ -179,34 +179,34 @@ function AddCast({ added, onChange, name }: { added: DayItem[]; onChange: (x: Da
     if (id && n > 0) onChange([...added, { project: id, type, marks: [], planned: 0, done: n }]);
   };
   return (
-    <section className="gk-card gk-add-cast" aria-label="Piece outside the plan">
-      <b>Piece outside the plan</b>
+    <section className="gk-card gk-add-cast" aria-label="გეგმაში არმყოფი ელემენტი">
+      <b>გეგმაში არმყოფი ელემენტი</b>
       {added.map((a, i) => (
         <p key={i}>
           {name(a.project)} · {typeName(a.type)} × {a.done}{' '}
           <button type="button" className="gk-link" onClick={() => onChange(added.filter((_, k) => k !== i))}>
-            Delete
+            წაშლა
           </button>
         </p>
       ))}
       <div className="gk-add-cast-row">
-        <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
+        <select aria-label="პროექტი" value={project} onChange={(e) => setProject(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
-        <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as TypeId)}>
+        <select aria-label="ტიპი" value={type} onChange={(e) => setType(e.target.value as TypeId)}>
           {TYPE_IDS.map((t) => (
             <option key={t} value={t}>
               {typeName(t)}
             </option>
           ))}
         </select>
-        <input aria-label="Quantity" type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
+        <input aria-label="რაოდენობა" type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
         <button type="button" className="ui-btn" onClick={add}>
-          Add
+          დამატება
         </button>
       </div>
     </section>
@@ -217,50 +217,50 @@ function ClosedCard({ c, name, onAnswer, onClose }: { c: Closed; name: (id: stri
   const best = c.options[0];
   const later = c.moved.filter((m) => (m.days ?? 0) > 0);
   const ask = () => {
-    const text = `Today (${formatDate(c.date, { weekday: true })}) not done: ${c.missed.map((m) => `${name(m.project)} ${typeName(m.type)} ${m.planned - m.done} (${REASONS[m.reason ?? 'other']})`).join(', ')}. How do we catch up?`;
+    const text = `დღეს (${formatKa(c.date, { weekday: true })}) ვერ გაკეთდა: ${c.missed.map((m) => `${name(m.project)} ${typeName(m.type)} ${m.planned - m.done} (${REASONS[m.reason ?? 'other']})`).join(', ')}. როგორ დავეწიოთ?`;
     const a = useAgent.getState();
     a.setOpen(true);
     void a.send(text);
   };
   const accept = async () => {
     if (!best) return;
-    const ok = await useGrafik.getState().add([{ type: 'grafik.extra', data: { date: best.date, type: best.type, n: best.n, why: best.text } }], 'Saving');
+    const ok = await useGrafik.getState().add([{ type: 'grafik.extra', data: { date: best.date, type: best.type, n: best.n, why: best.text } }], 'ინახება');
     if (ok) onAnswer('yes');
   };
   return (
     <section className={clsx('gk-closed', later.length ? 'is-warn' : 'is-ok')} aria-live="polite">
-      <button type="button" className="gk-closed-x" onClick={onClose} aria-label="Close">
+      <button type="button" className="gk-closed-x" onClick={onClose} aria-label="დახურვა">
         <X size={15} />
       </button>
       <h3>
-        {formatDate(c.date, { weekday: true })} closed. Now: {formatDate(c.next, { weekday: true })}
+        {formatKa(c.date, { weekday: true })} დაიხურა. ახლა: {formatKa(c.next, { weekday: true })}
       </h3>
       {later.length ? (
         <p>
-          <b>⚠ {later.length === 1 ? 'Moved' : `${later.length} projects moved`}:</b> {later.map((m) => `${name(m.id)} ${m.before ? formatDate(m.before) : '—'} → ${m.after ? formatDate(m.after) : '—'} (${moveWords(m.days)})`).join(' · ')}
+          <b>⚠ {later.length === 1 ? 'გადაიწია' : `${later.length} პროექტი გადაიწია`}:</b> {later.map((m) => `${name(m.id)} ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'} (${moveWords(m.days)})`).join(' · ')}
         </p>
       ) : (
-        <p>{c.missed.length ? 'What was missed does not change the finish dates.' : 'All done to plan.'}</p>
+        <p>{c.missed.length ? 'რაც არ გაკეთდა, დასრულების თარიღებს არ ცვლის.' : 'ყველაფერი გეგმით შესრულდა.'}</p>
       )}
       {best && c.answered !== 'no' && (
         <div className="gk-suggest">
           <Sparkles size={16} />
           <div>
-            <b>Suggestion:</b> {best.text}. {best.backOnPlan ? 'All projects return to the first plan' : `Result: ${best.effect.map((e) => `${e.name} ${e.after ? formatDate(e.after) : '—'}`).join(', ')}`}.
+            <b>შეთავაზება:</b> {best.text}. {best.backOnPlan ? 'ყველა პროექტი პირველ გეგმას დაუბრუნდება' : `შედეგი: ${best.effect.map((e) => `${e.name} ${e.after ? formatKa(e.after) : '—'}`).join(', ')}`}.
             {c.answered === 'yes' ? (
               <p className="gk-suggest-done">
-                <Check size={14} /> Saved: see the calendar.
+                <Check size={14} /> შენახულია: კალენდარში ჩანს.
               </p>
             ) : (
               <div className="gk-suggest-btns">
                 <button type="button" className="ui-btn ui-btn-primary" onClick={() => void accept()}>
-                  Yes, do it
+                  კი, გავაკეთოთ
                 </button>
                 <button type="button" className="ui-btn" onClick={() => onAnswer('no')}>
-                  No
+                  არა
                 </button>
                 <button type="button" className="ui-btn gk-ask" onClick={ask}>
-                  <Sparkles size={14} /> Discuss with Claude
+                  <Sparkles size={14} /> Claude-თან განხილვა
                 </button>
               </div>
             )}
@@ -270,12 +270,12 @@ function ClosedCard({ c, name, onAnswer, onClose }: { c: Closed; name: (id: stri
       {!best && later.length > 0 && (
         <div className="gk-suggest-btns">
           <button type="button" className="ui-btn gk-ask" onClick={ask}>
-            <Sparkles size={14} /> Ask Claude how to catch up
+            <Sparkles size={14} /> ჰკითხეთ Claude-ს, როგორ დავეწიოთ
           </button>
         </div>
       )}
       <p className="gk-closed-foot">
-        First plan saved: the <button type="button" className="gk-link" onClick={() => useGrafikUi.getState().setTab('calendar')}>calendar</button> shows how far behind we are.
+        პირველი გეგმა შენახულია: <button type="button" className="gk-link" onClick={() => useGrafikUi.getState().setTab('calendar')}>კალენდარში</button> ჩანს, რამდენით ჩამოვრჩით.
       </p>
     </section>
   );

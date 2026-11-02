@@ -8,7 +8,7 @@ import { useGrafik, type JournalPreview, type Preview, type QueuePreview } from 
 import { useGrafikUi } from './useGrafikUi';
 import { useGrafikTime } from './time';
 import { useAgent } from '@/agent/useAgent';
-import { formatDate, formatN } from './words';
+import { formatKa, formatN } from './words';
 
 const close = () => useGrafikUi.getState().setDialog(null);
 
@@ -38,12 +38,12 @@ export function ImportDialog({ what }: { what: 'journal' | 'queue' }) {
   return (
     <>
       <header className="gk-dlg-head">
-        <span className="gk-kicker">{what === 'journal' ? "Today's state" : 'Projects in the queue'}</span>
-        <h2>{what === 'journal' ? 'Upload journal' : 'Upload quantities file'}</h2>
+        <span className="gk-kicker">{what === 'journal' ? 'დღევანდელი მდგომარეობა' : 'რიგში მდგომი პროექტები'}</span>
+        <h2>{what === 'journal' ? 'ჟურნალის ატვირთვა' : 'რაოდენობების ფაილის ატვირთვა'}</h2>
         <p>
           {what === 'journal'
-            ? 'The casting journal (.xlsx): the app reads what is left per project and mark, and the plan starts today.'
-            : 'A file with one column per project and one row per type (e.g. 2025 chamosaskhmeli.xlsx).'}
+            ? 'ჩასხმების ჟურნალი (ჩასხმები.xlsx): აპი თითო პროექტზე და მარკაზე წაიკითხავს, რა დარჩა, და გეგმა დღეიდან დაიწყება.'
+            : 'ფაილი, სადაც სვეტი პროექტია, სტრიქონი ტიპი (მაგ. 2025 chamosaskhmeli.xlsx).'}
         </p>
       </header>
       {!got ? (
@@ -61,7 +61,7 @@ export function ImportDialog({ what }: { what: 'journal' | 'queue' }) {
           }}
         >
           {busy ? <Loader2 size={22} className="gk-spin" /> : <Upload size={22} />}
-          <b>{busy ? 'Reading…' : 'Choose or drop an Excel file here'}</b>
+          <b>{busy ? 'ვკითხულობ…' : 'აირჩიეთ ან ჩააგდეთ აქ Excel-ის ფაილი'}</b>
           <small>.xlsx</small>
           <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void read(e.target.files?.[0])} hidden />
         </label>
@@ -73,11 +73,11 @@ export function ImportDialog({ what }: { what: 'journal' | 'queue' }) {
       {error && <p className="gk-error">{error}</p>}
       <footer className="gk-dlg-foot">
         <button type="button" className="ui-btn" onClick={got ? () => setGot(null) : close}>
-          {got ? 'Other file' : 'Cancel'}
+          {got ? 'სხვა ფაილი' : 'გაუქმება'}
         </button>
         {got && (
           <button type="button" className="ui-btn ui-btn-primary" onClick={() => void save()} disabled={!!busy}>
-            <Check size={15} /> {got.preview.kind === 'journal' ? 'Use it' : 'Add'}
+            <Check size={15} /> {got.preview.kind === 'journal' ? 'გამოვიყენოთ' : 'დავამატოთ'}
           </button>
         )}
       </footer>
@@ -93,27 +93,27 @@ function JournalSummary({ p }: { p: JournalPreview }) {
       <p className="gk-preview-line">
         <FileSpreadsheet size={16} />
         <span>
-          <b>{p.file}</b>: {formatN(p.rows)} row{p.rows === 1 ? '' : 's'}, {formatN(p.made)} piece{p.made === 1 ? '' : 's'} cast. Last entry: {p.lastDate ? formatDate(p.lastDate, { weekday: true, year: true }) : '—'}.
+          <b>{p.file}</b>: {formatN(p.rows)} სტრიქონი, ჩამოსხმულია {formatN(p.made)} ელემენტი. ბოლო ჩანაწერი: {p.lastDate ? formatKa(p.lastDate, { weekday: true, year: true }) : '—'}.
         </span>
       </p>
-      <h4>Current projects: what is left</h4>
+      <h4>მიმდინარე პროექტები: რა დარჩა</h4>
       <ul className="gk-preview-list">
         {p.projects.map((x) => (
           <li key={x.id}>
             <b>{x.name}</b>
             <span>
-              Left <b>{formatN(x.left)}</b> / {formatN(x.total)}
+              დარჩა <b>{formatN(x.left)}</b> / {formatN(x.total)}
             </span>
-            <small>{x.lastCast ? `Last cast ${formatDate(x.lastCast)}` : 'Not started'}</small>
+            <small>{x.lastCast ? `ბოლოს ჩამოასხეს ${formatKa(x.lastCast)}` : 'ჯერ არ დაწყებულა'}</small>
           </li>
         ))}
       </ul>
-      {p.finished.length > 0 && <p className="gk-muted">Finished: {p.finished.join(', ')}.</p>}
+      {p.finished.length > 0 && <p className="gk-muted">დასრულებული: {p.finished.join(', ')}.</p>}
       {p.problems.length > 0 && (
         <div className="gk-problems">
           <AlertTriangle size={15} />
           <div>
-            <b>Could not read these rows ({p.problems.length}):</b>
+            <b>ეს სტრიქონები ვერ წავიკითხე ({p.problems.length}):</b>
             <ul>
               {p.problems.slice(0, 8).map((x) => (
                 <li key={x}>{x}</li>
@@ -122,7 +122,7 @@ function JournalSummary({ p }: { p: JournalPreview }) {
           </div>
         </div>
       )}
-      {replaces > 0 && <p className="gk-muted">The previous journal's projects will be replaced (due dates and the first plan stay).</p>}
+      {replaces > 0 && <p className="gk-muted">წინა ჟურნალის პროექტები ახლით შეიცვლება (ვადები და პირველი გეგმა დარჩება).</p>}
     </div>
   );
 }
@@ -131,7 +131,7 @@ function QueueSummary({ p, pick, setPick }: { p: QueuePreview; pick: Record<stri
   const s = useGrafik((x) => x.state);
   return (
     <div className="gk-preview">
-      <h4>Projects in the file</h4>
+      <h4>პროექტები ფაილში</h4>
       <ul className="gk-preview-list is-pick">
         {p.projects.map((x) => {
           const v = pick[x.name];
@@ -141,21 +141,21 @@ function QueueSummary({ p, pick, setPick }: { p: QueuePreview; pick: Record<stri
                 <input type="checkbox" checked={v !== false} onChange={(e) => setPick({ ...pick, [x.name]: e.target.checked ? x.match : false })} />
                 <b>{x.name}</b>
               </label>
-              <span>{formatN(x.total)} piece{x.total === 1 ? '' : 's'}</span>
-              <select value={v === false ? '' : (v ?? '')} disabled={v === false} onChange={(e) => setPick({ ...pick, [x.name]: e.target.value || null })} aria-label={`${x.name}: where`}>
-                <option value="">New project</option>
+              <span>{formatN(x.total)} ელემენტი</span>
+              <select value={v === false ? '' : (v ?? '')} disabled={v === false} onChange={(e) => setPick({ ...pick, [x.name]: e.target.value || null })} aria-label={`${x.name}: სად`}>
+                <option value="">ახალი პროექტი</option>
                 {s?.projects.map((q) => (
                   <option key={q.id} value={q.id}>
-                    Add to: {q.name}
+                    დაემატოს: {q.name}
                   </option>
                 ))}
               </select>
-              {v && x.match === v && x.newTypes.length > 0 && <small>Adds: {x.newTypes.map(typeName).join(', ')} (not in the journal)</small>}
+              {v && x.match === v && x.newTypes.length > 0 && <small>დაემატება: {x.newTypes.map(typeName).join(', ')} (რაც ჟურნალში არ არის)</small>}
             </li>
           );
         })}
       </ul>
-      <p className="gk-muted">“Add to” adds only the types the project does not have yet.</p>
+      <p className="gk-muted">„დაემატოს“: არსებულ პროექტს დაემატება მხოლოდ ის ტიპები, რომლებიც მას ჯერ არ აქვს.</p>
       {p.problems.length > 0 && <p className="gk-error">{p.problems.join(' · ')}</p>}
     </div>
   );
@@ -182,32 +182,32 @@ export function StartDialog() {
   return (
     <>
       <header className="gk-dlg-head">
-        <span className="gk-kicker">Start over</span>
-        <h2>How to start?</h2>
-        <p>All projects and closed days will be deleted. Plant figures (pace, days off) stay.</p>
+        <span className="gk-kicker">თავიდან დაწყება</span>
+        <h2>როგორ დავიწყოთ?</h2>
+        <p>ყველა პროექტი და დახურული დღე წაიშლება. საწარმოს ციფრები (ტემპი, დასვენება) დარჩება.</p>
       </header>
       <div className="gk-pick" role="radiogroup">
         <button type="button" role="radio" aria-checked={mode === 'zero'} className={clsx('gk-pick-card', mode === 'zero' && 'is-on')} onClick={() => setMode('zero')}>
           <Plus size={18} />
           <span>
-            <b>From scratch</b>
-            <small>An empty plant. Projects come in one by one.</small>
+            <b>ნულიდან</b>
+            <small>ცარიელი საწარმო. პროექტები სათითაოდ შემოდის.</small>
           </span>
         </button>
         <button type="button" role="radio" aria-checked={mode === 'today'} className={clsx('gk-pick-card', mode === 'today' && 'is-on')} onClick={() => setMode('today')}>
           <Upload size={18} />
           <span>
-            <b>From today</b>
-            <small>Upload the journal: what each project has left. The plan starts today.</small>
+            <b>დღევანდელი მდგომარეობიდან</b>
+            <small>ჟურნალის ატვირთვა: რა დარჩა თითო პროექტს. გეგმა დღეიდან.</small>
           </span>
         </button>
       </div>
       <footer className="gk-dlg-foot">
         <button type="button" className="ui-btn" onClick={close}>
-          Cancel
+          გაუქმება
         </button>
         <button type="button" className="ui-btn ui-btn-primary" onClick={() => void go()} disabled={!!busy}>
-          Start
+          დავიწყოთ
         </button>
       </footer>
     </>
@@ -230,57 +230,57 @@ export function EditDialog({ id }: { id: string }) {
   return (
     <>
       <header className="gk-dlg-head">
-        <span className="gk-kicker">Edit project</span>
+        <span className="gk-kicker">პროექტის შეცვლა</span>
         <h2>{p.name}</h2>
-        <p>“Total”: how many in the project. “Left”: how many still to cast.</p>
+        <p>„სულ“: რამდენია პროექტში. „დარჩა“: რამდენი დარჩა ჩამოსასხმელი.</p>
       </header>
       <label className="gk-field">
-        <span>Name</span>
+        <span>სახელი</span>
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       {many ? (
         <p className="gk-muted">
-          {formatN(lines.length)} mark{lines.length === 1 ? '' : 's'}: this project and its marks come from Buildable. Only the name changes here.
+          {formatN(lines.length)} მარკა: ეს პროექტი Buildable-დანაა, მარკები იქიდან მოდის. აქ იცვლება მხოლოდ სახელი.
         </p>
       ) : (
         <div className="gk-rows is-edit" role="table">
           <div className="gk-rows-h" role="row">
-            <span>Type</span>
-            <span>Mark / size</span>
-            <span>Total</span>
-            <span>Left</span>
+            <span>ტიპი</span>
+            <span>მარკა / ზომა</span>
+            <span>სულ</span>
+            <span>დარჩა</span>
             <span />
           </div>
           {lines.map((l, k) => (
             <div key={k} className="gk-rows-r" role="row">
-              <select value={l.type} onChange={(e) => set(k, { type: e.target.value as TypeId })} aria-label="Type">
+              <select value={l.type} onChange={(e) => set(k, { type: e.target.value as TypeId })} aria-label="ტიპი">
                 {ELEMENT_TYPES.filter((t) => t.inPlant).map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
                 ))}
               </select>
-              <input value={l.mark} onChange={(e) => set(k, { mark: e.target.value })} aria-label="Mark" />
-              <input inputMode="numeric" value={l.total} onChange={(e) => set(k, { total: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="Total" />
-              <input inputMode="numeric" value={l.left} onChange={(e) => set(k, { left: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="Left" />
-              <button type="button" className="ui-icon-btn" onClick={() => setLines(lines.filter((_, j) => j !== k))} aria-label="Delete">
+              <input value={l.mark} onChange={(e) => set(k, { mark: e.target.value })} aria-label="მარკა" />
+              <input inputMode="numeric" value={l.total} onChange={(e) => set(k, { total: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="სულ" />
+              <input inputMode="numeric" value={l.left} onChange={(e) => set(k, { left: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="დარჩა" />
+              <button type="button" className="ui-icon-btn" onClick={() => setLines(lines.filter((_, j) => j !== k))} aria-label="წაშლა">
                 <X size={14} />
               </button>
             </div>
           ))}
           <div className="gk-rows-add">
             <button type="button" onClick={() => setLines([...lines, { type: 'column', mark: '', total: 0, left: 0 }])}>
-              <Plus size={12} /> Row
+              <Plus size={12} /> სტრიქონი
             </button>
           </div>
         </div>
       )}
       <footer className="gk-dlg-foot">
         <button type="button" className="ui-btn" onClick={close}>
-          Cancel
+          გაუქმება
         </button>
         <button type="button" className="ui-btn ui-btn-primary" onClick={() => void save()} disabled={!!busy}>
-          <Check size={15} /> Save
+          <Check size={15} /> შენახვა
         </button>
       </footer>
     </>
@@ -291,7 +291,7 @@ export function Sheet({ children, wide }: { children: React.ReactNode; wide?: bo
   return (
     <div className="gk-dlg-layer" onMouseDown={(e) => e.target === e.currentTarget && !useGrafik.getState().busy && close()}>
       <div className={clsx('gk-dlg', wide && 'is-wide')} role="dialog" aria-modal="true">
-        <button type="button" className="gk-dlg-x" onClick={close} aria-label="Close" title="Close (Esc)">
+        <button type="button" className="gk-dlg-x" onClick={close} aria-label="დახურვა" title="დახურვა (Esc)">
           <X size={16} />
         </button>
         {children}
