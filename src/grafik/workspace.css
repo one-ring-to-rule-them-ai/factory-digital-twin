@@ -87,7 +87,7 @@ body.gw-dragging { cursor: grabbing; user-select: none; }
 .gw-block-hint { margin: 0; }
 .gw-work { display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: start; border-top: 1px solid var(--rule); }
 .gw-stage { position: sticky; top: 0; height: 100cqh; min-height: 420px; display: flex; flex-direction: column; background: #e6e2d9; min-width: 0; }
-.gw-body .gk-screen + .gw-work .gw-stage { height: 80cqh; }
+
 .gw-filters { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; background: var(--paper); border-bottom: 1px solid var(--rule); }
 .gw-fchip { min-height: 28px; padding: 0 11px; border: 1px solid var(--rule-strong); border-radius: 14px; background: #fff; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--ink); }
 .gw-fchip:hover { border-color: var(--orange); }
@@ -200,30 +200,41 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 @media (max-width: 1040px) {
   .gw-work { grid-template-columns: minmax(0, 1fr); }
   .gw-stage { position: relative; height: 60cqh; min-height: 400px; }
-  .gw-body .gk-screen + .gw-work .gw-stage { height: 60cqh; }
   .gw-work.is-today .gw-side { order: -1; }
   .gw-side { border-left: 0; padding-bottom: 96px; }
   .gw-hint { display: none; }
 }
 @media (max-width: 760px) {
   .gw-top { padding: 6px 8px; gap: 5px 6px; }
+  .gw-top .gk-brand { order: 1; padding: 0; border: 0; }
   .gw-top .gk-brand b { display: none; }
   .gw-top .gk-spacer { display: none; }
-  .gw-places { flex: 1 1 auto; }
-  .gw-top .gk-views { order: 5; flex: 1 1 100%; overflow-x: auto; }
-  .gw-top .gk-views-name { order: 4; flex: 1 1 100%; }
-  .gw-project { order: 6; flex: 1 1 110px; min-width: 0; }
-  .gw-project select { width: 100%; }
-  .gw-date { order: 7; flex: 1 1 210px; min-width: 0; }
-  .gw-date-main { flex: 1; min-width: 0; }
+  .gw-top .gw-places { order: 2; flex: 1 1 200px; }
+  .gw-top .gw-places button { flex: 1; justify-content: center; padding: 0 4px; }
+  .gw-top .gw-places svg { display: none; }
+  .gw-top .gk-views-name { order: 3; flex: 1 1 100%; }
+  .gw-top .gk-views { order: 4; flex: 1 1 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .gw-top .gk-views button { white-space: nowrap; flex: none; }
+  .gw-date { order: 5; flex: 1 1 170px; min-width: 0; }
+  .gw-date-main { flex: 1; min-width: 0; padding: 0 8px; }
+  .gw-top .gk-icon, .gw-claude { order: 6; }
   .gw-claude { padding: 0 8px; }
   .gw-work.is-today:not(.show-3d) .gw-stage { display: none; }
-  .gw-stage { height: 58cqh; min-height: 340px; }
-  .gw-legend { font-size: 11.5px; min-width: 140px; }
+  .gw-work.is-today.show-3d .gw-side { order: 0; }
+  .gw-toggle3d { display: inline-flex; justify-content: center; }
+  .gw-stage { height: 62cqh; min-height: 340px; }
+  .gw-filters { flex-wrap: nowrap; overflow-x: auto; }
+  .gw-fchip { flex: none; }
+  .gw-project { flex: none; }
+  .gw-hint { display: none; }
+  .gw-legend { left: 0; right: 0; top: auto; bottom: 0; display: flex; overflow-x: auto; min-width: 0; padding: 4px; border-radius: 0; border-width: 1px 0 0; font-size: 11.5px; }
+  .gw-legend > b { display: none; }
+  .gw-legend button { flex: none; white-space: nowrap; }
   .gw-corner .ui-btn { height: 30px; padding: 0 7px; font-size: 12px; }
   .gw-notice { padding: 6px 10px; font-size: 12.5px; }
   .gw-toast { right: 12px; }
   .gw-cal { position: fixed; top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; max-width: none; }
+  .gw-cal-bar .gk-legend { flex-basis: 100%; }
 }
 @media (pointer: coarse) {
   .gw-stepper button { width: 44px; height: 44px; }
@@ -267,3 +278,26 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .gw-body .gk-grid .gk-row-n td { height: 21px; line-height: 20px; }
 .gw-body .gk-grid td.is-focus.is-n { font-weight: 800; }
 .gw-mismatch { padding: 5px 8px; border-radius: 5px; background: var(--red-soft); color: #8e1f28; font-size: 12.5px; font-weight: 500; }
+
+/* The top row stays one row on a laptop. */
+.gw-top .gk-tabs { height: auto; margin: 0; align-self: center; }
+.gw-top .gk-icon { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; }
+.gw-top .gk-tabs button, .gw-top .gk-views button { white-space: nowrap; padding: 0 10px; }
+.gw-project { flex: none; height: 28px; }
+.gw-project select { font-size: 13px; }
+@media (min-width: 761px) {
+  .gw-top .gk-brand { padding: 0 10px 0 0; height: auto; border: 0; }
+  .gw-top .gk-views { flex: none; }
+  .gw-toggle3d { display: none; }
+}
+
+/* Cast outside the plan, in the side panel. */
+.gw-side .gk-add-cast { margin: 0; padding: 8px 0 0; background: none; border: 0; border-top: 1px solid var(--rule); box-shadow: none; display: grid; gap: 6px; }
+.gw-side .gk-add-cast h3 { font-size: 13px; color: var(--ink-2); }
+.gw-side .gk-add-cast select, .gw-side .gk-add-cast input { height: 34px; min-width: 0; padding: 0 6px; border: 1px solid var(--rule-strong); border-radius: 6px; background: #fff; font: inherit; }
+
+/* All projects: the calendar first, nothing above it that the top bar already says. */
+.gw-body .gk-head { position: relative; justify-content: flex-end; min-height: 0; }
+.gw-body .gk-head h2 { display: none; }
+.gw-body .gk-screen .gk-card { padding: 8px 12px; }
+.gw-finish-below .gk-card { padding: 14px; }

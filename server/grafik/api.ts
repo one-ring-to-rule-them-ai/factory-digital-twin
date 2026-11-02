@@ -43,7 +43,7 @@ import { readQueue } from './queue';
 import { buildableProject, buildableProjects, castOrder } from './buildable';
 import { STEPS, sequenceOf } from '@/grafik/sequence';
 import { calendarXlsx } from './export';
-import { addFile, closeFactoryDay, closeSiteDay, openDraft, setDefect, setElements, shipElements, undoEvents } from './actions';
+import { addFile, elementsOf, closeFactoryDay, closeSiteDay, openDraft, setDefect, setElements, shipElements, undoEvents } from './actions';
 
 export class GrafikError extends Error {
   constructor(
@@ -384,6 +384,14 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         const ids: number[] = [];
         for (let id = Math.max(before, state.started?.eventId ?? 0) + 1; id <= state.lastEventId; id++) ids.push(id);
         json(res, 200, { state, added: ids });
+        return true;
+      }
+      case 'GET /grafik/elements-of': {
+        // Find elements: for scripts and tools; the app knows them from the design.
+        const p = store.grafik().projects.find((x) => x.id === url.searchParams.get('project'));
+        const idx = elementsOf(p, store.grafik());
+        const mark = url.searchParams.get('mark');
+        json(res, 200, { ids: (idx?.list ?? []).filter((e) => !mark || e.mark === mark).map((e) => e.id) });
         return true;
       }
       case 'POST /grafik/elements': {

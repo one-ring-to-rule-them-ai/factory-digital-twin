@@ -16,7 +16,7 @@ import Work from './Work';
 import './workspace.css';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
-import { followUrl, sideOf, useGrafikUi, viewOf, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
+import { followUrl, sideOf, useGrafikUi, type FactoryView, type GrafikTab, type SiteView } from './useGrafikUi';
 import CalendarScreen, { Finish } from './Calendar';
 import GrafikMap from './GrafikMap';
 import { TimeBar } from './TimeBar';
@@ -113,7 +113,6 @@ function dateInfo(s: GrafikState, side: Side, project: string | null): DateInfo 
 function Top() {
   const tab = useGrafikUi((u) => u.tab);
   const side = useGrafikUi((u) => sideOf(u));
-  const view = useGrafikUi((u) => viewOf(u));
   const date = useGrafikUi((u) => u.date);
   const chat = useAgent((a) => a.open);
   const s = useGrafik((x) => x.state);
@@ -122,7 +121,6 @@ function Top() {
   const ui = useGrafikUi.getState();
   const projectId = current?.id ?? null;
   const info = useMemo(() => (s ? dateInfo(s, side, projectId) : null), [s, side, projectId]);
-  const pickProject = tab === 'factory' && (view === 'today' || view === 'project');
   return (
     <header className="gw-top" data-occlude="top">
       <div className="ui-brand gk-brand">
@@ -138,19 +136,6 @@ function Top() {
         ))}
       </nav>
       <Views />
-      {pickProject && s && s.projects.length > 1 && (
-        <label className="gw-project">
-          <span className="gw-vh">პროექტი</span>
-          <i style={{ background: current?.color }} />
-          <select value={current?.id ?? ''} onChange={(e) => ui.setProject(e.target.value)}>
-            {s.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <span className="gk-spacer" />
       {s && info && tab !== 'plant' && <DatePicker s={s} info={info} date={date ?? info.today} onChange={ui.setDate} />}
       {canUndo && (

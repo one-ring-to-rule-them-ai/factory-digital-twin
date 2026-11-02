@@ -148,7 +148,7 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
   const motion = useRef<{ t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3 } | null>(null);
   const homePose = useMemo(() => {
     const s = built.size;
-    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.55, s * 0.62, s * 0.8)) };
+    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.62, s * 0.74, s * 0.95)) };
   }, [built]);
   useEffect(() => {
     camera.position.copy(homePose.pos);

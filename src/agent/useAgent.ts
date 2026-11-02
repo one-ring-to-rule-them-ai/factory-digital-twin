@@ -124,7 +124,7 @@ export const useAgent = create<AgentState>()((set, get) => ({
     const message = text.trim();
     if (!message || get().busy) return;
     let answer: ChatMessage = { id: ++seq, role: 'assistant', text: '' };
-    set((s) => ({ messages: [...s.messages, { id: ++seq, role: 'user', text: message }, answer], busy: true, doing: 'Thinking' }));
+    set((s) => ({ messages: [...s.messages, { id: ++seq, role: 'user', text: message }, answer], busy: true, doing: 'ფიქრობს' }));
     const write = (patch: Partial<ChatMessage>) =>
       set((s) => ({ messages: s.messages.map((m) => (m.id === answer.id ? { ...m, ...patch } : m)) }));
     abort = new AbortController();
@@ -188,7 +188,7 @@ export const useAgent = create<AgentState>()((set, get) => ({
             set((s) => ({ messages: [...s.messages, card, answer], doing: 'Waiting for your answer', open: true }));
           } else if (e.t === 'approved' && e.id) {
             set((s) => ({
-              doing: e.allow ? 'Working' : 'Thinking',
+              doing: e.allow ? 'მუშაობს' : 'ფიქრობს',
               messages: s.messages.map((m): ChatMessage => (m.approval && m.approval.id === e.id ? { ...m, approval: { ...m.approval, answer: e.allow ? 'yes' : 'no' } } : m)),
             }));
           } else if (e.t === 'action' && e.action) runAction(e.action);

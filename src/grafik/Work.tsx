@@ -89,6 +89,10 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
     };
   }, [ep, recs, date, now, ui.selected, ui.filterType, ui.filterStatus, side]);
   const onPick = (id: string, add: boolean) => (add || ui.multi ? ui.toggle(id) : ui.select([id]));
+  // On a phone the 3D opens above the list: bring it into view.
+  useEffect(() => {
+    if (ui.show3d && window.matchMedia('(max-width: 760px)').matches) document.querySelector('.gw-body')?.scrollTo({ top: 0 });
+  }, [ui.show3d, ui.fly.seq]);
   const types = model ? TYPE_IDS.filter((t) => model.idx.list.some((e) => e.type === t)) : [];
   const counts = useMemo(() => {
     const c = { status: {} as Record<number, number>, defect: 0, docs: 0 };
@@ -118,6 +122,19 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
         ) : (
           <>
             <div className="gw-filters" role="group" aria-label="მხოლოდ ეს ტიპი">
+              {side === 'factory' && view !== 'all' && s.projects.length > 1 && (
+                <label className="gw-project">
+                  <span className="gw-vh">პროექტი</span>
+                  <i style={{ background: p.color }} />
+                  <select value={p.id} onChange={(e) => ui.setProject(e.target.value)}>
+                    {s.projects.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <span className="gw-hint">დააჭირეთ ელემენტს · გადაათრიეთ მოსაბრუნებლად</span>
               <button type="button" className={clsx('gw-fchip', !ui.filterType && 'is-on')} onClick={() => ui.setFilterType(null)}>
                 ყველა
@@ -167,6 +184,11 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
         )}
       </section>
       <aside className="gw-side">
+        {view === 'today' && p?.ref && (
+          <button type="button" className="ui-btn gw-toggle3d" onClick={() => ui.setShow3d(!ui.show3d)} aria-expanded={ui.show3d}>
+            <Box size={15} /> {ui.show3d ? '3D-ის დამალვა' : '3D-ის ჩვენება'}
+          </button>
+        )}
         {view === 'today' && <TodayCard p={p} date={date} now={now} />}
         {p && model && ep && <SelectionCard p={p} model={model} ep={ep} date={date} now={now} />}
         {view !== 'today' && p && <PlanCard p={p} model={model} ep={ep} date={date} now={now} shownState={shown.state} />}
@@ -760,7 +782,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
           </button>
         ))}
       </div>
-      {notShipped && <p className="gw-mismatch">საწარმოს ჩანაწერით {one ? 'ეს ელემენტი' : 'ზოგი ელემენტი'} ჯერ არ გამოგზავნილა. თუ აქ არის, ჩაწერეთ: საწარმოს ეს დაანახებს.</p>}
+      {notShipped && <p className="gw-note">საწარმოს ჩანაწერით {one ? 'ეს ელემენტი' : 'ზოგი ელემენტი'} ჯერ არ გამოგზავნილა. თუ აქ არის, ჩაწერეთ: საწარმოსაც გამოუჩნდება.</p>}
       {onSiteAlready && <p className="gw-note">{one ? 'ეს ელემენტი' : 'ეს ელემენტები'} უკვე ობიექტზეა: სტატუსს ობიექტი ცვლის.</p>}
       {date > now && <p className="gw-note">ეს მომავალი დღეა: სტატუსი იცვლება მხოლოდ დღევანდელ დღემდე.</p>}
       {date < now && canSay && <p className="gw-note">ცვლილება გაასწორებს {formatKa(date)}-ს და ჩაიწერება, ვინ შეცვალა.</p>}

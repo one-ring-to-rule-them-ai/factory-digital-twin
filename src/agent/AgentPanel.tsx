@@ -68,11 +68,11 @@ export default function AgentPanel() {
           <b>Claude</b>
         </div>
         {messages.length > 0 && (
-          <button type="button" className="ui-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
+          <button type="button" className="ui-icon-btn" onClick={reset} aria-label="ახალი საუბარი" title="New conversation">
             <RotateCcw size={15} />
           </button>
         )}
-        <button type="button" className="ui-icon-btn" onClick={() => setOpen(false)} aria-label="Close" title="Close (Esc)">
+        <button type="button" className="ui-icon-btn" onClick={() => setOpen(false)} aria-label="დახურვა" title="Close (Esc)">
           <X size={16} />
         </button>
       </header>
@@ -141,9 +141,9 @@ export default function AgentPanel() {
               submit();
             }
           }}
-          aria-label="Your question"
+          aria-label="თქვენი კითხვა"
         />
-        <button type="submit" className="agent-send" disabled={busy || !draft.trim()} aria-label="Send">
+        <button type="submit" className="agent-send" disabled={busy || !draft.trim()} aria-label="გაგზავნა">
           <ArrowUp size={17} />
         </button>
       </form>
@@ -156,7 +156,7 @@ function Approval({ m }: { m: ChatMessage }) {
   const a = m.approval!;
   const { answer } = useAgent.getState();
   return (
-    <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="Approval">
+    <div className={clsx('agent-approve', a.answer === 'yes' && 'is-yes', a.answer === 'no' && 'is-no')} role="group" aria-label="დადასტურება">
       <span className="agent-approve-k">
         <ShieldQuestion size={14} />
         {a.answer === 'yes' ? ('დადასტურდა') : a.answer === 'no' ? ('არ გაკეთდა') : 'Claude გეკითხებათ'}

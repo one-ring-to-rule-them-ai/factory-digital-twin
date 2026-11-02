@@ -994,7 +994,7 @@ export function grafikApproval(store: CompanyStore, door: string, args: string[]
   if (door === 'grafik-site-done') return { title: `ობიექტის დღის დახურვა: ${args[0] ?? ''}${flags.missed ? ` (არ გაკეთდა: ${flags.missed})` : ', ყველაფერი შესრულდა'}`, detail: reason };
   if (door === 'grafik-status') return { title: `სტატუსი „${flags.status ?? ''}“: ${args[0] ?? ''} · ${what(flags)}${flags.date ? ` (${formatKa(flags.date, { weekday: true })}-ის შესწორება)` : ''}`, detail: reason };
   if (door === 'grafik-defect') return { title: `${flags.off === 'true' ? 'დეფექტის მოხსნა' : 'დეფექტურია'}: ${args[0] ?? ''} · ${what(flags)}`, detail: reason ?? flags.note };
-  if (door === 'grafik-doc') return { title: `ფაილი „${flags.name ?? ''}“ → ${args[0] ?? ''} · ${what(flags)}`, detail: reason };
+  if (door === 'grafik-doc') return { title: `ფაილი „${(flags.file && store.file(flags.file)?.name) ?? flags.name ?? ''}“ → ${args[0] ?? ''} · ${what(flags)}`, detail: reason };
   if (door === 'grafik-ship') return { title: `გაგზავნა: ${args[0] ?? ''} · ${what(flags)}`, detail: reason };
   if (door === 'grafik-draft-use') return { title: `მონახაზის გამოყენება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
   if (door === 'grafik-draft-drop') return { title: `მონახაზის გაუქმება: ${s.draft?.notes.join('; ') ?? ''}`, detail: reason };
