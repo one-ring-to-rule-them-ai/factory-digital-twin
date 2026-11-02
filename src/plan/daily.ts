@@ -44,6 +44,10 @@ export interface DailyOptions {
   extra?: readonly { date: string; type: TypeId; n: number }[];
   /** Give up after this many days (a type nobody can make never finishes). */
   maxDays?: number;
+  /** A project's type starts no sooner than this day (someone moved it on the calendar). */
+  starts?: Readonly<Record<string, Partial<Record<TypeId, string>>>>;
+  /** Who goes first on a type, ahead of the customer's dates (someone put them first). */
+  first?: Partial<Record<TypeId, readonly string[]>>;
 }
 
 export interface Cast {
@@ -117,6 +121,14 @@ export function planDaily(plant: DailyPlant, projects: readonly DailyProject[], 
   const extra = new Map((opts.extra ?? []).map((e) => [`${e.date}|${e.type}`, e.n]));
   const rate = (date: string, t: TypeId) => extra.get(`${date}|${t}`) ?? plant.rates[t] ?? 0;
   const canMake = (t: TypeId) => (plant.rates[t] ?? 0) > 0 || (opts.extra ?? []).some((e) => e.type === t && e.n > 0);
+  const lineOrder = (t: TypeId) => {
+    const ahead = opts.first?.[t] ?? [];
+    const rank = (k: number) => {
+      const r = ahead.indexOf(order[k]!.id);
+      return r < 0 ? ahead.length + k : r;
+    };
+    return order.map((_, k) => k).sort((a, b) => rank(a) - rank(b));
+  };
 
   // What is left, per project and type: the marks in order, each with its count.
   const left = order.map((p) => {
@@ -156,9 +168,12 @@ export function planDaily(plant: DailyPlant, projects: readonly DailyProject[], 
     if (!off) {
       for (const t of TYPE_IDS) {
         let cap = Math.max(0, Math.floor(dayOff ? (extra.get(`${date}|${t}`) ?? 0) : rate(date, t)));
-        for (let k = 0; k < order.length && cap > 0; k++) {
+        for (const k of lineOrder(t)) {
+          if (cap <= 0) break;
           const marks = left[k]!.get(t);
           if (!marks?.length) continue;
+          const startsOn = opts.starts?.[order[k]!.id]?.[t];
+          if (startsOn && date < startsOn) continue;
           const cast: Cast = { project: order[k]!.id, type: t, n: 0, marks: [], m3: 0 };
           while (cap > 0 && marks.length) {
             const m = marks[0]!;

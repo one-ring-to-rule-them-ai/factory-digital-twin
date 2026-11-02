@@ -11,6 +11,15 @@ import { nextWorkday, planDaily, type DailyPlan, type DailyProject } from '@/pla
 import type { FlowSetup } from './flow';
 import type { Sequence } from './sequence';
 
+/** The history after saying an element had this status on this day. */
+export function setHistory(hist: readonly [string, number][], status: number, date: string): [string, number][] {
+  const kept = hist.filter(([d, v]) => (v < status ? d <= date : v > status && d > date));
+  const had = new Set(kept.map((h) => h[1]));
+  const out = kept.map((h) => [h[0], h[1]] as [string, number]);
+  for (let k = 1; k <= status; k++) if (!had.has(k)) out.push([date, k]);
+  return out.sort((a, b) => a[1] - b[1]);
+}
+
 export type GrafikMode = 'zero' | 'today';
 export type ProjectSource = 'manual' | 'buildable' | 'journal' | 'queue';
 export type MissReason = 'drawing' | 'power' | 'material' | 'other';
@@ -50,6 +59,67 @@ export interface DayItem {
   planned: number;
   done: number;
   reason?: MissReason;
+  /** The element records of the same closing already took these off the project's lines. */
+  counted?: boolean;
+}
+
+export type DocKind = 'photo' | 'passport' | 'other';
+
+/** A file on an element (one file can be on many elements: one passport for a batch). */
+export interface ElementDoc {
+  /** The stored file's id. */
+  file: string;
+  kind: DocKind;
+  name: string;
+  /** Its media type. */
+  type: string;
+  size: number;
+  /** The day it belongs to. */
+  date: string;
+  who: string;
+}
+
+/** A past day corrected: what it now says, who said so and when. */
+export interface ElementFix {
+  date: string;
+  status: number;
+  who: string;
+  at: string;
+}
+
+/** One element's record (a piece of a Buildable project the plant makes). */
+export interface ElementRec {
+  /** [day, status], status rising (1 in mold ... 6 fixed). */
+  hist: [string, number][];
+  defect: { date: string; who: string; note?: string } | null;
+  docs: ElementDoc[];
+  fixes: ElementFix[];
+}
+
+export interface SiteDayItem {
+  kind: 'receive' | 'install' | 'fix';
+  type: TypeId;
+  planned: number;
+  done: number;
+  reason?: string;
+}
+
+/** Elements of the same type and mark: how the calendar counts them. */
+export interface ElementGroup {
+  type: TypeId;
+  mark: string;
+  ids: string[];
+}
+
+export interface PlanDraft {
+  /** Who proposed it. */
+  by: string;
+  at: string;
+  /** In words, one per change. */
+  notes: string[];
+  why?: string;
+  /** What "use this plan" adds. */
+  events: NewGrafikEvent[];
 }
 
 export interface ClosedDay {
@@ -105,6 +175,25 @@ export interface GrafikEventData {
   'grafik.sequence': { project: string; seq: Sequence; lines?: Omit<GrafikLine, 'left'>[] };
   /** Which project the plant casts first, by hand (ids, first first); empty: the nearest customer's date first. */
   'grafik.priority': { order: string[] };
+  /** These elements had this status on this day. */
+  'grafik.elements': { project: string; status: number; date: string; groups: ElementGroup[] };
+  'grafik.defect': { project: string; ids: string[]; on: boolean; date: string; note?: string };
+  'grafik.doc': { project: string; ids: string[]; doc: Omit<ElementDoc, 'who'> };
+  'grafik.docRemoved': { project: string; ids: string[]; file: string };
+  /** A project's type starts on this day (null: as soon as it can), at the factory or on site. */
+  'grafik.move': { side: 'factory' | 'site'; project: string; type: TypeId; start: string | null };
+  /** This project goes first on this type. */
+  'grafik.first': { project: string; type: TypeId };
+  /** These marks are cast next, within their project. */
+  'grafik.next': { project: string; type: TypeId; marks: string[] };
+  /** These elements go up next on site. */
+  'grafik.siteNext': { project: string; ids: string[] };
+  /** A plan change proposed, not yet in use. More changes join the open draft. */
+  'grafik.draft': { note: string; why?: string; events: NewGrafikEvent[] };
+  'grafik.draftUsed': { why?: string };
+  'grafik.draftDropped': { why?: string };
+  /** These events never happened (undo): the state is built without them. */
+  'grafik.undo': { ids: number[] };
 }
 
 export interface SiteDay {
@@ -113,6 +202,8 @@ export interface SiteDay {
   up: number;
   missed: number;
   reason?: string;
+  /** What the day's list said, when it was closed element by element. */
+  items?: SiteDayItem[];
 }
 
 /** One project's type in the yard: pieces newly ready to ship, acts done, gone out; where it lies. */
@@ -159,6 +250,18 @@ export const GRAFIK_EVENTS = [
   'grafik.yardDay',
   'grafik.sequence',
   'grafik.priority',
+  'grafik.elements',
+  'grafik.defect',
+  'grafik.doc',
+  'grafik.docRemoved',
+  'grafik.move',
+  'grafik.first',
+  'grafik.next',
+  'grafik.siteNext',
+  'grafik.draft',
+  'grafik.draftUsed',
+  'grafik.draftDropped',
+  'grafik.undo',
 ] as const satisfies readonly GrafikEventType[];
 
 export interface GrafikEvent<T extends GrafikEventType = GrafikEventType> {
@@ -197,6 +300,15 @@ export interface GrafikState {
   sequences: Record<string, Sequence>;
   /** The projects' order at the plant, as set by hand (ids); empty: by customer's date. */
   priority: string[];
+  /** Per project, per element id: only the elements something has happened to. */
+  elements: Record<string, Record<string, ElementRec>>;
+  /** Types moved on the calendar, per project. */
+  moves: { factory: Record<string, Partial<Record<TypeId, string>>>; site: Record<string, Partial<Record<TypeId, string>>> };
+  /** Who was put first on each type. */
+  first: Partial<Record<TypeId, string[]>>;
+  sitePriority: Record<string, string[]>;
+  /** A plan change waiting for a person. */
+  draft: PlanDraft | null;
   lastEventId: number;
 }
 
@@ -220,6 +332,11 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   sites: {},
   sequences: {},
   priority: [],
+  elements: {},
+  moves: { factory: {}, site: {} },
+  first: {},
+  sitePriority: {},
+  draft: null,
   lastEventId: 0,
 });
 
@@ -267,6 +384,55 @@ function relined(old: readonly GrafikLine[], next: readonly Omit<GrafikLine, 'le
   ];
 }
 
+const EMPTY_REC: ElementRec = { hist: [], defect: null, docs: [], fixes: [] };
+
+/** Change some elements of a project's records. */
+function withRecs(s: GrafikState, project: string, ids: readonly string[], fn: (r: ElementRec, id: string) => ElementRec): GrafikState {
+  const recs = { ...s.elements[project] };
+  for (const id of ids) recs[id] = fn(recs[id] ?? EMPTY_REC, id);
+  return { ...s, elements: { ...s.elements, [project]: recs } };
+}
+
+function applyElements(s: GrafikState, e: GrafikEvent<'grafik.elements'>): GrafikState {
+  const { project, status, date, groups } = e.data;
+  const lines = new Map<string, number>();
+  let next = s;
+  for (const g of groups) {
+    let delta = 0;
+    next = withRecs(next, project, g.ids, (r) => {
+      const hist = setHistory(r.hist, status, date);
+      const was = r.hist.length ? r.hist[r.hist.length - 1]![1] : 0;
+      const now = hist.length ? hist[hist.length - 1]![1] : 0;
+      if (was < 2 && now >= 2) delta--;
+      if (was >= 2 && now < 2) delta++;
+      return { ...r, hist, fixes: date < s.today ? [...r.fixes, { date, status, who: e.who, at: e.at }] : r.fixes };
+    });
+    if (delta) lines.set(`${g.type}|${g.mark}`, (lines.get(`${g.type}|${g.mark}`) ?? 0) + delta);
+  }
+  if (!lines.size) return next;
+  return { ...next, projects: next.projects.map((p) => (p.id === project ? { ...p, lines: countLines(p.lines, lines) } : p)) };
+}
+
+/** Elements of a mark were cast (or un-cast): a mark can be a line per zone, the first ones go first. */
+function countLines(list: readonly GrafikLine[], delta: ReadonlyMap<string, number>): GrafikLine[] {
+  const left = new Map(delta);
+  return list.map((l) => {
+    const k = `${l.type}|${l.mark}`;
+    const d = left.get(k) ?? 0;
+    if (!d) return l;
+    const next = Math.max(0, Math.min(l.total, l.left + d));
+    left.set(k, d - (next - l.left));
+    return { ...l, left: next };
+  });
+}
+
+const moveKeyed = (m: GrafikState['moves']['factory'], project: string, type: TypeId, start: string | null) => {
+  const of = { ...m[project] };
+  if (start) of[type] = start;
+  else delete of[type];
+  return { ...m, [project]: of };
+};
+
 type Reducer = { [T in GrafikEventType]: (s: GrafikState, e: GrafikEvent<T>) => GrafikState };
 
 const reducers: Reducer = {
@@ -286,7 +452,10 @@ const reducers: Reducer = {
   'grafik.started': (_s, e) => ({ ...emptyGrafik(e.data.date), started: { mode: e.data.mode, date: e.data.date, eventId: e.id } }),
   'grafik.plant': (s, e) => ({ ...s, plant: { rates: { ...s.plant.rates, ...e.data.rates }, offDays: [...e.data.offDays] } }),
   'grafik.project': (s, e) => upsert(s, e.data),
-  'grafik.removed': (s, e) => ({ ...s, projects: s.projects.filter((p) => p.id !== e.data.id) }),
+  'grafik.removed': (s, e) => {
+    const { [e.data.id]: _gone, ...elements } = s.elements;
+    return { ...s, elements, projects: s.projects.filter((p) => p.id !== e.data.id) };
+  },
   'grafik.due': (s, e) => ({ ...s, projects: s.projects.map((p) => (p.id === e.data.id ? { ...p, due: e.data.due } : p)) }),
   'grafik.journal': (s, e) => {
     // The journal replaces what it said before: its projects are what it lists now.
@@ -297,7 +466,7 @@ const reducers: Reducer = {
   'grafik.day': (s, e) => {
     let projects = s.projects;
     for (const it of e.data.items) {
-      if (!(it.done > 0)) continue;
+      if (!(it.done > 0) || it.counted) continue;
       projects = projects.map((p) => (p.id === it.project ? { ...p, lines: castOff(p.lines, it.type, it.marks, it.done) } : p));
     }
     const days = [...s.days.filter((d) => d.date !== e.data.date), e.data].sort((a, b) => a.date.localeCompare(b.date));
@@ -313,7 +482,40 @@ const reducers: Reducer = {
     return { ...s, projects, sequences: { ...s.sequences, [project]: seq } };
   },
   'grafik.priority': (s, e) => ({ ...s, priority: [...e.data.order] }),
+  'grafik.elements': applyElements,
+  'grafik.defect': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, defect: e.data.on ? (r.defect ?? { date: e.data.date, who: e.who, ...(e.data.note ? { note: e.data.note } : {}) }) : null })),
+  'grafik.doc': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, docs: [...r.docs, { ...e.data.doc, who: e.who }] })),
+  'grafik.docRemoved': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, docs: r.docs.filter((d) => d.file !== e.data.file) })),
+  'grafik.move': (s, e) => ({ ...s, moves: { ...s.moves, [e.data.side]: moveKeyed(s.moves[e.data.side], e.data.project, e.data.type, e.data.start) } }),
+  'grafik.first': (s, e) => ({ ...s, first: { ...s.first, [e.data.type]: [e.data.project, ...(s.first[e.data.type] ?? []).filter((p) => p !== e.data.project)] } }),
+  'grafik.next': (s, e) => ({
+    ...s,
+    projects: s.projects.map((p) => {
+      if (p.id !== e.data.project) return p;
+      const named = (l: GrafikLine) => l.type === e.data.type && e.data.marks.includes(l.mark);
+      return { ...p, lines: [...p.lines.filter(named), ...p.lines.filter((l) => !named(l))] };
+    }),
+  }),
+  'grafik.siteNext': (s, e) => ({ ...s, sitePriority: { ...s.sitePriority, [e.data.project]: [...e.data.ids, ...(s.sitePriority[e.data.project] ?? []).filter((id) => !e.data.ids.includes(id))] } }),
+  'grafik.draft': (s, e) => {
+    const why = e.data.why ?? s.draft?.why;
+    return { ...s, draft: { by: s.draft?.by ?? e.who, at: s.draft?.at ?? e.at, notes: [...(s.draft?.notes ?? []), e.data.note], events: [...(s.draft?.events ?? []), ...e.data.events], ...(why ? { why } : {}) } };
+  },
+  'grafik.draftUsed': (s, e) => {
+    if (!s.draft) return s;
+    return foldDraft(s, s.draft.events, { id: e.id, at: e.at, who: e.who });
+  },
+  'grafik.draftDropped': (s) => ({ ...s, draft: null }),
+  'grafik.undo': (s) => s,
 };
+
+function foldDraft(s: GrafikState, events: readonly NewGrafikEvent[], stamp: { id: number; at: string; who: string }): GrafikState {
+  const base: GrafikState = { ...s, draft: null };
+  return events.reduce((acc, ev) => applyGrafik(acc, { ...ev, ...stamp } as GrafikEvent), base);
+}
+
+/** The state as it would be with the open draft in use (the state itself when there is none). */
+export const withDraft = (s: GrafikState): GrafikState => (s.draft ? { ...foldDraft(s, s.draft.events, { id: s.lastEventId, at: s.draft.at, who: s.draft.by }), lastEventId: s.lastEventId } : s);
 
 /** One change on top of the others (nested parts merge). */
 export function mergeSetup(a: SetupChange, b: SetupChange): SetupChange {
@@ -335,7 +537,10 @@ export function applyGrafik(s: GrafikState, e: GrafikEvent): GrafikState {
 export function buildGrafik(events: readonly GrafikEvent[]): GrafikState {
   let from = 0;
   events.forEach((e, k) => e.type === 'grafik.started' && (from = k));
-  return events.slice(from).reduce(applyGrafik, emptyGrafik());
+  const live = events.slice(from);
+  const undone = new Set(live.flatMap((e) => (e.type === 'grafik.undo' ? (e.data as GrafikEventData['grafik.undo']).ids : [])));
+  const built = live.filter((e) => !undone.has(e.id)).reduce(applyGrafik, emptyGrafik());
+  return { ...built, lastEventId: live[live.length - 1]?.id ?? built.lastEventId };
 }
 
 /** The projects as the calculator takes them. */
@@ -347,7 +552,7 @@ export const dailyProjects = (s: Pick<GrafikState, 'projects'> & { priority?: st
 /** The plan from today, with (optionally) a project that has not come in yet: "what if we take it". */
 export function grafikPlan(s: GrafikState, opts: { with?: ProjectInput[]; extra?: Extra[]; plant?: RealPlant } = {}): DailyPlan {
   const extra = (opts.extra ?? s.extra).filter((x) => x.date >= s.today);
-  return planDaily(opts.plant ?? s.plant, dailyProjects(s, opts.with), { from: s.today, extra });
+  return planDaily(opts.plant ?? s.plant, dailyProjects(s, opts.with), { from: s.today, extra, starts: s.moves.factory, first: s.first });
 }
 
 /** Pieces still to cast. */

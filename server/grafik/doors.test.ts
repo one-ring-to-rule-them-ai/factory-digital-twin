@@ -40,7 +40,12 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     expect(w.others).toEqual([]);
     expect(store.grafik().projects).toEqual([]);
     const a = door(store, 'pourline grafik-add --buildable nikora --due 2027-07-01 --why "the customer signed"');
-    expect(a.added).toBe('ნიკორა');
+    expect(a.proposed).toBe('ნიკორა');
+    // Only a draft until a person uses it.
+    expect(store.grafik().projects).toEqual([]);
+    expect(store.grafik().draft?.by).toBe('claude');
+    door(store, 'pourline grafik-draft-use');
+    expect(store.grafik().draft).toBeNull();
     const p = store.grafik().projects[0]!;
     expect(p).toMatchObject({ id: 'ნიკორა', source: 'buildable', ref: 'nikora', due: '2027-07-01' });
     expect(p.baseline).toBe(grafikPlan(store.grafik()).projects[p.id]!.finish);
@@ -51,6 +56,7 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     expect(w.others).toHaveLength(1);
     expect(w.others[0].name).toBe('ნიკორა');
     door(store, `pourline grafik-add ${KMC}`);
+    door(store, 'pourline grafik-draft-use');
     const plan = grafikPlan(store.grafik());
     expect(plan.order).toEqual(['kmc', 'ნიკორა']);
     const day = door(store, 'pourline grafik-day today');
@@ -79,6 +85,7 @@ describe('the plant calendar, through the doors (as Claude uses it)', () => {
     const c = door(store, 'pourline grafik-catchup');
     expect(c.options[0].type).toBe('გრძივი');
     door(store, 'pourline grafik-extra --date 2026-10-31 --type გრძივი --n 24 --why "two shifts on Saturday"');
+    door(store, 'pourline grafik-draft-use');
     expect(grafikPlan(store.grafik()).projects.kmc!.finish).toBe(kmc.baseline);
   });
 
