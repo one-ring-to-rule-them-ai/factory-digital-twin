@@ -1,18 +1,18 @@
 # Pourline
 
 The digital twin of a precast concrete company, on its real data: one app around the project, the
-factory and the site, with Claude beside it. Claude sees everything and changes things only after a
-"yes". The app is in English.
+factory and the site, with Claude beside it. People can do everything by hand; Claude helps when asked,
+and its plan changes are only drafts until a person says yes. The app is in Georgian.
 
 **See it live: https://51-116-238-135.sslip.io** (password-protected; ask Luka for the login. It is the
 latest `main`. If it does not open, start the box first, see [Test site](#test-site).)
 
-The top bar has Map · Factory (3D · Today · Yard · Calendar) · Sites (pick one: 3D · Plan · Report) and ⚙. One clock (▶) moves the
-map, the factory and the sites together. **Start over** starts again.
+The top bar has Map · Factory (Today · All projects · One project · Yard · Replay) · Sites (pick one: Today · Assembly plan · Order · Replay), a month calendar for the day on screen, undo and ⚙. The calendar drives every screen: past days show what happened and can be corrected, coming days show the plan. **Start over** is in ⚙.
 
 - **Map:** the plant, the sites, the trucks on the road. The places are approximate.
-- **Factory:** each day's casts in the plant's own molds, the yard, the trucks; today's list; the yard form; the casting calendar in their Excel format, with the casting order.
-- **Sites:** pick a site from the list: the building going up, zone by zone, with what is waiting and why; the project's own plan: how it goes up, its casting, when it finishes; the project manager's daily report.
+- **Factory:** today's list, closed in one tap, with what was not done and why; all projects on the calendar in their Excel format with the 3D under it: click a block to see its elements, drag it to move it; one project's 3D, where elements are clicked to set their status, mark a defect or add documents; the yard form; the replay of the plant.
+- **Sites:** pick a site from the list: its list for the day (receive, install, fix); its assembly plan on the same 3D; how it goes up; the replay of the building going up.
+- **Every element** of a project from Buildable has its own record: status (Planned, In mold, Cast, Shipped, On site, Installed, Fixed), a dated history, a defect mark, and documents.
 - **⚙:** the projects, and the plant's numbers: paces, days off, the assumptions.
 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and
@@ -26,7 +26,7 @@ npm run agent   # Claude and the company's data, port 8787; needs a Claude Code 
 npm run dev     # in a second terminal, then open http://localhost:5173
 ```
 
-How to test it, step by step: the end of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+How to test it, step by step: the end of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The test tasks, by hand and by asking Claude: `scripts/e2e-work.mjs` and `scripts/e2e-claude.mjs`.
 
 ## Test site
 
@@ -52,4 +52,4 @@ under its own Claude account (`CLAUDE_CONFIG_DIR=~/.claude-factory`). Open it fr
 claude.ai/code. The box has no GPU: it can run the app, but measure speed on a laptop. The laptop and the box are
 separate copies: pull before you start, push when you stop.
 
-Screenshots are in [docs/screenshots/grafik](docs/screenshots/grafik) (`m-*.png` for phones). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Screenshots are in [docs/screenshots/work](docs/screenshots/work) (laptop, tablet, phone; older ones in [docs/screenshots/grafik](docs/screenshots/grafik)). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

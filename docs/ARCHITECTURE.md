@@ -1,8 +1,8 @@
 # Architecture
 
 **Pourline** is the digital twin of a precast concrete company: one app around the project (from
-Buildable, read-only), the factory and the site, with Claude beside it. Claude sees everything and
-changes things only after a "yes". The UI is in English, not Georgian.
+Buildable, read-only), the factory and the site, with Claude beside it. People can do everything by
+hand; Claude's plan changes are drafts until a person says yes. The UI is in Georgian; code and documents are in English.
 
 Stack: Vite, React 18, TypeScript (strict), three + @react-three/fiber + drei, maplibre-gl, zustand,
 vitest, Playwright (browser run only). The server: Node, SQLite (better-sqlite3), exceljs, the Claude
@@ -31,8 +31,15 @@ How to test the whole app: see the end of this file.
 
 ## The plant (src/grafik, server/grafik)
 
-The real plant, in English. The plant plans in days ("type X: N a day"), so a **daily calculator** does it
-their way, from their own numbers. The app is `GrafikView.tsx`: it opens on the map, with its top bar
+The real plant, in Georgian. The plant plans in days ("type X: N a day"), so a **daily calculator** does it
+their way, from their own numbers. The app is `GrafikView.tsx`: its top bar has Map · Factory · Sites, the month calendar for the day on screen (`DatePicker.tsx`), undo and ⚙. Factory has Today · All projects · One project · Yard · Replay; Sites lists the sites and an opened one has Today · Assembly plan · Order · Replay. The address follows the screen.
+
+**Elements, one by one** (`src/grafik/elements.ts`, `server/grafik/actions.ts`): every piece of a Buildable project the plant makes has a record built from events: `grafik.elements` (a status on a day), `grafik.defect`, `grafik.doc` and `grafik.docRemoved` (files live in the `grafik_files` table). `planElements` gives each element its cast, on-site, install and fix dates from the calendar and the crane. A status on a past day is a correction, recorded with who and when; the future cannot be written; a fact is never refused. `grafik.undo` takes events back: the state is built again without them, and they stay on record.
+
+**Plan changes are drafts** (`grafik.draft`, then `grafik.draftUsed` or `grafik.draftDropped`): the state on screen is `withDraft(state)`, so the calendar and the 3D show the effect before anyone decides. While a draft is open, facts wait. Moves are `grafik.move` (a type's start, at the factory or on site), `grafik.first` (first on a type), `grafik.next` and `grafik.siteNext`. Claude's plan doors only open drafts; its fact doors ask for approval in the chat.
+
+**The work screens** (`Work.tsx`, `Model3D.tsx`, `workspace.css`): the real 3D, drawn on demand, with today's list, the selected elements' card and the plan beside it. `Calendar.tsx` adds clicking and dragging blocks. The replay (`World3D.tsx`, `TimeBar.tsx`) follows the calendar's day.
+
 (Map · Factory · Sites, ⚙, Start over; Factory has 3D · Today · Yard · Calendar, Sites lists the sites and an opened one has 3D · Plan · Report); the address follows the screen, so a link opens it: `?view=factory-calendar`, `?view=sites`, `?site=nikora&view=plan`.
 
 ```
@@ -124,8 +131,7 @@ warnings; the assumptions), `src/data/realHall.test.ts`, `src/plan/daily.test.ts
 their KMC plan's dates), `server/grafik/grafik.test.ts` (the client's real files: 4,038 cast, what is
 left per project, the quantities, Nikora by type, the Excel file read back),
 `server/grafik/doors.test.ts` (the whole flow through the doors, the journal and quantities files,
-a restart). `node scripts/shot-grafik.mjs` plays the whole app in a browser with real Claude against a server
-with its own database (see the end of this file), checks each step and writes the screenshots.
+a restart), `server/grafik/elements.test.ts` (element records, closing days, undo, drafts, the doors). `scripts/e2e-work.mjs` and `scripts/e2e-claude.mjs` run the test tasks in a browser and with real Claude (see the end of this file).
 
 ## Deploy
 
@@ -157,29 +163,32 @@ npm test            # all tests
 npx tsc --noEmit    # types
 ```
 
-The whole process in a browser, with real Claude, on a separate database. The script checks every step and takes screenshots in `docs/screenshots/grafik/`:
+The test tasks, on a separate database. The first runs them by hand in a browser at laptop, tablet and phone sizes and takes screenshots in `docs/screenshots/work/`; the second asks real Claude in Georgian:
 
 ```
 POURLINE_DB=/tmp/test.db AGENT_PORT=8797 npm run agent
 AGENT_PORT=8797 npx vite --port 5197 --strictPort
-node scripts/shot-grafik.mjs http://localhost:5197
+node scripts/seed-grafik.mjs http://localhost:5197
+node scripts/e2e-work.mjs http://localhost:5197
+node scripts/seed-grafik.mjs http://localhost:5197
+node scripts/e2e-claude.mjs http://localhost:5197
 ```
 
 ### By hand, from zero
 
-Every change written to the database asks for confirmation. Press confirm on Claude's card.
+What Claude writes asks for confirmation: press confirm on its card. Its plan changes open a draft at the top of the screen.
 
 | # | What to do | What should happen |
 |---|---|---|
-| 1 | In the top bar **Start over** → **From zero** | Projects and closed days are deleted, the date is today, the chat is empty. The factory's paces stay. |
+| 1 | In ⚙ **Start over** → **From zero** | Projects and closed days are deleted, the date is today, the chat is empty. The factory's paces stay. |
 | 2 | In the chat: "Look at our journal: how are we working?" | An answer with real numbers from `files/ჩასხმები.xlsx`. |
 | 3 | In the chat: "Ponichala has come in. Let's take it." | You see when it finishes and what decides the date. Claude asks for the casting and erection order. |
 | 4 | In the chat: "Nikora has come in, due 1 July. Shall we take it?" | You see whether it meets the date and who gets pushed back. Claude also offers ways. |
-| 5 | **Factory → Calendar** for the casting order, **Site → Plan** for zones, direction, steps | The bars and dates change at once. The light bar is casting, the dark one erection. |
-| 6 | **Factory → Calendar** | The calendar with the new order. The Excel button downloads the file. |
+| 5 | **Factory → All projects** for the casting order, **Site → Order** for zones, direction, steps | The bars and dates change at once. The light bar is casting, the dark one erection. |
+| 6 | **Factory → All projects** | The calendar with the new order. The Excel button downloads the file. |
 | 7 | **Map**, ▶ | The factory and sites near Tbilisi, trucks move, the numbers on the pins change. |
-| 8 | **Factory**, ▶ | Casting in the molds, the yard fills, trucks load by the yard and leave by the road. |
-| 9 | **Site**, ▶ (on both sites) | The building grows in the chosen order, the zones panel fills. |
+| 8 | **Factory → Replay**, ▶ | Casting in the molds, the yard fills, trucks load by the yard and leave by the road. |
+| 9 | **Site → Replay**, ▶ (on both sites) | The building grows in the chosen order, the zones panel fills. |
 | 10 | In the chat: "The power went out today, we could not cast the Purlins. The rest was cast." | The day closes, Claude offers ways to catch up. |
 | 11 | In the chat: "On the Nikora site today we erected 6 of 8, 2 we could not: it was windy" | On the site 6 are up, 2 are marked red. |
 | 12 | In the chat: "Morning review" | Who is late, where a mold does not fit, the yard's peak, the crane's waiting. |
@@ -188,9 +197,9 @@ Every change written to the database asks for confirmation. Press confirm on Cla
 ### What we watch for
 
 - Every number comes from a calculation, nothing is made up.
-- Claude changes nothing without confirmation.
-- The UI is in English, with little text.
-- One time (▶) moves all places together: the map, the factory, the site.
+- Claude changes nothing without confirmation, and a plan change is a draft until a person says yes.
+- The UI is in Georgian, with little text.
+- One day on screen for every place, picked on the calendar; ▶ moves it.
 
 ### What is still limited
 

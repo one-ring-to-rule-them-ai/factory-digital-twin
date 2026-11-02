@@ -275,6 +275,49 @@ for (const [name, viewport, touch] of [['tablet', { width: 820, height: 1180 }, 
   await p.context().close();
 }
 
+console.log('The other screens open, and a project with no 3D model works');
+{
+  const q = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  q.on('pageerror', (e) => errors.push(e.message));
+  q.on('console', (m) => m.type() === 'error' && !/WebGL|GPU|404/.test(m.text()) && errors.push(m.text()));
+  for (const [view, sees] of [['map', '.gw-top'], ['factory-3d', '.gk-world-bar'], ['factory-yard', '.gk-yard'], ['sites', '.gk-site-card'], ['settings', '.gw-reset']]) {
+    await q.goto(`${base}/?view=${view}`);
+    await q.waitForSelector(sees, { timeout: 30000 });
+    check(true, `${view} opens`);
+  }
+  await q.goto(`${base}/?site=ponichala&view=order`);
+  await q.waitForSelector('.gk-order', { timeout: 30000 });
+  check(true, 'a site opens by its link');
+  await q.goto(`${base}/?factory`);
+  await q.waitForSelector('.fx-top', { timeout: 30000 });
+  check(true, "the plant head's screen opens");
+  // The replay follows the calendar.
+  await q.goto(`${base}/?view=factory-3d`);
+  await q.waitForSelector('.gk-world-bar');
+  await q.waitForTimeout(1500);
+  await q.locator('.gw-date-step').last().click();
+  await q.waitForTimeout(600);
+  check((await q.locator('.gw-replay-day').textContent()).includes((await q.locator('.gw-date-main b').textContent()).split(', ')[1].split(' ')[0]), 'the replay goes to the day picked on the calendar');
+  // A project by quantities: no 3D, but the factory still works with it.
+  const r = await fetch(`${base}/api/company/grafik/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: 'owner', events: [{ type: 'grafik.project', data: { id: 'kmc', name: 'KMC', due: null, color: '#FFD966', source: 'manual', lines: [{ type: 'column', mark: '60X60', total: 6, left: 6 }] } }] }) });
+  check(r.ok, 'a project by quantities comes in');
+  await q.goto(`${base}/?view=factory-project`);
+  await q.waitForSelector('.gw-top');
+  await q.waitForTimeout(2500);
+  await q.locator('.gw-project select').selectOption({ label: 'KMC' });
+  await q.waitForSelector('.gw-no3d');
+  check(await q.locator('.gw-no3d').isVisible(), 'it says plainly it has no 3D');
+  await shot(q, 'laptop-13-no-3d');
+  // From empty: the first thing on screen says what to do.
+  await fetch(`${base}/api/company/grafik/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'zero', date: '2026-11-02' }) });
+  await q.goto(`${base}/?view=factory`);
+  await q.waitForSelector('.gk-empty');
+  await q.getByRole('button', { name: 'პროექტის დამატება' }).click();
+  await q.waitForTimeout(800);
+  await shot(q, 'laptop-14-empty');
+  await q.close();
+}
+
 check(!errors.length, `no errors in the browser${errors.length ? `: ${errors.slice(0, 4).join(' | ')}` : ''}`);
 await browser.close();
 console.log('All done.');

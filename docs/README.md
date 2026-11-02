@@ -20,7 +20,8 @@ What we hold, what each thing is and where to start. It is for the team: it hold
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, server, doors, screens, deploy, test | Describes today's app (Pourline), the `?factory` screen is not written yet |
 | [agent-architecture.md](agent-architecture.md) | General template: the agent is Claude Code, the app is its environment | The "for this app" part and the 6 questions to decide at the end are not filled in yet |
 | [../README.md](../README.md) | Running, the test site, working on the server | In force. `?factory` is not written yet |
-| [screenshots/grafik/](screenshots/grafik) | The app's screens. `m-*` for the phone | Created automatically by `scripts/shot-grafik.mjs` |
+| [screenshots/work/](screenshots/work) | The work screens at laptop, tablet and phone sizes | Created by `scripts/e2e-work.mjs` |
+| [screenshots/grafik/](screenshots/grafik) | The app's screens. `m-*` for the phone | Created automatically by the old run, since removed |
 
 ## Elcrete's material
 
@@ -34,6 +35,7 @@ Where the numbers come from: the last column shows where the code uses them.
 | `files/ჩასხმები.xlsx` | Fact: what was cast, by mark and day. Sheet2's numbers are unknown | The biggest real data | `grafik-journal`, `realPlant.ts` |
 | `files/KMC გეგმა გრაფიკი…xlsx` | The mold calendar, by day, colour = project | KMC's paces | `realPlant.ts` |
 | `files/Copy of გაერთიანებული…xlsx` | Start and finish by project and type: Movie Studio, KMC, TLC and others | Another version of the dates | Not directly |
+| `files/ობიექტის ყოველდღიური რეპორტი.xlsx` | The site's daily report, January to July 2026: 498 rows of labour and machinery, by project code (ELCR94, 60, 82, 73, 69), 151,085 ₾. Its status column is empty. **Holds workers' names and pay** | After installing come welding, hook cutting and grout, which is why there is a Fixed status; a defective purlin went back to the factory on 17 July; real site pace (8–13 columns, 48–92 purlins on the days recorded); stops and why. Which projects the codes are is not known yet | Statuses only |
 | `files/2025 chamosaskhmeli…xlsx` | Quantities by project and type | gamarjveba is the same as KMC | Not directly |
 | `files/საწარმო • 3D განლაგება.html` | The hall's plan with dimensions, built by them | The molds' places | `src/data/realHall.ts` |
 
@@ -56,6 +58,8 @@ We read the sources and compared them with product.md. This is to be decided, pr
 | Agent's proposal | Idea document, §14: at a delay it proposes by itself | Rule 3: when asked or when the plan changes |
 | Who decides | Transcript, 55:05: Kakauridze changes the priority | §7 CEO, §15 still a question. Kakauridze is written nowhere |
 | Photo | 38:16: before the concrete is poured | §5: at the status "Cast", there is no step before pouring |
+| Language | The goal of 2026-11-02: the app in Georgian | The app went to English on 2026-11-01 (fedde77); it is Georgian again on develop |
+| Element's path | Agreed 2026-11-02: Planned, In mold, Cast, Shipped, On site, Installed, Fixed, plus a Defective mark | §5 has another path: Planned, Drawing ready, In queue, Cast, Ready to ship, In yard, On the way, Erected, Confirmed |
 | Paces | Questionnaire Q3: not the same for all projects | §11 does not state this condition |
 | Purlin pace | Questionnaire: 12 | §12: 24 from the journal, the basis is different |
 
