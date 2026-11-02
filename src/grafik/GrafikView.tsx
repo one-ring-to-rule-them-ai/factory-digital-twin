@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Building2, CalendarDays, Factory, History, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles, Undo2, X } from 'lucide-react';
 import { shifts } from '@/plan/daily';
+import { TYPE_IDS, typeName } from '@/data/realPlant';
 import { grafikPlan, withDraft, type GrafikProject, type GrafikState } from './model';
 import { siteToday, type Side } from './elements';
 import { formatKa } from './words';
@@ -137,14 +138,9 @@ function Top() {
       </nav>
       <Views />
       <span className="gk-spacer" />
-      {s && info && tab !== 'plant' && <DatePicker s={s} info={info} date={date ?? info.today} onChange={ui.setDate} />}
-      {canUndo && (
-        <button type="button" className="ui-btn gk-icon" onClick={() => void useGrafik.getState().undo()} title="ბოლო ცვლილების დაბრუნება" aria-label="ბოლო ცვლილების დაბრუნება">
-          <Undo2 size={16} />
-        </button>
-      )}
-      <button type="button" className="ui-btn gk-icon" onClick={() => ui.setDialog({ kind: 'start' })} title="თავიდან დაწყება: ყველა პროექტი და დღე წაიშლება" aria-label="თავიდან დაწყება">
-        <RotateCcw size={15} />
+      {s && info && tab !== 'plant' && <DatePicker s={s} info={info} date={date ?? info.today} onChange={ui.setDate} place={side === 'site' ? 'ობიექტი' : 'საწარმო'} />}
+      <button type="button" className="ui-btn gk-icon" disabled={!canUndo} onClick={() => void useGrafik.getState().undo()} title="ბოლო ცვლილების გაუქმება" aria-label="ბოლო ცვლილების გაუქმება">
+        <Undo2 size={16} />
       </button>
       <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'factory' : 'plant')} title="პროექტები და საწარმოს ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
@@ -174,7 +170,7 @@ function Notices() {
       {date < now && (
         <div className="gw-notice is-past" role="status">
           <History size={16} />
-          <span>ეს წარსული დღეა: {formatKa(date, { weekday: true, long: true })}. ცვლილება ამ დღეს გაასწორებს და ჩაიწერება, ვინ შეცვალა.</span>
+          <span>ეს წარსული დღეა: {formatKa(date, { weekday: true, long: true })}. ცვლილება ამ დღის ჩანაწერს შეასწორებს; შეინახება, ვინ შეცვალა.</span>
           <button type="button" className="ui-btn" onClick={() => ui.setDate(null)}>
             დღევანდელზე დაბრუნება
           </button>
@@ -194,21 +190,45 @@ function Notices() {
 }
 
 function DraftBar({ s, busy, side }: { s: GrafikState; busy: boolean; side: Side }) {
-  const moved = useMemo(() => shifts(grafikPlan(s), grafikPlan(withDraft(s))).filter((x) => x.days), [s]);
+  const { moved, changes } = useMemo(() => {
+    const a = grafikPlan(s);
+    const shown = withDraft(s);
+    const b = grafikPlan(shown);
+    const out: string[] = [];
+    for (const id of b.order) {
+      const name = shown.projects.find((p) => p.id === id)?.name ?? id;
+      for (const t of TYPE_IDS) {
+        const x = a.projects[id]?.byType[t];
+        const y = b.projects[id]?.byType[t];
+        if (x && y && (x.start !== y.start || x.finish !== y.finish)) out.push(`${name}, ${typeName(t)}: ${formatKa(x.start)} → ${formatKa(x.finish)} ხდება ${formatKa(y.start)} → ${formatKa(y.finish)}`);
+      }
+      const due = shown.projects.find((p) => p.id === id)?.due;
+      const was = a.projects[id]?.byType;
+      for (const t of TYPE_IDS) {
+        const y = b.projects[id]?.byType[t];
+        if (due && y && y.finish > due && !(was?.[t] && was[t]!.finish > due)) out.push(`${name}, ${typeName(t)}: ვადას (${formatKa(due)}) გადასცდება`);
+      }
+    }
+    return { moved: shifts(a, b).filter((x) => x.days), changes: out };
+  }, [s]);
   const name = (id: string) => withDraft(s).projects.find((p) => p.id === id)?.name ?? id;
   const draft = s.draft!;
   return (
     <div className="gw-notice is-draft" role="status">
       {draft.by === 'claude' ? <Sparkles size={16} /> : <AlertTriangle size={16} />}
       <span className="gw-draft-text">
-        <b>{draft.by === 'claude' ? 'Claude გთავაზობთ მონახაზს' : 'მონახაზი'}: ჯერ არაფერი შეცვლილა</b>
+        <b>{draft.by === 'claude' ? 'Claude გთავაზობთ ცვლილებას' : 'წინასწარი ხედი'}: გეგმა ჯერ არ შეცვლილა</b>
         <small>{draft.notes.join(' · ')}</small>
         {draft.why && <small>{draft.why}</small>}
-        <small>{moved.length ? moved.map((m) => `${name(m.id)}: ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'}`).join(' · ') : 'დასრულების თარიღი საწარმოში არ იცვლება.'}</small>
+        {changes.slice(0, 4).map((c) => (
+          <small key={c}>{c}</small>
+        ))}
+        {changes.length > 4 && <small>და კიდევ {changes.length - 4}</small>}
+        <small>{moved.length ? `პროექტის დასრულება: ${moved.map((m) => `${name(m.id)} ${m.before ? formatKa(m.before) : '—'} → ${m.after ? formatKa(m.after) : '—'}`).join(' · ')}` : 'პროექტების დასრულების თარიღი საწარმოში არ იცვლება.'}</small>
       </span>
       <span className="gw-actions">
         <button type="button" className="ui-btn ui-btn-primary" disabled={busy} onClick={() => void useGrafik.getState().decide(side, true)}>
-          ამ გეგმის გამოყენება
+          ცვლილების დადასტურება
         </button>
         <button type="button" className="ui-btn" disabled={busy} onClick={() => void useGrafik.getState().decide(side, false)}>
           გაუქმება
@@ -232,7 +252,7 @@ function Toast() {
       <span>{toast.text}</span>
       {toast.canUndo && canUndo && (
         <button type="button" onClick={() => void useGrafik.getState().undo()}>
-          <Undo2 size={14} /> დაბრუნება
+          <Undo2 size={14} /> გაუქმება
         </button>
       )}
       <button type="button" className="is-x" onClick={() => useGrafik.getState().dismiss()} aria-label="დახურვა">
@@ -351,6 +371,12 @@ function Body() {
         <>
           <ProjectsScreen />
           <PlantScreen />
+          <div className="gw-reset">
+            <button type="button" className="ui-btn" onClick={() => useGrafikUi.getState().setDialog({ kind: 'start' })}>
+              <RotateCcw size={15} /> თავიდან დაწყება
+            </button>
+            <span className="gk-muted">ყველა პროექტი და დღე წაიშლება.</span>
+          </div>
         </>
       ) : work && !s.projects.length ? (
         <FirstProject />

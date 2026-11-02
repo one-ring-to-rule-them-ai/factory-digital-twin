@@ -120,7 +120,6 @@ body.gw-dragging { cursor: grabbing; user-select: none; }
 .gk-muted { color: var(--muted); font-size: 13px; }
 .gw-note { font-size: 12.5px; color: var(--muted); }
 .gw-big { width: 100%; min-height: 48px; font-size: 15px; font-weight: 700; justify-content: center; }
-.gw-dark { background: var(--ink); border-color: var(--ink); color: #fff; }
 .gw-wide { width: 100%; justify-content: center; min-height: 40px; }
 .gw-sect { margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .gw-list { display: grid; }
@@ -301,3 +300,14 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .gw-body .gk-head h2 { display: none; }
 .gw-body .gk-screen .gk-card { padding: 8px 12px; }
 .gw-finish-below .gk-card { padding: 14px; }
+
+.gw-find input { height: 28px; width: 130px; padding: 0 9px; border: 1px solid var(--rule-strong); border-radius: 14px; background: #fff; font: inherit; font-size: 12.5px; }
+.gw-reset { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1440px; margin: 16px auto 0; padding: 0 24px 24px; }
+.gw-top .gk-icon:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 1500px) { .gw-top .gk-brand b { display: none; } }
+/* A phone: the selected element's card rises over the 3D, so it is seen at once. */
+@media (max-width: 760px) {
+  .gw-selected { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; max-height: 58dvh; overflow-y: auto; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.28); }
+  .gw-find { flex: none; }
+  .gw-find input { height: 36px; width: 120px; }
+}

@@ -180,8 +180,8 @@ export function AddCast({ added, onChange, name }: { added: DayItem[]; onChange:
     if (id && n > 0) onChange([...added, { project: id, type, marks: [], planned: 0, done: n }]);
   };
   return (
-    <section className="gk-card gk-add-cast" aria-label="გეგმაში არმყოფი ელემენტი">
-      <b>გეგმაში არმყოფი ელემენტი</b>
+    <section className="gk-card gk-add-cast" aria-label="გეგმის გარეშე ელემენტი">
+      <b>გეგმის გარეშე ელემენტი</b>
       {added.map((a, i) => (
         <p key={i}>
           {name(a.project)} · {typeName(a.type)} × {a.done}{' '}

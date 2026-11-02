@@ -68,13 +68,14 @@ console.log('Task 1: the factory manager closes today, one element not done beca
 {
   const before = await state();
   await shot(page, 'laptop-1-today');
-  check(await page.getByRole('heading', { name: 'დღეს ჩასასხმელი' }).isVisible(), "today's list is the first thing on screen");
+  check(await page.getByRole('heading', { name: 'დღეს ჩამოსასხმელი' }).isVisible(), "today's list is the first thing on screen");
   const row = page.locator('.gw-row').filter({ has: page.locator('.gw-stepper') }).first();
   const what = await row.locator('.gw-row-name b').textContent();
   await row.getByRole('button', { name: 'ერთით ნაკლები' }).click();
+  check(await page.getByRole('button', { name: /დღის დახურვა: 1 არ შესრულდა/ }).isDisabled(), 'closing waits for the reason, so nothing false is recorded');
   await row.getByRole('radio', { name: 'დენი' }).click();
   await shot(page, 'laptop-2-not-done');
-  await page.getByRole('button', { name: 'დღის დახურვა', exact: true }).click();
+  await page.getByRole('button', { name: /დღის დახურვა: 1 არ შესრულდა/ }).click();
   await page.waitForSelector('.gw-closed');
   await shot(page, 'laptop-3-closed');
   const after = await state();
@@ -102,7 +103,8 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
   await page.getByRole('button', { name: '1 კვირით გვიან' }).click();
   await page.waitForSelector('.gw-notice.is-draft');
   await shot(page, 'laptop-5-draft');
-  check(/ჯერ არაფერი შეცვლილა/.test(await page.locator('.gw-notice.is-draft').textContent()), 'the draft says nothing changed yet');
+  check(/გეგმა ჯერ არ შეცვლილა/.test(await page.locator('.gw-notice.is-draft').textContent()), 'the draft says nothing changed yet');
+  check(/ხდება/.test(await page.locator('.gw-notice.is-draft').textContent()), 'and says what really moves, from when to when');
   check(!Object.keys((await state()).moves.factory).length, 'nothing moved on the server before someone decides');
   await page.getByRole('button', { name: 'გაუქმება', exact: true }).click();
   await page.waitForTimeout(500);
@@ -118,11 +120,11 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
   await page.mouse.up();
   await page.waitForSelector('.gw-notice.is-draft');
   check(!!(await state()).draft, 'dragging makes a draft');
-  await page.getByRole('button', { name: 'ამ გეგმის გამოყენება' }).click();
+  await page.getByRole('button', { name: 'ცვლილების დადასტურება' }).click();
   await page.waitForTimeout(600);
   const used = await state();
   check(!used.draft && Object.keys(used.moves.factory).length === 1, 'using the draft changes the plan');
-  await page.locator('.gw-toast').getByRole('button', { name: 'დაბრუნება' }).click();
+  await page.locator('.gw-toast').getByRole('button', { name: 'გაუქმება' }).click();
   await page.waitForTimeout(600);
   check(!Object.keys((await state()).moves.factory).length, 'undo puts the plan back');
   // Undo goes back one step: to the draft, for someone to decide again.
@@ -145,12 +147,12 @@ console.log('Task 3: the site manager finds a column, marks it defective, then u
   const title = await page.locator('.gw-selected h3').textContent();
   check(/სვეტი/.test(title), `the card says what it is: ${title}`);
   const def0 = await count(page, 'დეფექტური');
-  await page.locator('.gw-selected').getByRole('button', { name: 'დეფექტურია' }).click();
+  await page.locator('.gw-selected').getByRole('button', { name: 'დეფექტურად მონიშვნა' }).click();
   await page.waitForTimeout(500);
   check((await count(page, 'დეფექტური')) === def0 + 1, 'it counts as defective');
   check(await page.locator('.gw-defect').isVisible(), 'its card says defective, when and who');
   await shot(page, 'laptop-8-defect');
-  await page.locator('.gw-toast').getByRole('button', { name: 'დაბრუნება' }).click();
+  await page.locator('.gw-toast').getByRole('button', { name: 'გაუქმება' }).click();
   await page.waitForTimeout(500);
   check((await count(page, 'დეფექტური')) === def0, 'undo clears it');
 }
@@ -216,7 +218,7 @@ console.log('A past day can be corrected, and says who did it; the future cannot
   const after = await state();
   const fixes = Object.values(after.elements[Object.keys(after.elements).find((k) => after.projects.find((p) => p.id === k)?.name === 'ფონიჭალა')]).flatMap((r) => r.fixes);
   check(fixes.some((f) => f.who === 'factory' && f.status === 1), 'the correction records the day, the status and who');
-  await page.locator('.gw-toast').getByRole('button', { name: 'დაბრუნება' }).click();
+  await page.locator('.gw-toast').getByRole('button', { name: 'გაუქმება' }).click();
   await page.waitForTimeout(400);
   await page.locator('.gw-date-main').click();
   await page.locator('.gw-cal-quick').getByRole('button', { name: 'ხვალ' }).click();
@@ -247,7 +249,7 @@ for (const [name, viewport, touch] of [['tablet', { width: 820, height: 1180 }, 
   const wide = () => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   await shot(p, `${name}-1-today`);
   check(!(await wide()), `${name}: nothing runs off the side`);
-  check(await p.getByRole('button', { name: /ყველა შესრულდა/ }).isVisible(), `${name}: "all done" is in reach`);
+  check(await p.getByRole('button', { name: /ყველაფერი შესრულდა/ }).isVisible(), `${name}: "all done" is in reach`);
   const ids = await p.locator('.gw-stepper button').first().boundingBox();
   check(ids.width >= 44 && ids.height >= 44, `${name}: the buttons are big enough for a finger (${ids.width}×${ids.height})`);
   await p.locator('.gw-date-main').click();
@@ -262,6 +264,14 @@ for (const [name, viewport, touch] of [['tablet', { width: 820, height: 1180 }, 
   await p.waitForTimeout(2000);
   await shot(p, `${name}-4-site`);
   check(!(await wide()), `${name}: the site's plan fits`);
+  if (name === 'phone') {
+    await p.locator('.gw-find input').fill('C3');
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(900);
+    const card = await p.locator('.gw-selected').boundingBox();
+    check(card && card.y + 80 < 844, 'phone: what is selected shows at once, over the 3D');
+    await shot(p, 'phone-5-selected');
+  }
   await p.context().close();
 }
 

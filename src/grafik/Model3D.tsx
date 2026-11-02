@@ -13,7 +13,7 @@ import type { ProjectData } from '@/data/projectData';
 import type { Element, ElementIndex } from './elements';
 
 /** Colours by status, as the factory and the site read them. */
-export const STATUS_COLOR = { planned: '#9b968c', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff' };
+export const STATUS_COLOR = { planned: '#9b968c', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
 
 export interface Paint {
   color: string;
@@ -147,9 +147,10 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
   const controls = useRef<OrbitControlsImpl>(null);
   const motion = useRef<{ t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3 } | null>(null);
   const homePose = useMemo(() => {
-    const s = built.size;
+    // A narrow screen stands further back, so the whole building is in frame.
+    const s = built.size * Math.max(1, 1.5 / Math.max(0.3, (camera as THREE.PerspectiveCamera).aspect));
     return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.62, s * 0.74, s * 0.95)) };
-  }, [built]);
+  }, [built, (camera as THREE.PerspectiveCamera).aspect > 1]);
   useEffect(() => {
     camera.position.copy(homePose.pos);
     (camera as THREE.PerspectiveCamera).near = Math.max(0.3, built.size / 500);

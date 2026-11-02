@@ -67,7 +67,7 @@ function dayArg(s: GrafikState, today: string, date: string | undefined): string
 }
 
 const blockedByDraft = (s: GrafikState) => {
-  if (s.draft) throw new GrafikError(409, 'ჯერ გადაწყვიტეთ მონახაზი: გამოიყენეთ ან გააუქმეთ.');
+  if (s.draft) throw new GrafikError(409, 'ჯერ დაადასტურეთ ან გააუქმეთ ცვლილება.');
 };
 
 function answer<T extends object>(store: CompanyStore, added: { id: number }[], extra?: T) {
@@ -259,7 +259,7 @@ export function undoEvents(store: CompanyStore, ids: number[] | null, who: strin
 export function openDraft(store: CompanyStore, input: { note: string; events: NewGrafikEvent[]; why?: string }, who: string) {
   ensureStarted(store);
   for (const e of input.events) {
-    if (!(DRAFT_EVENTS as readonly string[]).includes(e.type)) throw new GrafikError(400, `მონახაზში ეს არ შეიძლება: ${e.type}`);
+    if (!(DRAFT_EVENTS as readonly string[]).includes(e.type)) throw new GrafikError(400, `ამ ცვლილების წინასწარ ჩვენება არ შეიძლება: ${e.type}`);
   }
   const shown = withDraft(store.grafik());
   const before = grafikPlan(shown);
@@ -270,7 +270,7 @@ export function openDraft(store: CompanyStore, input: { note: string; events: Ne
 
 export function decideDraft(store: CompanyStore, use: boolean, who: string, why?: string) {
   ensureStarted(store);
-  if (!store.grafik().draft) throw new GrafikError(400, 'მონახაზი არ არის.');
+  if (!store.grafik().draft) throw new GrafikError(400, 'შესაცვლელი არაფერია.');
   const added = addEvents(store, [{ type: use ? 'grafik.draftUsed' : 'grafik.draftDropped', data: why ? { why } : {} }], who);
   return answer(store, added);
 }

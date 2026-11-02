@@ -51,10 +51,10 @@ export default function YardScreen() {
               <th>ტიპი</th>
               <th>ჩამოსხმული</th>
               <th>მზადაა გასაგზავნად</th>
-              <th>აქტი</th>
-              <th>გავიდა</th>
+              <th>ფარული სამუშაოების აქტი</th>
+              <th>გაგზავნილია</th>
               <th>ეზოშია</th>
-              <th>სად დევს</th>
+              <th>მდებარეობა</th>
             </tr>
           </thead>
           <tbody>
@@ -70,19 +70,19 @@ export default function YardScreen() {
                   <td>{formatN(r.cast)}</td>
                   <td>
                     {num(r.key, 'ready', 'დღეს მზადაა გასაგზავნად')}
-                    <small className={(y?.ready ?? 0) > r.cast ? 'is-bad' : undefined}>{formatN(y?.ready ?? 0)}</small>
+                    <small className={(y?.ready ?? 0) > r.cast ? 'is-bad' : undefined}>სულ {formatN(y?.ready ?? 0)}</small>
                   </td>
                   <td>
                     {num(r.key, 'acts', 'დღეს შედგენილი აქტი')}
-                    <small className={(y?.acts ?? 0) > r.cast ? 'is-bad' : undefined}>{formatN(y?.acts ?? 0)}</small>
+                    <small className={(y?.acts ?? 0) > r.cast ? 'is-bad' : undefined}>სულ {formatN(y?.acts ?? 0)}</small>
                   </td>
                   <td>
                     {num(r.key, 'out', 'დღეს გავიდა')}
-                    <small className={(y?.out ?? 0) > (y?.ready ?? 0) ? 'is-bad' : undefined}>{formatN(y?.out ?? 0)}</small>
+                    <small className={(y?.out ?? 0) > (y?.ready ?? 0) ? 'is-bad' : undefined}>სულ {formatN(y?.out ?? 0)}</small>
                   </td>
                   <td className={inYard < 0 ? 'is-bad' : undefined}>{formatN(inYard)}</td>
                   <td>
-                    <input aria-label="სად დევს" type="text" maxLength={80} value={edits[r.key]?.place ?? y?.place ?? ''} onChange={(e) => edit(r.key, { place: e.target.value })} />
+                    <input aria-label="მდებარეობა" type="text" maxLength={80} value={edits[r.key]?.place ?? y?.place ?? ''} onChange={(e) => edit(r.key, { place: e.target.value })} />
                   </td>
                 </tr>
               );

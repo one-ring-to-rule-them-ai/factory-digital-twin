@@ -182,8 +182,8 @@ describe('plan changes are drafts until a person uses them', () => {
   it('what happened waits while a draft is open; drafts hold only plan changes', () => {
     const { store, p, idx } = fresh();
     openDraft(store, { note: 'x', events: [{ type: 'grafik.first', data: { project: p.id, type: 'column' } }] }, 'factory');
-    expect(() => setElements(store, { side: 'factory', project: p.id, ids: [idx.list[0]!.id], status: 2 }, 'factory')).toThrow(/მონახაზი/);
-    expect(() => closeFactoryDay(store, [], 'factory')).toThrow(/მონახაზი/);
+    expect(() => setElements(store, { side: 'factory', project: p.id, ids: [idx.list[0]!.id], status: 2 }, 'factory')).toThrow(/დაადასტურეთ/);
+    expect(() => closeFactoryDay(store, [], 'factory')).toThrow(/დაადასტურეთ/);
     expect(() => openDraft(store, { note: 'x', events: [{ type: 'grafik.day', data: { date: '2026-11-02', items: [] } }] }, 'factory')).toThrow();
   });
 

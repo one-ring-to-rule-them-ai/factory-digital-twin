@@ -31,6 +31,7 @@ export default function CalendarScreen({ only }: { only?: string }) {
   const s = useMemo(() => withDraft(base), [base]);
   const plan = usePlanOf(s)!;
   const [range, setRange] = useState<Range>(21);
+  const [order, setOrder] = useState(false);
   const ui = useGrafikUi.getState();
   if (!s.projects.length) {
     return (
@@ -65,13 +66,18 @@ export default function CalendarScreen({ only }: { only?: string }) {
             ))}
           </div>
           {!only && (
+            <button type="button" className={clsx('ui-btn', order && 'is-on')} aria-pressed={order} onClick={() => setOrder(!order)}>
+              ჩამოსხმის რიგი
+            </button>
+          )}
+          {!only && (
             <a className="ui-btn" href="api/company/grafik/export.xlsx" download>
               <Download size={15} /> Excel
             </a>
           )}
         </div>
       </div>
-      {!only && <CastOrder s={s} />}
+      {!only && order && <CastOrder s={s} />}
       {!only && <Legend s={s} plan={plan} />}
       <Grid s={s} plan={plan} range={range} only={only} />
       {only ? <Finish s={s} plan={plan} only={only} /> : <BlockBar s={s} />}
@@ -84,7 +90,7 @@ function BlockBar({ s }: { s: GrafikState }) {
   const ui = useGrafikUi();
   const b = ui.block;
   const plan = usePlanOf(s)!;
-  if (!b) return <p className="gw-note gw-block-hint">დააჭირეთ ბლოკს, რომ მისი ელემენტები 3D-ში ნახოთ. გადაათრიეთ მარცხნივ ან მარჯვნივ გადასატანად.</p>;
+  if (!b) return <p className="gw-note gw-block-hint">{window.matchMedia('(pointer: coarse)').matches ? 'დააჭირეთ ბლოკს: ელემენტები 3D-ში გამოჩნდება და კვირით გადატანაც შეგიძლიათ.' : 'დააჭირეთ ბლოკს, რომ მისი ელემენტები 3D-ში ნახოთ. გადაათრიეთ მარცხნივ ან მარჯვნივ გადასატანად.'}</p>;
   const p = s.projects.find((x) => x.id === b.project);
   const span = plan.projects[b.project]?.byType[b.type];
   if (!p) return null;
@@ -118,7 +124,7 @@ export function moveBlock(s: GrafikState, project: string, type: TypeId, days: n
   const wanted = addDays(span.start, days);
   const start = wanted < s.today ? s.today : wanted;
   const events = [{ type: 'grafik.move' as const, data: { side: 'factory' as const, project, type, start } }];
-  void useGrafik.getState().propose('factory', `${p.name}, ${typeName(type)}: ${days > 0 ? '+' : '−'}${Math.abs(days)} დღე (${formatKa(start)}-დან)`, days < 0 && s.first[type]?.[0] !== project ? [...events, { type: 'grafik.first' as const, data: { project, type } }] : events);
+  void useGrafik.getState().propose('factory', `${p.name}, ${typeName(type)}: ${days > 0 ? `${days} დღით გვიან` : `${-days} დღით ადრე`}, იწყება ${formatKa(start)}`, days < 0 && s.first[type]?.[0] !== project ? [...events, { type: 'grafik.first' as const, data: { project, type } }] : events);
 }
 
 /** The site's finish beside the factory's, for a project with a model. */
@@ -127,7 +133,7 @@ function SiteFinish({ id, s }: { id: string; s: GrafikState }) {
   const model = useModel(p, s);
   const ep = useElementPlan(s, p, model);
   if (!ep?.siteFinish) return null;
-  return <span title="ობიექტზე მთავრდება">· ობ. {formatKa(ep.siteFinish)}</span>;
+  return <span>· ობიექტი {formatKa(ep.siteFinish)}</span>;
 }
 
 function Legend({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
@@ -143,7 +149,7 @@ function Legend({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
             <i style={{ background: p.color }} />
             <b>{p.name}</b>
             <span>{o.finish ? formatKa(o.finish) : '—'}</span>
-            {o.late ? <em className="is-bad">+{o.late}</em> : p.due && o.finish ? <em className="is-ok">✓</em> : null}
+            {o.late ? <em className="is-bad">+{o.late} დღე</em> : p.due && o.finish ? <em className="is-ok">✓</em> : null}
             <SiteFinish id={id} s={s} />
           </button>
         );
@@ -246,7 +252,10 @@ function TypeRows({ t, cols, color, name, focus, left, s, block, shownDate, pick
     ui.setBlock({ project, type: t, date: c.date });
     pendingBlock = { project, type: t, date: c.date };
     window.dispatchEvent(new Event('gw-block'));
-    document.querySelector('.gw-work')?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    // Only if the 3D is out of sight; the calendar stays where it is otherwise.
+    const work = document.querySelector('.gw-work');
+    const body = document.querySelector('.gw-body');
+    if (work && body && work.getBoundingClientRect().top > body.getBoundingClientRect().bottom - 240) work.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const startDrag = (e: ReactPointerEvent<HTMLTableCellElement>, c: Col, project: string) => {
     dragged.current = false;

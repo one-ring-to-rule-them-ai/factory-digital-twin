@@ -26,7 +26,7 @@ export function dayWord(date: string, today: string): string {
   return date < today ? 'წარსული დღე' : 'გეგმა';
 }
 
-export default function DatePicker({ s, info, date, onChange }: { s: GrafikState; info: DateInfo; date: string; onChange: (d: string | null) => void }) {
+export default function DatePicker({ s, info, date, onChange, place }: { s: GrafikState; info: DateInfo; date: string; onChange: (d: string | null) => void; place: string }) {
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(date.slice(0, 7));
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +72,7 @@ export default function DatePicker({ s, info, date, onChange }: { s: GrafikState
         <CalendarDays size={16} />
         <span>
           <b>{formatKa(date, { weekday: true })}</b>
-          <small>{dayWord(date, info.today)}</small>
+          <small>{date === info.today ? `${place}: დღეს` : dayWord(date, info.today)}</small>
         </span>
       </button>
       <button type="button" className="gw-date-step" onClick={() => step(1)} aria-label="შემდეგი დღე">
@@ -127,7 +127,7 @@ export default function DatePicker({ s, info, date, onChange }: { s: GrafikState
             })}
           </div>
           <p className="gw-cal-legend">
-            <i className="gw-cal-mark" /> დახურული დღე <i className="gw-cal-mark is-bad" /> რაღაც არ გაკეთდა
+            <i className="gw-cal-mark" /> დახურული დღე <i className="gw-cal-mark is-bad" /> ნაწილი არ შესრულდა
           </p>
         </div>
       )}

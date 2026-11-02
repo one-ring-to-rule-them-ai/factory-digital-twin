@@ -178,10 +178,10 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     undo: async () => {
       const last = get().undoStack.at(-1);
       if (!last) return;
-      const r = await change('ბრუნდება', () => post<Added>('/undo', { ids: last.ids, who: 'owner' }));
+      const r = await change('უქმდება', () => post<Added>('/undo', { ids: last.ids, who: 'owner' }));
       if (!r) return;
       put(r.state);
-      set((x) => ({ undoStack: x.undoStack.slice(0, -1), toast: { text: `დაბრუნდა: ${last.text}`, canUndo: false, seq: ++toastSeq } }));
+      set((x) => ({ undoStack: x.undoStack.slice(0, -1), toast: { text: `გაუქმდა: ${last.text}`, canUndo: false, seq: ++toastSeq } }));
     },
     setElements: async (input) => {
       const r = await change('ინახება', () => post<Added & { changed: number; skipped: number; same: number }>('/elements', { ...input, who: actor(input.side) }));
@@ -190,7 +190,7 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     },
     setDefect: async ({ side, ...input }) => {
       const r = await change('ინახება', () => post<Added & { changed: number }>('/defect', { ...input, who: actor(side) }));
-      if (r) done(r, `${r.changed} ელემენტი: ${input.on ? 'დეფექტურად მოინიშნა' : 'დეფექტი მოიხსნა'}`);
+      if (r) done(r, `${input.on ? 'დეფექტურად მონიშვნა' : 'დეფექტის მოხსნა'} (${r.changed} ელემენტი)`);
       return r;
     },
     closeFactory: async (items, added) => {
@@ -200,12 +200,16 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
     },
     closeSite: async (project, items) => {
       const r = await change('დღე იხურება', () => post<Added & { closed: string; today: string; items: { done: number; planned: number }[] }>('/close', { side: 'site', project, items, who: actor('site') }));
-      if (r) done(r, 'ობიექტის დღე დაიხურა');
+      if (r) {
+        const all = r.items.reduce((a, x) => a + x.planned, 0);
+        const did = r.items.reduce((a, x) => a + x.done, 0);
+        done(r, `ობიექტის დღე დაიხურა: ${did}/${all} შესრულდა${did < all ? '; დარჩენილი გეგმაში დაბრუნდა' : ''}`);
+      }
       return r;
     },
     ship: async (project, type, n) => {
       const r = await change('ინახება', () => post<Added & { changed: number }>('/ship', { project, type, n, who: actor('factory') }));
-      if (r) done(r, `${r.changed} ელემენტი გაიგზავნა`);
+      if (r) done(r, `გაგზავნა (${r.changed} ელემენტი)`);
       return r;
     },
     addDoc: async ({ side, project, ids, kind, file, date }) => {
@@ -222,17 +226,17 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
       return !!r;
     },
     propose: async (side, note, events) => {
-      const r = await change('მონახაზი მზადდება', () => post<Added>('/draft', { note, events, who: actor(side) }));
+      const r = await change('მზადდება', () => post<Added>('/draft', { note, events, who: actor(side) }));
       if (r) put(r.state);
       return !!r;
     },
     decide: async (side, use) => {
       const r = await change(use ? 'გეგმა იცვლება' : 'უქმდება', () => post<Added>('/events', { who: actor(side), events: [{ type: use ? 'grafik.draftUsed' : 'grafik.draftDropped', data: {} }] }));
       if (!r) return false;
-      if (use) done(r, 'ახალი გეგმა მოქმედებს');
+      if (use) done(r, 'ცვლილება დადასტურდა');
       else {
         put(r.state);
-        set({ toast: { text: 'მონახაზი გაუქმდა. გეგმა იგივეა.', canUndo: false, seq: ++toastSeq } });
+        set({ toast: { text: 'ცვლილება გაუქმდა. გეგმა არ შეცვლილა.', canUndo: false, seq: ++toastSeq } });
       }
       return true;
     },

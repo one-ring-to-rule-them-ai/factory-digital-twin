@@ -594,7 +594,7 @@ Object.assign(GRAFIK_DOORS, {
       const list = pickElements(s, p, idx, i);
       const marks = [...new Set(list.map((e) => e.mark))];
       if (sideArg(i) === 'site') return draftChange(store, `${p.name}: შემდეგი მონტაჟი ${marks.join(', ')}`, [{ type: 'grafik.siteNext', data: { project: p.id, ids: list.map((e) => e.id) } }], i);
-      return draftChange(store, `${p.name}: შემდეგი ჩასხმა ${marks.join(', ')}`, [...new Set(list.map((e) => e.type))].map((type) => ({ type: 'grafik.next' as const, data: { project: p.id, type, marks: [...new Set(list.filter((e) => e.type === type).map((e) => e.mark))] } })), i);
+      return draftChange(store, `${p.name}: შემდეგი ჩამოსხმა ${marks.join(', ')}`, [...new Set(list.map((e) => e.type))].map((type) => ({ type: 'grafik.next' as const, data: { project: p.id, type, marks: [...new Set(list.filter((e) => e.type === type).map((e) => e.mark))] } })), i);
     },
   },
 

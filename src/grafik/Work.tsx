@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, Box, Check, CheckCheck, FileText, Loader2, Minus, Plus, Rocket, Sparkles, Truck, X, ZoomIn } from 'lucide-react';
 import { TYPE_IDS, typeName, type TypeId } from '@/data/realPlant';
-import { addDays, daysBetween, dayOf, isOff, shifts, type Cast } from '@/plan/daily';
+import { addDays, dayOf, isOff, shifts, type Cast } from '@/plan/daily';
 import { useAgent } from '@/agent/useAgent';
 import { REASONS, grafikPlan, type DayItem, type DocKind, type ElementDoc, type GrafikProject, type GrafikState, type MissReason, type SiteDayItem } from './model';
 import { FACTORY_STATUSES, SITE_STATUSES, STATUS, STATUS_NAMES, docsOn, isDefective, readyToShip, siteToday, siteTodos, statusAt, statusOn, type Element, type ElementPlan, type ProjectElementPlan, type Side, type SiteTodo } from './elements';
@@ -85,9 +85,10 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
       const bad = isDefective(recs[e.id], date);
       const picked = ui.selected.has(e.id);
       const hidden = !picked && ((!!ui.filterType && e.type !== ui.filterType) || (!!allowed && !allowed.has(st)) || (ui.filterStatus === 'defect' && !bad) || (ui.filterStatus === 'docs' && !docsOn(recs[e.id], date).length));
-      return { color: picked ? STATUS_COLOR.selected : bad ? STATUS_COLOR.defect : statusColor(side, st), ghost: !picked && !bad && isGhost(side, st), hidden };
+      return { color: picked ? (bad ? STATUS_COLOR.selectedBad : STATUS_COLOR.selected) : bad ? STATUS_COLOR.defect : statusColor(side, st), ghost: !picked && !bad && isGhost(side, st), hidden };
     };
   }, [ep, recs, date, now, ui.selected, ui.filterType, ui.filterStatus, side]);
+  const [find, setFind] = useState('');
   const onPick = (id: string, add: boolean) => (add || ui.multi ? ui.toggle(id) : ui.select([id]));
   // On a phone the 3D opens above the list: bring it into view.
   useEffect(() => {
@@ -135,6 +136,27 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
                   </select>
                 </label>
               )}
+              <form
+                className="gw-find"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = find.trim().toLowerCase();
+                  const hit = model.idx.list.filter((x) => x.mark.toLowerCase() === q || x.id.toLowerCase() === q);
+                  const near = hit.length ? hit : model.idx.list.filter((x) => x.mark.toLowerCase().startsWith(q));
+                  if (!q) return;
+                  if (near.length) {
+                    ui.select(near.map((x) => x.id), { fly: true });
+                    setFind('');
+                  } else useGrafik.getState().say(`ასეთი მარკა ვერ ვიპოვე: ${find}`);
+                }}
+              >
+                <input type="search" list="gw-marks" value={find} onChange={(e) => setFind(e.target.value)} placeholder="მარკის ძებნა" aria-label="მარკის ძებნა" />
+                <datalist id="gw-marks">
+                  {[...new Set(model.idx.list.map((x) => x.mark))].slice(0, 400).map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </form>
               <span className="gw-hint">დააჭირეთ ელემენტს · გადაათრიეთ მოსაბრუნებლად</span>
               <button type="button" className={clsx('gw-fchip', !ui.filterType && 'is-on')} onClick={() => ui.setFilterType(null)}>
                 ყველა
@@ -173,7 +195,7 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
               </div>
               <div className="gw-corner">
                 <button type="button" className={clsx('ui-btn', ui.multi && 'is-on')} aria-pressed={ui.multi} onClick={() => ui.setMulti(!ui.multi)} title="ყოველი შეხება ემატება მონიშნულს">
-                  რამდენიმე
+                  რამდენიმეს მონიშვნა
                 </button>
                 <button type="button" className="ui-btn" onClick={() => ui.flyHome()}>
                   სრული ხედი
@@ -186,7 +208,7 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
       <aside className="gw-side">
         {view === 'today' && p?.ref && (
           <button type="button" className="ui-btn gw-toggle3d" onClick={() => ui.setShow3d(!ui.show3d)} aria-expanded={ui.show3d}>
-            <Box size={15} /> {ui.show3d ? '3D-ის დამალვა' : '3D-ის ჩვენება'}
+            <Box size={15} /> {ui.show3d ? '3D ხედის დამალვა' : '3D ხედის ჩვენება'}
           </button>
         )}
         {view === 'today' && <TodayCard p={p} date={date} now={now} />}
@@ -216,6 +238,18 @@ function SiteReasons({ value, onChange }: { value: string | undefined; onChange:
         </button>
       ))}
     </div>
+  );
+}
+
+/** Closing the day: says what will be recorded, and waits for the reason if something was not done. */
+function CloseButton({ short, noReason, locked, onClose }: { short: number; noReason: boolean; locked: boolean; onClose: () => void }) {
+  return (
+    <>
+      <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || noReason} onClick={onClose}>
+        <CheckCheck size={18} /> {short ? `დღის დახურვა: ${short} არ შესრულდა` : 'ყველაფერი შესრულდა: დღის დახურვა'}
+      </button>
+      <p className="gw-note">{noReason ? 'აირჩიეთ, რატომ არ შესრულდა.' : short ? 'დარჩენილი გეგმაში დაბრუნდება.' : 'თუ რამე არ შესრულდა, შეამცირეთ რიცხვი და აირჩიეთ მიზეზი.'}</p>
+    </>
   );
 }
 
@@ -279,6 +313,8 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
   useEffect(() => {
     setEdits({});
     setAdded([]);
+    // Undone: the summary of that closing no longer holds.
+    setClosed((c) => (c && c.next !== s.today ? null : c));
   }, [s.today]);
   const name = (id: string) => s.projects.find((x) => x.id === id)?.name ?? id;
   const color = (id: string) => s.projects.find((x) => x.id === id)?.color ?? '#ddd';
@@ -329,10 +365,12 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
   const pieces = casts.reduce((a, c) => a + c.n, 0);
   const conc = concrete(casts);
   const locked = !!s.draft;
-  const close = async (all: boolean) => {
+  const short = casts.reduce((a, c) => a + c.n - (edits[key(c)]?.done ?? c.n), 0);
+  const noReason = casts.some((c) => (edits[key(c)]?.done ?? c.n) < c.n && !edits[key(c)]?.reason);
+  const close = async () => {
     const before = grafikPlan(s);
     const items = casts.map((c) => {
-      const e = all ? undefined : edits[key(c)];
+      const e = edits[key(c)];
       return { project: c.project, type: c.type, done: e?.done ?? c.n, ...(e && e.done < c.n ? { reason: e.reason ?? ('other' as MissReason) } : {}) };
     });
     const r = await useGrafik.getState().closeFactory(items, added);
@@ -349,7 +387,7 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
       {closed && <ClosedCard c={closed} name={name} onAnswer={(a) => setClosed({ ...closed, answered: a })} onClose={() => setClosed(null)} />}
       <section className="gw-card">
         <div className="gw-card-head">
-          <h3>დღეს ჩასასხმელი</h3>
+          <h3>დღეს ჩამოსასხმელი</h3>
           <span className="gk-muted">
             {formatN(pieces)} ელემენტი
             {conc?.all ? ` · ${conc.m3.toLocaleString('en-US')} მ³` : ''}
@@ -357,19 +395,16 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
         </div>
         {day.off || !casts.length ? (
           <>
-            <p className="gk-muted">{day.off ? 'კვირაა: არასამუშაო დღე.' : s.projects.length ? 'დღეს ჩასასხმელი არაფერია.' : 'ჯერ პროექტი არ არის.'}</p>
+            <p className="gk-muted">{day.off ? 'კვირაა: არასამუშაო დღე.' : s.projects.length ? 'დღეს ჩამოსასხმელი არაფერია.' : 'ჯერ პროექტი არ არის.'}</p>
             {s.projects.length > 0 && (
-              <button type="button" className="ui-btn gw-wide" disabled={locked || !!busy} onClick={() => void close(true)}>
+              <button type="button" className="ui-btn gw-wide" disabled={locked || !!busy} onClick={() => void close()}>
                 შემდეგ სამუშაო დღეზე გადასვლა
               </button>
             )}
           </>
         ) : (
           <>
-            <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || !!busy} onClick={() => void close(true)}>
-              <CheckCheck size={18} /> ყველა შესრულდა, დღის დახურვა
-            </button>
-            <p className="gw-note">თუ რამე არ გაკეთდა, შეამცირეთ რიცხვი და აირჩიეთ მიზეზი.</p>
+            <CloseButton short={short} noReason={noReason} locked={locked || !!busy} onClose={() => void close()} />
             <div className="gw-list">
               {casts.map((c) => {
                 const e = edits[key(c)];
@@ -385,16 +420,11 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
                 );
               })}
             </div>
-            {(added.length > 0 || Object.entries(edits).some(([k, e]) => e.done < (casts.find((c) => key(c) === k)?.n ?? 0))) && (
-              <button type="button" className="ui-btn gw-big gw-dark" disabled={locked || !!busy} onClick={() => void close(false)}>
-                <Check size={18} /> დღის დახურვა
-              </button>
-            )}
           </>
         )}
         {s.projects.length > 0 && <AddCast added={added} onChange={setAdded} name={name} />}
         {added.length > 0 && !casts.length && (
-          <button type="button" className="ui-btn gw-big gw-dark" disabled={locked || !!busy} onClick={() => void close(true)}>
+          <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || !!busy} onClick={() => void close()}>
             <Check size={18} /> დღის დახურვა
           </button>
         )}
@@ -421,11 +451,11 @@ function ShipRow({ p, model, now }: { p: GrafikProject; model: Model | null; now
         return (
           <div key={`${p.id}|${r.type}`} className="gw-row">
             <span className="gw-row-name">
-              <Dot color={p.color} /> <b>{typeName(r.type)}</b> <small>{p.name} · მზადაა {r.n}</small>
+              <Dot color={p.color} /> <b>{typeName(r.type)}</b> <small>{p.name} · ეზოშია {r.n}</small>
             </span>
             <Stepper n={n} max={r.n} onChange={(v) => setEdits((x) => ({ ...x, [r.type]: v }))} />
             <button type="button" className="ui-btn gw-row-go" disabled={!n || !!busy || !!s.draft} onClick={() => void useGrafik.getState().ship(p.id, r.type, n)}>
-              <Truck size={14} /> გაიგზავნა
+              <Truck size={14} /> გაგზავნა
             </button>
           </div>
         );
@@ -460,6 +490,7 @@ function ShipCard({ now }: { now: string }) {
   );
 }
 
+const SITE_DONE: Record<SiteTodo['kind'], string> = { receive: 'მიღებულია', install: 'დამონტაჟდა', fix: 'დამაგრდა' };
 const SITE_TITLES: Record<SiteTodo['kind'], string> = { receive: 'მისაღები (გზაშია)', install: 'დღეს დასამონტაჟებელი', fix: 'დასამაგრებელი (დუღება, გრაუტი)' };
 
 function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: string }) {
@@ -483,7 +514,7 @@ function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: stri
             day.items.map((it: SiteDayItem, k) => (
               <div key={k} className="gw-row">
                 <span className="gw-row-name">
-                  <b>{typeName(it.type)}</b> <small>{SITE_TITLES[it.kind]}</small>
+                  <b>{typeName(it.type)}</b> <small>{SITE_DONE[it.kind]}</small>
                 </span>
                 <span className={clsx('gw-row-n', it.done < it.planned && 'is-bad')}>
                   {it.done}/{it.planned}
@@ -504,9 +535,11 @@ function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: stri
   const key = (t: SiteTodo) => `${t.kind}|${t.type}`;
   const locked = !!s.draft;
   const total = todos.reduce((a, t) => a + t.ids.length, 0);
-  const close = async (all: boolean) => {
+  const short = todos.reduce((a, t) => a + t.ids.length - (edits[key(t)]?.done ?? t.ids.length), 0);
+  const noReason = todos.some((t) => (edits[key(t)]?.done ?? t.ids.length) < t.ids.length && !edits[key(t)]?.reason);
+  const close = async () => {
     const items = todos.map((t) => {
-      const e = all ? undefined : edits[key(t)];
+      const e = edits[key(t)];
       return { kind: t.kind, type: t.type, done: e?.done ?? t.ids.length, ...(e && e.done < t.ids.length ? { reason: e.reason ?? 'სხვა' } : {}) };
     });
     const r = await useGrafik.getState().closeSite(p.id, items);
@@ -515,7 +548,6 @@ function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: stri
       ui.setDate(null);
     }
   };
-  const changed = todos.some((t) => (edits[key(t)]?.done ?? t.ids.length) < t.ids.length);
   return (
     <section className="gw-card">
       <div className="gw-card-head">
@@ -525,16 +557,13 @@ function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: stri
       {!total ? (
         <>
           <p className="gk-muted">{isOff(s.plant, now) ? 'კვირაა: არასამუშაო დღე.' : 'დღეს ობიექტზე საქმე არ არის: საწარმოდან ჯერ არაფერი მოსულა.'}</p>
-          <button type="button" className="ui-btn gw-wide" disabled={locked || !!busy} onClick={() => void close(true)}>
+          <button type="button" className="ui-btn gw-wide" disabled={locked || !!busy} onClick={() => void close()}>
             შემდეგ სამუშაო დღეზე გადასვლა
           </button>
         </>
       ) : (
         <>
-          <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || !!busy} onClick={() => void close(true)}>
-            <CheckCheck size={18} /> ყველა შესრულდა, დღის დახურვა
-          </button>
-          <p className="gw-note">თუ რამე არ გაკეთდა, შეამცირეთ რიცხვი და აირჩიეთ მიზეზი.</p>
+          <CloseButton short={short} noReason={noReason} locked={locked || !!busy} onClose={() => void close()} />
           {(['receive', 'install', 'fix'] as const).map((kind) => {
             const rows = todos.filter((t) => t.kind === kind);
             if (!rows.length) return null;
@@ -557,11 +586,6 @@ function SiteToday({ p, date, now }: { p: GrafikProject; date: string; now: stri
               </div>
             );
           })}
-          {changed && (
-            <button type="button" className="ui-btn gw-big gw-dark" disabled={locked || !!busy} onClick={() => void close(false)}>
-              <Check size={18} /> დღის დახურვა
-            </button>
-          )}
         </>
       )}
     </section>
@@ -718,7 +742,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
   const pickNext = () => {
     const types = [...new Set(list.map((e) => e.type))];
     if (side === 'factory') {
-      void useGrafik.getState().propose('factory', `${p.name}: შემდეგი ჩასხმა ${marks.slice(0, 4).join(', ')}`, types.map((type) => ({ type: 'grafik.next' as const, data: { project: p.id, type, marks: [...new Set(list.filter((e) => e.type === type).map((e) => e.mark))] } })));
+      void useGrafik.getState().propose('factory', `${p.name}: შემდეგი ჩამოსხმა ${marks.slice(0, 4).join(', ')}`, types.map((type) => ({ type: 'grafik.next' as const, data: { project: p.id, type, marks: [...new Set(list.filter((e) => e.type === type).map((e) => e.mark))] } })));
     } else {
       void useGrafik.getState().propose('site', `${p.name}: შემდეგი მონტაჟი ${marks.slice(0, 4).join(', ')}`, [{ type: 'grafik.siteNext', data: { project: p.id, ids } }]);
     }
@@ -742,7 +766,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
           ))}
           {x.status < STATUS.cast && x.cast && (
             <div className="is-plan">
-              <dt>გეგმა: ჩასხმა</dt>
+              <dt>გეგმა: ჩამოსხმა</dt>
               <dd>{formatKa(x.cast)}</dd>
             </div>
           )}
@@ -785,8 +809,8 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
       {notShipped && <p className="gw-note">საწარმოს ჩანაწერით {one ? 'ეს ელემენტი' : 'ზოგი ელემენტი'} ჯერ არ გამოგზავნილა. თუ აქ არის, ჩაწერეთ: საწარმოსაც გამოუჩნდება.</p>}
       {onSiteAlready && <p className="gw-note">{one ? 'ეს ელემენტი' : 'ეს ელემენტები'} უკვე ობიექტზეა: სტატუსს ობიექტი ცვლის.</p>}
       {date > now && <p className="gw-note">ეს მომავალი დღეა: სტატუსი იცვლება მხოლოდ დღევანდელ დღემდე.</p>}
-      {date < now && canSay && <p className="gw-note">ცვლილება გაასწორებს {formatKa(date)}-ს და ჩაიწერება, ვინ შეცვალა.</p>}
-      {s.draft && <p className="gw-note">ჯერ გადაწყვიტეთ მონახაზი (ზემოთ).</p>}
+      {date < now && canSay && <p className="gw-note">ცვლილება {formatKa(date)}-ის ჩანაწერს შეასწორებს; შეინახება, ვინ შეცვალა.</p>}
+      {s.draft && <p className="gw-note">ჯერ დაადასტურეთ ან გააუქმეთ ცვლილება (ზემოთ).</p>}
       {one && isDefective(rec, date) && (
         <p className="gw-defect">
           <AlertTriangle size={14} /> დეფექტურია: {formatKa(rec!.defect!.date)} · {who(rec!.defect!.who)}
@@ -796,7 +820,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
       <Documents p={p} ids={ids} date={date} can={canSay} />
       <div className="gw-actions">
         <button type="button" className={clsx('ui-btn', allBad && 'is-on')} disabled={!canSay || !!busy} onClick={() => void useGrafik.getState().setDefect({ side, project: p.id, ids, on: !allBad, ...(date !== now ? { date } : {}) })}>
-          <AlertTriangle size={14} /> {allBad ? 'დეფექტის მოხსნა' : 'დეფექტურია'}
+          <AlertTriangle size={14} /> {allBad ? 'დეფექტის მოხსნა' : 'დეფექტურად მონიშვნა'}
         </button>
         {one && (
           <button type="button" className="ui-btn" onClick={() => ui.select(model.idx.list.filter((e) => e.mark === one.mark).map((e) => e.id), { fly: true })}>
@@ -804,7 +828,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
           </button>
         )}
         <button type="button" className="ui-btn" disabled={date !== now || !!busy} onClick={pickNext}>
-          <Rocket size={14} /> {side === 'factory' ? 'შემდეგ ჩაისხას' : 'შემდეგ დამონტაჟდეს'}
+          <Rocket size={14} /> {side === 'factory' ? 'შემდეგ ჩამოისხას' : 'შემდეგ დამონტაჟდეს'}
         </button>
         <button type="button" className="ui-btn" onClick={() => ui.select(ids, { fly: true })}>
           <ZoomIn size={14} /> მიახლოება
@@ -871,7 +895,7 @@ function Documents({ p, ids, date, can }: { p: GrafikProject; ids: string[]; dat
         )
       ) : (
         <p className="gk-muted">
-          {ids.length}-დან {withDocs}-ს აქვს დოკუმენტი. აქ დამატებული ფაილი {ids.length}-ვეს დაემატება.
+          {withDocs ? `${ids.length}-დან ${withDocs}-ს აქვს დოკუმენტი.` : 'არცერთს არ აქვს დოკუმენტი.'} ფაილი ყველა მონიშნულს დაემატება.
         </p>
       )}
       <div className="gw-actions">
@@ -916,14 +940,11 @@ function PlanCard({ p, model, ep, date, now, shownState }: { p: GrafikProject; m
     );
   }
   const ranges = factory ? ep.factory : ep.site;
-  const last = ranges.reduce((m, r) => (r.last && r.last > m ? r.last : m), now);
-  const span = Math.max(21, daysBetween(now, last) + 1);
-  const pct = (d: string) => (Math.max(0, daysBetween(now, d)) / span) * 100;
   const done = (t: TypeId) => model.idx.list.filter((e) => e.type === t && (factory ? statusOn(ep.byId.get(e.id)!, recs[e.id], date, now) >= STATUS.cast : statusOn(ep.byId.get(e.id)!, recs[e.id], date, now) >= STATUS.installed)).length;
   const move = (type: TypeId, first: string, days: number) => {
     const start = addDays(first, days) < now ? now : addDays(first, days);
     const events = [{ type: 'grafik.move' as const, data: { side, project: p.id, type, start } }];
-    void useGrafik.getState().propose(side, `${p.name}, ${typeName(type)}: ${days > 0 ? 'კვირით გვიან' : 'კვირით ადრე'} (${formatKa(start)}-დან)`, days < 0 && factory && s.first[type]?.[0] !== p.id ? [...events, { type: 'grafik.first' as const, data: { project: p.id, type } }] : events);
+    void useGrafik.getState().propose(side, `${p.name}, ${typeName(type)}: ${days > 0 ? 'კვირით გვიან' : 'კვირით ადრე'}, იწყება ${formatKa(start)}`, days < 0 && factory && s.first[type]?.[0] !== p.id ? [...events, { type: 'grafik.first' as const, data: { project: p.id, type } }] : events);
   };
   const finish = factory ? ep.factoryFinish : ep.siteFinish;
   const isOverdue = !!p.due && !!finish && finish > p.due;
@@ -942,23 +963,22 @@ function PlanCard({ p, model, ep, date, now, shownState }: { p: GrafikProject; m
             <span className="gw-sched-n">
               {formatN(done(r.type))} / {formatN(r.total)}
             </span>
-            <div className="gw-track" aria-hidden="true">
-              {r.first && r.last && <i className="is-plan" style={{ left: `${pct(r.first)}%`, width: `${Math.max(1.5, pct(addDays(r.last, 1)) - pct(r.first))}%`, background: p.color }} />}
-              {date >= now && daysBetween(now, date) <= span && <i className="is-day" style={{ left: `${pct(date)}%` }} />}
+            <div className="gw-track" role="img" aria-label={`${formatN(done(r.type))} / ${formatN(r.total)}`}>
+              <i className="is-plan" style={{ left: 0, width: `${r.total ? (done(r.type) / r.total) * 100 : 0}%`, background: p.color }} />
             </div>
             <span className="gw-sched-dates">{r.first && r.last ? `${formatKa(r.first)} → ${formatKa(r.last)}${r.waits ? ' · საწარმოს ელოდება' : ''}` : 'დასრულდა'}</span>
             <span className="gw-shift">
               <button type="button" disabled={date !== now || !r.first} onClick={() => move(r.type, r.first!, -7)}>
-                −1 კვ
+                −1 კვირა
               </button>
               <button type="button" disabled={date !== now || !r.first} onClick={() => move(r.type, r.first!, 7)}>
-                +1 კვ
+                +1 კვირა
               </button>
             </span>
           </div>
         ))}
       </div>
-      <p className="gw-note">{factory ? 'ტიპის სახელი მონიშნავს დარჩენილ ელემენტებს 3D-ში.' : 'მონტაჟის სიჩქარე ვარაუდია, სანამ ობიექტი არ გვეტყვის.'}</p>
+      <p className="gw-note">{factory ? 'ტიპის სახელზე დაჭერით დარჩენილი ელემენტები მოინიშნება 3D-ში.' : 'მონტაჟის ტემპი სავარაუდოა, სანამ ობიექტიდან მონაცემები არ მოვა.'}</p>
     </section>
   );
 }
