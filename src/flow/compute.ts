@@ -61,7 +61,21 @@ export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, mod
     const names = order.map((x) => STAGE_WORDS[x]);
     const zones: Element[][] = names.map(() => []);
     model.idx.list.forEach((e) => zones[zoneOf(e)]?.push(e));
-    const cast = (e: Element) => firstAt(e, 2) ?? setF[e.id] ?? plan.byId.get(e.id)?.cast ?? null;
+    // The calendar plans what is left from today with a full day, so what was already cast today
+    // takes its place: each type's queue moves on by that many, and today is not filled up again.
+    const planCast = new Map<string, string>();
+    for (const t of new Set(model.idx.list.map((e) => e.type))) {
+      const ofType = model.idx.list.filter((e) => e.type === t);
+      const doneToday = ofType.filter((e) => firstAt(e, 2) === s.today).length;
+      const queue = ofType.filter((e) => !firstAt(e, 2) && !setF[e.id] && plan.byId.get(e.id)?.cast).sort((a, b) => plan.byId.get(a.id)!.cast!.localeCompare(plan.byId.get(b.id)!.cast!));
+      const days = queue.map((e) => plan.byId.get(e.id)!.cast!);
+      const pace = paceOf(s, 'factory', t);
+      queue.forEach((e, i) => {
+        const k = i + doneToday;
+        planCast.set(e.id, k < days.length ? days[k]! : addWork(s, days[days.length - 1]!, Math.ceil((k - days.length + 1) / pace)));
+      });
+    }
+    const cast = (e: Element) => firstAt(e, 2) ?? setF[e.id] ?? planCast.get(e.id) ?? null;
     // Stage by stage: a stage starts when the one before it has finished, and each element when it is
     // cast. The crane's minutes set the pace. What happened, or what a person set, stays as it is.
     const setup = setupOf(s.setup, s.plant.rates);
@@ -75,6 +89,8 @@ export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, mod
         const fixed = firstAt(e, 5) ?? setS[e.id];
         if (fixed) {
           if (!end || fixed > end) end = fixed;
+          // What already went up today used the crane's day.
+          if (fixed === d) cap -= setup.crane.minutes[e.type] ?? 30;
           continue;
         }
         const c = cast(e);
