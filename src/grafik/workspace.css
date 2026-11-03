@@ -82,7 +82,7 @@
 .gw-body .gk-grid th.is-shown:not(.is-today) b, .gw-body .gk-grid th.is-shown:not(.is-today) small { color: #fff; }
 body.gw-dragging { cursor: grabbing; user-select: none; }
 .gw-drag-tip { position: fixed; z-index: 80; pointer-events: none; padding: 3px 8px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 700; transform: translate(12px, -130%); }
-.gw-block { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 13px; }
+.gw-block { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 12px; font-size: 13px; }
 .gw-block .ui-btn { height: 32px; }
 .gw-block-hint { margin: 0; }
 .gw-work { display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: start; border-top: 1px solid var(--rule); }
@@ -268,7 +268,7 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .agent-attach { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
 .agent-attach:hover { background: var(--paper-3); }
 .agent-attach input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
-.gk-layer.has-chat .gw-toast { right: 414px; }
+.gk-layer.has-chat .gw-toast { right: 432px; }
 @media (max-width: 760px) { .gk-layer.has-chat .gw-toast { right: 12px; } }
 
 /* The calendar stays compact above the 3D. */
@@ -316,11 +316,6 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
   .gw-find input { height: 36px; width: 120px; }
 }
 
-/* The chat never covers what the work needs: everything above the body stops at its edge. */
-@media (min-width: 761px) {
-  .gk-layer.has-chat .gw-top { padding-right: 412px; }
-  .gk-layer.has-chat .gw-notice { margin-right: 400px; }
-}
 .gw-find input { width: 150px; }
 .agent-files { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 10px 0; }
 .agent-files span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 4px 3px 8px; border-radius: 12px; background: var(--paper-3); font-size: 12.5px; overflow-wrap: anywhere; }
@@ -418,3 +413,4 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .gw-day .gk-add-cast-row input { width: 72px; }
 .gw-day .gk-add-cast-row .ui-btn { height: 34px; }
 .gw-find input[type='search'] { appearance: none; -webkit-appearance: none; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.gw-top .gw-claude.is-on, .gw-top .gw-claude.is-on:hover { background: var(--ink) !important; border-color: var(--ink) !important; color: #fff !important; opacity: 1; }

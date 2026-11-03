@@ -61,8 +61,8 @@ export default function GrafikView() {
     if (p) useGrafikUi.getState().setFocus(p.id);
   }, [focus, projects]);
   useEffect(() => {
-    // Claude stays beside the work when there is room; otherwise a button away.
-    useAgent.getState().setOpen(window.innerWidth >= 1700);
+    // Claude is a button away: its window opens over the work when asked for.
+    useAgent.getState().setOpen(false);
     const stop = pollGrafik();
     const unfollow = followUrl((id) => useGrafik.getState().state?.projects.find((p) => p.id === id)?.ref ?? id);
     const onKey = (e: KeyboardEvent) => {
@@ -148,11 +148,9 @@ function Top() {
       <button type="button" className={clsx('ui-btn gk-icon', tab === 'plant' && 'is-on')} onClick={() => ui.setTab(tab === 'plant' ? 'factory' : 'plant')} title="პროექტები და საწარმოს ციფრები" aria-label="პარამეტრები">
         <Settings size={16} />
       </button>
-      {!chat && (
-        <button type="button" className="ui-btn gw-claude" onClick={() => useAgent.getState().setOpen(true)} title="Claude" aria-label="Claude">
-          <Sparkles size={16} /> Claude
-        </button>
-      )}
+      <button type="button" className={clsx('ui-btn gw-claude', chat && 'is-on')} aria-pressed={chat} onClick={() => useAgent.getState().setOpen(!chat)} title="Claude" aria-label="Claude">
+        <Sparkles size={16} /> Claude
+      </button>
     </header>
   );
 }
@@ -277,6 +275,7 @@ function FinishBelow({ s }: { s: GrafikState }) {
 
 const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
   { id: 'today', label: 'დღეს' },
+  { id: '3d', label: '3D' },
   { id: 'all', label: 'კალენდარი' },
   { id: 'yard', label: 'ეზო' },
 ];

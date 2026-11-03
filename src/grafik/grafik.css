@@ -146,10 +146,6 @@
   height: 10px;
   border-radius: 3px;
 }
-/* Claude docked on the right; the screens beside it, not under it. */
-.gk-layer.has-chat .gk-body {
-  margin-right: 400px;
-}
 
 /* Body */
 .gk-body {
