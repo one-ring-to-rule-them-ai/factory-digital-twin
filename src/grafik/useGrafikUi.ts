@@ -176,3 +176,5 @@ export const useGrafikUi = create<GrafikUi>()((set) => ({
   openProject: (id, side) => set((s) => ({ tab: 'site', focus: id, siteView: 'today', side: side ?? s.side, ...FRESH })),
   window3d: () => set({ show3d: true }),
 }));
+
+if (import.meta.env.DEV) (globalThis as unknown as { __grafikUi?: typeof useGrafikUi }).__grafikUi = useGrafikUi;
