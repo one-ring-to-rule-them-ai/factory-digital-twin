@@ -41,6 +41,7 @@ import { readSheets } from './sheet';
 import { readJournal } from './journal';
 import { readQueue } from './queue';
 import { buildableProject, buildableProjects, castOrder } from './buildable';
+import { addLink, pieceSheet, studioUrl } from './buildableLink';
 import { STEPS, sequenceOf } from '@/grafik/sequence';
 import { calendarXlsx } from './export';
 import { addFile, elementsOf, closeFactoryDay, closeSiteDay, openDraft, setDefect, setElements, shipElements, undoEvents } from './actions';
@@ -367,7 +368,7 @@ const whoOf = (b: { who?: unknown }) => (WHO.includes(b.who as string) ? (b.who 
 export async function handleGrafik(store: CompanyStore, req: http.IncomingMessage, res: http.ServerResponse, path: string, url: URL): Promise<boolean> {
   if (!path.startsWith('/grafik')) return false;
   try {
-    const route = `${req.method} ${path.replace(/^\/grafik\/buildable\/[\w-]+$/, '/grafik/buildable/:id').replace(/^\/grafik\/files\/[\w-]+$/, '/grafik/files/:id')}`;
+    const route = `${req.method} ${path.replace(/^\/grafik\/buildable\/[\w-]+$/, '/grafik/buildable/:id').replace(/^\/grafik\/files\/[\w-]+$/, '/grafik/files/:id').replace(/^\/grafik\/drawing\/[\w-]+\/[\w-]+$/, '/grafik/drawing/:ref/:occ')}`;
     switch (route) {
       case 'GET /grafik': {
         ensureStarted(store);
@@ -468,6 +469,33 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         const id = path.split('/').pop()!;
         const due = url.searchParams.get('due');
         json(res, 200, buildableInput(store.grafik(), id, due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null));
+        return true;
+      }
+      case 'GET /grafik/links': {
+        json(res, 200, store.links().map((l) => ({ ref: l.ref, name: l.name, rev: l.rev, at: l.at, who: l.who, studio: studioUrl(l) })));
+        return true;
+      }
+      case 'POST /grafik/links': {
+        const b = z.object({ url: z.string().max(500), ref: z.string().max(60).optional(), who: z.string().optional() }).parse(await readJson(req, 10_000));
+        const l = await addLink(store, b.url, whoOf(b), b.ref);
+        json(res, 200, { ref: l.ref, name: l.name, rev: l.rev, at: l.at, who: l.who, studio: studioUrl(l) });
+        return true;
+      }
+      case 'GET /grafik/drawing/:ref/:occ': {
+        const [ref, occ] = path.split('/').slice(-2) as [string, string];
+        const sh = await pieceSheet(store, ref, occ, url.searchParams.get('name') ?? undefined);
+        // Shown as a picture (no scripts run in an <img>); opened alone it still runs nothing.
+        res.writeHead(200, {
+          'content-type': 'image/svg+xml',
+          'content-length': sh.svg.length,
+          'x-sheet-names': sh.names.join(','),
+          'x-buildable-rev': String(sh.rev),
+          'access-control-expose-headers': 'x-sheet-names, x-buildable-rev',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+          'cache-control': 'private, max-age=600',
+        });
+        res.end(sh.svg);
         return true;
       }
       case 'GET /grafik/export.xlsx': {

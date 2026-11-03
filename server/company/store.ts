@@ -20,6 +20,20 @@ interface Row {
 
 const grafikRow = (r: Row): GrafikEvent => ({ id: r.id, at: r.at, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}) }) as GrafikEvent;
 
+/** A Buildable share link, read and checked when it was given. */
+export interface BuildableLink {
+  ref: string;
+  /** https://app.buildable.to */
+  base: string;
+  token: string;
+  /** The project's id in Buildable. */
+  sess: string;
+  name: string;
+  rev: number;
+  at: string;
+  who: string;
+}
+
 export class CompanyStore {
   private readonly db: Database.Database;
   private grafikCurrent: GrafikState;
@@ -47,6 +61,24 @@ export class CompanyStore {
         type TEXT NOT NULL,
         size INTEGER NOT NULL,
         data BLOB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS buildable_links (
+        ref   TEXT PRIMARY KEY,
+        base  TEXT NOT NULL,
+        token TEXT NOT NULL,
+        sess  TEXT NOT NULL,
+        name  TEXT NOT NULL,
+        rev   INTEGER NOT NULL,
+        at    TEXT NOT NULL,
+        who   TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS buildable_sheets (
+        ref  TEXT NOT NULL,
+        rev  INTEGER NOT NULL,
+        occ  TEXT NOT NULL,
+        at   TEXT NOT NULL,
+        svg  BLOB NOT NULL,
+        PRIMARY KEY (ref, rev, occ)
       );
     `);
     this.grafikCurrent = buildGrafik(this.grafikEvents());
@@ -98,6 +130,28 @@ export class CompanyStore {
   file(id: string): { name: string; type: string; size: number; data: Buffer } | null {
     return (this.db.prepare(`SELECT name, type, size, data FROM grafik_files WHERE id = ?`).get(id) as { name: string; type: string; size: number; data: Buffer } | undefined) ?? null;
   }
+  /** The Buildable share link of a Buildable project (by its id in the twin, e.g. ponichala). */
+  link(ref: string): BuildableLink | null {
+    return (this.db.prepare(`SELECT ref, base, token, sess, name, rev, at, who FROM buildable_links WHERE ref = ?`).get(ref) as BuildableLink | undefined) ?? null;
+  }
+
+  links(): BuildableLink[] {
+    return this.db.prepare(`SELECT ref, base, token, sess, name, rev, at, who FROM buildable_links ORDER BY ref`).all() as BuildableLink[];
+  }
+
+  setLink(l: BuildableLink) {
+    this.db.prepare(`INSERT OR REPLACE INTO buildable_links (ref, base, token, sess, name, rev, at, who) VALUES (@ref, @base, @token, @sess, @name, @rev, @at, @who)`).run(l);
+  }
+
+  /** A drawing Buildable drew for a piece, kept by the project's revision. */
+  sheet(ref: string, rev: number, occ: string): Buffer | null {
+    return ((this.db.prepare(`SELECT svg FROM buildable_sheets WHERE ref = ? AND rev = ? AND occ = ?`).get(ref, rev, occ) as { svg: Buffer } | undefined)?.svg) ?? null;
+  }
+
+  keepSheet(ref: string, rev: number, occ: string, svg: Buffer) {
+    this.db.prepare(`INSERT OR REPLACE INTO buildable_sheets (ref, rev, occ, at, svg) VALUES (?, ?, ?, ?, ?)`).run(ref, rev, occ, new Date().toISOString(), svg);
+  }
+
   close() {
     this.db.close();
   }
