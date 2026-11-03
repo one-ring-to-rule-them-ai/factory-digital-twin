@@ -69,7 +69,7 @@ const WORK_ZONE = (() => {
 const PLANT_W = HALL_W + 20;
 const YARD_AREA = { x0: YARD.x0 - HALL_W / 2 - 2, x1: YARD.x0 - HALL_W / 2 + 41 * 4, z0: -(YARD.y1 - HALL_L / 2) - 2, z1: -(YARD.y0 - HALL_L / 2) + 2 };
 /** The plant's lot: the hall, the yard and the trucks' corner, and a margin; grass beyond it. */
-const PLANT_LOT = { x0: -HALL_W / 2 - 40, x1: Math.max(HALL_W / 2 + 40, YARD.x0 - HALL_W / 2 + 41 * 4 + 20), z0: -HALL_L / 2 - 30, z1: -(YARD.y0 - HALL_L / 2) + 25 };
+const PLANT_LOT = { x0: -HALL_W / 2 - 62, x1: Math.max(HALL_W / 2 + 40, YARD.x0 - HALL_W / 2 + 41 * 4 + 20), z0: -HALL_L / 2 - 30, z1: -(YARD.y0 - HALL_L / 2) + 25 };
 const ROAD_AREA = { x0: YARD.x0 - HALL_W / 2 + 10, x1: YARD.x0 - HALL_W / 2 + 26, z0: -(YARD.y0 - HALL_L / 2), z1: 400 };
 
 /** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
@@ -254,7 +254,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
           <CastWorkers flow={flow} k={k} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
           {[0, 1, 2].map((i) => (
-            <Truck key={i} p={[-HALL_W / 2 - 22 + i * 4.4, YARD_AREA.z0 + 8]} load={i !== 1} />
+            <Truck key={i} p={[-HALL_W / 2 - 48 + i * 6.5, YARD_AREA.z0 - 10]} load={i !== 1} />
           ))}
           {leaving.map((f, i) => (
             <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} leave />
@@ -604,7 +604,8 @@ function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInp
         if (leave && f > 0.85) return null;
         const go = leave || f < 0.45;
         const at = leave ? along(path, Math.max(0, (f - 0.45) / 0.4)) : go ? along(path, f / 0.45) : f < 0.55 ? along(path, 1) : along(path, 1 - (f - 0.55) / 0.45);
-        const side = leave ? (t.truck - 1) * 4.2 : (t.truck - 1) * 3.2;
+        // Side by side with room between them (a truck is 2.5 m wide, its mirrors more).
+        const side = (t.truck - 1) * 6.5;
         return (
           <group key={`${t.truck}-${t.trip}`} position={[at.x + (go ? side : -side), 0, at.z]} rotation={[0, at.yaw + (go || f < 0.55 ? 0 : Math.PI), 0]}>
             <Truck p={[0, 1.2]} load={false} />
