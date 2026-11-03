@@ -257,7 +257,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
             <Truck key={i} p={[-HALL_W / 2 - 48 + i * 6.5, YARD_AREA.z0 - 10]} load={i !== 1} />
           ))}
           {leaving.map((f, i) => (
-            <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} leave />
+            <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} leave lane={i} />
           ))}
           <YardGantry area={{ x0: YARD.x0 - HALL_W / 2 - 1, x1: YARD.x1 - HALL_W / 2 + 1, z0: -(YARD.y1 - HALL_L / 2), z1: -(YARD.y0 - HALL_L / 2) }} />
           <Molds molds={flow.molds} labels={false} />
@@ -589,13 +589,19 @@ const cabMat = new THREE.MeshLambertMaterial({ color: '#ee6a1f' });
 
 /** Today's trips: each truck goes loaded, unloads, comes back; its trips spread over the day. */
 /** The day's trucks: on a site's road, there and back; leaving the plant (`leave`), loaded by the yard, then off down the road. */
-function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInput | null; k: number; p: number; path: [number, number][]; labels: boolean; leave?: boolean }) {
+function Trucks({ flow, k, p, path, labels, leave, lane = 0 }: { flow: Flow; site: SiteInput | null; k: number; p: number; path: [number, number][]; labels: boolean; leave?: boolean; lane?: number }) {
   const trips = flow.site?.trips[k] ?? [];
   const perTruck = Math.max(1, ...trips.map((t) => t.trip + 1));
+  const slot = 0.92 / perTruck;
+  // One truck is in one place: of its trips, only the one under way (or the next, waiting) is drawn.
+  const now = new Map<number, number>();
+  for (const t of trips) {
+    const done = (p - (0.04 + t.trip * slot)) / slot > (leave ? 0.85 : 1);
+    if (!done && t.trip < (now.get(t.truck) ?? Infinity)) now.set(t.truck, t.trip);
+  }
   return (
     <group>
-      {trips.map((t) => {
-        const slot = 0.92 / perTruck;
+      {trips.filter((t) => now.get(t.truck) === t.trip).map((t) => {
         const t0 = 0.04 + t.trip * slot;
         // Before its trip it stands at the start of the road, being loaded.
         const f = Math.max(0, (p - t0) / slot);
@@ -605,7 +611,7 @@ function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInp
         const go = leave || f < 0.45;
         const at = leave ? along(path, Math.max(0, (f - 0.45) / 0.4)) : go ? along(path, f / 0.45) : f < 0.55 ? along(path, 1) : along(path, 1 - (f - 0.55) / 0.45);
         // Side by side with room between them (a truck is 2.5 m wide, its mirrors more).
-        const side = (t.truck - 1) * 6.5;
+        const side = (t.truck - 1) * 6.5 - lane * 3 * 6.5;
         return (
           <group key={`${t.truck}-${t.trip}`} position={[at.x + (go ? side : -side), 0, at.z]} rotation={[0, at.yaw + (go || f < 0.55 ? 0 : Math.PI), 0]}>
             <Truck p={[0, 1.2]} load={false} />
