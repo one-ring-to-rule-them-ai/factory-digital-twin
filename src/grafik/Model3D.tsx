@@ -3,7 +3,7 @@
  * click an element to select it. What the plant does not make (steel, walls cast in place) stands
  * in grey for context. Draws only when something changes, so a phone stays cool.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, N8AO } from '@react-three/postprocessing';
@@ -49,6 +49,7 @@ interface Built {
   mats: THREE.Matrix4[];
   centre: THREE.Vector3;
   size: number;
+  height: number;
 }
 
 function build(data: ProjectData, idx: ElementIndex): Built {
@@ -69,7 +70,7 @@ function build(data: ProjectData, idx: ElementIndex): Built {
     const m = new THREE.Matrix4().set(R[0]!, R[1]!, R[2]!, pc.origin[0], R[3]!, R[4]!, R[5]!, pc.origin[1], R[6]!, R[7]!, R[8]!, pc.origin[2], 0, 0, 0, 1);
     return new THREE.Matrix4().multiplyMatrices(P, m);
   });
-  return { geos, elements, context, mats, centre: new THREE.Vector3(cx, (z1 - z0) * 0.2 + z0, -cy), size: Math.max(x1 - x0, y1 - y0) };
+  return { geos, elements, context, mats, centre: new THREE.Vector3(cx, (z1 - z0) * 0.2 + z0, -cy), size: Math.max(x1 - x0, y1 - y0), height: z1 };
 }
 
 /** Colours must exist before the first draw, or the material is compiled without them. */
@@ -80,11 +81,9 @@ function withColors(m: THREE.InstancedMesh | null, n: number) {
 
 function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void }) {
   const invalidate = useThree((t) => t.invalidate);
-  const gl = useThree((t) => t.gl);
   const solids = useRef<(THREE.InstancedMesh | null)[]>([]);
   const contexts = useRef<(THREE.InstancedMesh | null)[]>([]);
   const lists = useRef<{ solid: Element[]; ghost: Element[] }[]>([]);
-  const standing = useRef('');
   useEffect(() => {
     built.elements.forEach((of, j) => {
       const sm = solids.current[j];
@@ -104,12 +103,6 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
       sm.instanceMatrix.needsUpdate = true;
       if (sm.instanceColor) sm.instanceColor.needsUpdate = true;
     });
-    // Shadows are drawn again only when what stands changes (a filter), never for a colour or the view.
-    const stands = lists.current.map((r) => r?.solid.length ?? 0).join(',') + '|' + lists.current.map((r) => r?.solid[0]?.id ?? '').join(',');
-    if (stands !== standing.current) {
-      standing.current = stands;
-      gl.shadowMap.needsUpdate = true;
-    }
     invalidate();
   }, [built, paint, invalidate]);
   useEffect(() => {
@@ -120,7 +113,6 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
       m.count = of.length;
       m.instanceMatrix.needsUpdate = true;
     });
-    gl.shadowMap.needsUpdate = true;
     invalidate();
   }, [built, invalidate]);
   const click = (j: number, ghost: boolean) => (ev: ThreeEvent<MouseEvent>) => {
@@ -139,10 +131,10 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
         <group key={j}>
           {built.elements[j]!.length > 0 && (
             <>
-              <instancedMesh ref={(m) => void (solids.current[j] = withColors(m, built.elements[j]!.length))} args={[g, solidMat, built.elements[j]!.length]} frustumCulled={false} castShadow receiveShadow onClick={click(j, false)} userData={{ pick: true }} />
+              <instancedMesh ref={(m) => void (solids.current[j] = withColors(m, built.elements[j]!.length))} args={[g, solidMat, built.elements[j]!.length]} frustumCulled={false} onClick={click(j, false)} userData={{ pick: true }} />
             </>
           )}
-          {built.context[j]!.length > 0 && <instancedMesh ref={(m) => void (contexts.current[j] = m)} args={[g, contextMat, built.context[j]!.length]} frustumCulled={false} castShadow receiveShadow raycast={() => null} renderOrder={1} />}
+          {built.context[j]!.length > 0 && <instancedMesh ref={(m) => void (contexts.current[j] = m)} args={[g, contextMat, built.context[j]!.length]} frustumCulled={false} raycast={() => null} renderOrder={1} />}
         </group>
       ))}
     </group>
@@ -152,34 +144,10 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
 /** Where the sun is, from the building's centre (late morning, from the south-west). */
 const SUN = new THREE.Vector3(-0.45, 0.75, 0.48).normalize();
 
-/** The sun: one light whose shadow covers the whole site, sharp enough to read each member. */
+/** The sun: light only, no shadows (a frame of thin members casts thin jagged lines; clean is better). */
 function Sun({ built }: { built: Built }) {
-  const light = useRef<THREE.DirectionalLight>(null);
-  const { scene, gl } = useThree();
-  useLayoutEffect(() => {
-    const l = light.current;
-    if (!l) return;
-    const r = built.size * 0.72;
-    l.position.copy(built.centre).addScaledVector(SUN, built.size * 1.5);
-    l.target.position.copy(built.centre);
-    scene.add(l.target);
-    const c = l.shadow.camera;
-    c.left = -r;
-    c.right = r;
-    c.top = r;
-    c.bottom = -r;
-    c.near = 1;
-    c.far = built.size * 3.5;
-    c.updateProjectionMatrix();
-    l.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
-    l.shadow.bias = -0.0004;
-    l.shadow.normalBias = 0.04;
-    l.shadow.radius = 3;
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
-    return () => void scene.remove(l.target);
-  }, [built, scene, gl]);
-  return <directionalLight ref={light} castShadow intensity={2.4} color="#fff1dc" />;
+  const p = built.centre.clone().addScaledVector(SUN, built.size * 1.5);
+  return <directionalLight position={p.toArray()} intensity={2.4} color="#fff1dc" />;
 }
 
 interface Fly {
@@ -292,7 +260,7 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas shadows={Q === 'high' ? 'percentage' : 'basic'} frameloop="demand" dpr={Q === 'high' ? [1, 1.5] : 1} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+    <Canvas frameloop="demand" dpr={Q === 'high' ? [1, 1.5] : 1} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
         if (e.type !== 'click') return;
         const near = nearest(e as MouseEvent);
         if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);

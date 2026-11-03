@@ -220,18 +220,8 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
   }, [roadAlong.x0, roadAlong.x1, roadAlong.z0]);
   const keepRoads = useMemo(() => [road, roadAlong], [road.x0, roadAlong.z0]);
   const craneH = Math.max(32, height + 16);
-  // Everything here throws a shadow and takes one.
-  const root = useRef<THREE.Group>(null);
-  useLayoutEffect(() => {
-    root.current?.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-  }, []);
   return (
-    <group ref={root}>
+    <group>
       {flat({ x0: pad.x0 - size * 4, x1: pad.x1 + size * 4, z0: pad.z0 - size * 4, z1: pad.z1 + size * 4 }, -0.12, grassMat, 'grass')}
       {flat(pad, -0.08, padMat, 'pad')}
       {flat(road, -0.06, roadMat, 'road')}
