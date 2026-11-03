@@ -915,7 +915,7 @@ const KINDS: { kind: DocKind; label: string }[] = [
   { kind: 'passport', label: 'პასპორტი' },
   { kind: 'other', label: 'სხვა' },
 ];
-const kindName = (k: DocKind) => KINDS.find((x) => x.kind === k)!.label;
+const kindName = (k: DocKind) => KINDS.find((x) => x.kind === k)?.label ?? 'სხვა';
 const fileUrl = (d: Pick<ElementDoc, 'file'>) => `api/company/grafik/files/${d.file}`;
 
 function Documents({ p, ids, date, can, bare }: { p: GrafikProject; ids: string[]; date: string; can: boolean; bare?: boolean }) {

@@ -18,6 +18,10 @@ The top bar has Map · Factory (Today · All projects · One project · Yard · 
 Numbers come from their own files in `files/` and from Buildable. What we had to assume is marked, and
 Claude says so. The product: [docs/product.md](docs/product.md). Everything we hold, explained: [docs/README.md](docs/README.md).
 
+## The project flow (`?flow`)
+
+One screen for a project from the day it arrives to the daily report: the 3D, a date, and click anything to open it. The site plans assembly stage by stage (foundations, columns, beams and up), the plant checks its load, both agree; then each marks the day's work, with reasons and new dates for what slips. Files go on elements. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
+
 ## How to run
 
 ```

@@ -1,0 +1,332 @@
+// The flow screen (?flow), used as a person uses it, from a new project to the daily report, checked
+// against what the server saved. Run it against a dev server with its own HOME, never the live one.
+//
+//   HOME=/tmp/x AGENT_PORT=8798 npm run agent   and   AGENT_PORT=8798 npx vite --port 5198
+//   node scripts/e2e-flow.mjs http://localhost:5198 [outDir]
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const base = (process.argv[2] ?? 'http://localhost:5198').replace(/\/$/, '');
+const out = process.argv[3] ?? 'flow-shots';
+mkdirSync(out, { recursive: true });
+const api = async (path, body) => {
+  const r = await fetch(`${base}/api/company/grafik${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+  return r.json();
+};
+const state = async () => (await api('')).state;
+let n = 0;
+const check = (ok, what) => {
+  if (!ok) throw new Error(`Check failed: ${what}`);
+  n++;
+  console.log(`  ✓ ${what}`);
+};
+
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const p = await ctx.newPage();
+p.setDefaultTimeout(60000);
+const errs = [];
+p.on('pageerror', (e) => errs.push(e.message));
+p.on('console', (m) => m.type() === 'error' && !/WebGL|GPU|404|Failed to load resource/.test(m.text()) && errs.push(m.text()));
+const shot = async (name) => { await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/${name}.png` }); };
+const step = async (name) => { await p.locator(`.st[aria-label="${name}"]`).click(); await p.waitForTimeout(1500); };
+const panel = () => p.locator('.panel');
+const btn = (t) => p.locator('.panel button', { hasText: t }).first();
+const pop = () => p.locator('.pop');
+const toastGone = async () => { const x = p.locator('.toast'); if (await x.count()) await x.locator('button').last().click(); };
+
+if (/51-116-238-135|:8787/.test(base)) throw new Error('This starts the calendar again: never against the live server.');
+await api('/start', { mode: 'zero', who: 'owner' });
+console.log('1. A new project');
+await p.goto(`${base}/?flow`);
+await p.waitForSelector('.panel');
+await p.locator('.picklist button', { hasText: /Ponichala|ფონიჭალა/ }).first().click();
+await p.fill('#due', '2027-12-31');
+await shot('1-import');
+await btn('პროექტის დამატება').click();
+await p.waitForSelector('.gbar');
+let s = await state();
+const P = s.projects.find((x) => x.ref === 'ponichala');
+check(!!P && P.due === '2027-12-31', 'the project and its contract date are saved');
+await shot('2-assembly');
+check((await state()).sequences[P.id]?.by === 'step', 'the plan is built stage by stage, not block by block');
+const names = await p.locator('.gname').allInnerTexts();
+check(names[0].includes('საძირკველი') && names[1].includes('სვეტები'), `foundations first, then columns (${names.join(', ')})`);
+const startOf = (t) => { const m = /left: ([\d.]+)%/.exec(t); return Number(m?.[1] ?? 0); };
+const bars = await p.locator('.gbar').evaluateAll((l) => l.map((x) => x.getAttribute('style')));
+const endOfBar = (t) => startOf(t) + Number(/width: ([\d.]+)%/.exec(t)?.[1] ?? 0);
+check(bars.slice(1).every((t, i) => startOf(t) >= endOfBar(bars[i]) - 0.5), 'each stage starts after the one before it finishes');
+
+console.log('2. The site plans assembly');
+const siteOf = async () => (await state()).planDates.site[P.id] ?? {};
+const bar = p.locator('.gbar').nth(0);
+const bb = await bar.boundingBox();
+await p.mouse.move(bb.x + 5, bb.y + bb.height / 2);
+await p.mouse.down();
+await p.mouse.move(bb.x + 200, bb.y + bb.height / 2, { steps: 6 });
+await p.mouse.up();
+await p.waitForTimeout(1500);
+check(Object.keys(await siteOf()).length > 50, 'dragging a stage saves dates for its elements');
+await p.waitForTimeout(800);
+const afterDrag = await p.locator('.gbar').evaluateAll((l) => l.map((x) => x.getAttribute('style')));
+check(startOf(afterDrag[1]) > startOf(bars[1]), 'moving columns later moves the stages after them too');
+await p.locator('.toast button').first().click(); // undo
+await p.waitForTimeout(1200);
+check(Object.keys(await siteOf()).length === 0, 'undo takes the drag back');
+const lastBar = p.locator('.gbar').last();
+const lb = await lastBar.boundingBox();
+await p.mouse.move(lb.x + 5, lb.y + lb.height / 2);
+await p.mouse.down();
+await p.mouse.move(Math.max(160, lb.x - 500), lb.y + lb.height / 2, { steps: 6 });
+await p.mouse.up();
+await p.waitForTimeout(1800);
+check(/უფრო ადრეა/.test(await panel().innerText()), 'a stage pulled before what it rests on is warned about');
+await p.locator('.toast button').first().click();
+await p.waitForTimeout(1200);
+await p.locator('.gbar').first().click({ force: true });
+await p.waitForSelector('.pop');
+check(/\d/.test(await pop().locator('.big3').innerText()), 'clicking a block opens its popup with weight and count');
+await shot('3-block');
+await p.keyboard.press('Escape');
+await p.waitForTimeout(400);
+check((await pop().count()) === 0, 'Esc closes the popup');
+const canvas = await p.locator('.canvas canvas').boundingBox();
+let got = false;
+for (let y = 0.3; y < 0.75 && !got; y += 0.05) for (let x = 0.2; x < 0.8 && !got; x += 0.02) {
+  await p.mouse.click(canvas.x + canvas.width * x, canvas.y + canvas.height * y);
+  await p.waitForTimeout(30);
+  got = (await pop().count()) > 0;
+}
+check(got, 'clicking one element in the 3D opens its popup');
+await shot('4-element');
+await p.fill('#d', '2027-06-15');
+await p.waitForTimeout(800);
+check(Object.values(await siteOf()).includes('2027-06-15'), 'its assembly date is saved');
+await p.locator('.pop .quiet', { hasText: 'სხვა ელემენტების' }).click();
+await p.waitForTimeout(300);
+check(await p.locator('.boxhint').count() === 1, 'it can take more elements');
+await p.locator('.pop .quiet', { hasText: 'დამატება დასრულდა' }).click();
+await p.keyboard.press('Escape');
+await toastGone();
+await btn('საწარმოს გაგზავნა').click();
+await p.waitForTimeout(1500);
+check((await state()).planSteps[P.id] === 'sent', 'the plan is sent to the plant');
+
+console.log('3. The plant checks');
+await p.waitForSelector('.heat');
+await shot('5-factory');
+await p.locator('.heat td.can').first().click();
+await p.waitForSelector('.pop');
+await p.fill('#d', '2027-01-11');
+await p.waitForTimeout(800);
+s = await state();
+check(Object.values(s.planDates.factory[P.id] ?? {}).length > 0, 'casting dates are set from a block, spread over days');
+await p.keyboard.press('Escape');
+await btn('პროექტის მენეჯერს პასუხი').click();
+await p.waitForTimeout(1200);
+check((await state()).planSteps[P.id] === 'replied', 'the plant replies');
+
+console.log('4. Agree');
+await p.waitForSelector('.rows');
+await shot('6-agree');
+const endText = await panel().locator('.callout').first().innerText();
+const endYear = Number(/(20\d\d)/.exec(endText)?.[1] ?? 0);
+check(endYear > 0 && endYear <= 2030, `agreeing moves only late elements, the finish stays sensible (${endText.trim().slice(0, 60)})`);
+await btn('თარიღების შეთანხმება').click();
+await p.waitForTimeout(2000);
+check((await state()).planSteps[P.id] === 'agreed', 'both sides agree');
+
+console.log('5. Saved: it survives a reload');
+await p.reload();
+await p.waitForSelector('.panel');
+await p.waitForTimeout(2500);
+check(/ჩამოსხმა|შესრულდა/.test(await panel().innerText()), 'the same step opens after a reload');
+
+console.log('6. The day at the plant');
+await step('ჩამოსხმა');
+await shot('7-cast');
+s = await state();
+const rows = await p.locator('.row1').count();
+check(rows > 0, `today's list has ${rows} marks`);
+
+console.log('7. Files');
+await p.locator('.row1').first().click();
+await p.waitForSelector('.pop');
+await p.locator('.tabs button').nth(1).click();
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M/wn4EIwDiqEF8AAH0mCfnGOFtkAAAAAElFTkSuQmCC', 'base64');
+const docBytes = Buffer.from('any file at all, ანუ ნებისმიერი ფაილი');
+await p.locator('.fhead input').setInputFiles([{ name: 'photo.png', mimeType: 'image/png', buffer: png }, { name: 'cube 28.xlsx', mimeType: 'application/vnd.ms-excel', buffer: docBytes }, { name: 'notes.docx', mimeType: 'application/octet-stream', buffer: docBytes }]);
+await p.waitForFunction(() => document.querySelectorAll('.pop .tile').length === 3);
+await p.waitForTimeout(800);
+s = await state();
+const docs = Object.values(s.elements[P.id]).flatMap((r) => r.docs);
+const kinds = new Set(docs.map((d) => d.kind));
+check(kinds.has('photo') && kinds.has('cube28') && kinds.has('other'), 'three files saved, each given a type from the file');
+const xlsx = docs.find((d) => d.name === 'cube 28.xlsx');
+const bytes = Buffer.from(await (await fetch(`${base}/api/company/grafik/files/${xlsx.file}`)).arrayBuffer());
+check(bytes.equals(docBytes), 'the file comes back byte for byte');
+await p.locator('.pop .tile').first().click();
+await p.keyboard.press('Space');
+await p.waitForSelector('.look');
+await shot('8-look');
+await p.keyboard.press('ArrowRight');
+await p.locator('.look select').selectOption('passport');
+await p.waitForTimeout(800);
+s = await state();
+check(Object.values(s.elements[P.id]).flatMap((r) => r.docs).some((d) => d.kind === 'passport'), 'a file\'s type can be changed in the big view');
+await p.keyboard.press('Escape');
+await p.waitForTimeout(300);
+await p.locator('.pop .tile').last().hover();
+await p.locator('.pop .tile .rm').last().click();
+await p.waitForTimeout(800);
+s = await state();
+check(new Set(Object.values(s.elements[P.id]).flatMap((r) => r.docs).map((d) => d.file)).size === 2, 'a file can be removed');
+await shot('9-files');
+await p.keyboard.press('Escape');
+await toastGone();
+
+console.log('8. A problem: a reason and a new date');
+await p.locator('.row1').first().click();
+await p.waitForSelector('.pop');
+await p.locator('.pop .quiet', { hasText: 'პრობლემა' }).click();
+await p.locator('.pop .chips button', { hasText: 'დენი' }).click();
+await shot('10-problem');
+await p.locator('.pop .probf .primary').click();
+await p.waitForTimeout(1200);
+s = await state();
+const ch = s.planChanges.at(-1);
+check(ch?.reason === 'დენი' && ch.side === 'factory' && ch.who === 'factory', 'the change is saved with its reason and who made it');
+check(s.planDates.factory[P.id][ch.ids[0]] === ch.to, 'the element really has the new date');
+await toastGone();
+
+console.log('9. All done');
+const before = s.today;
+await btn('ყველა ჩამოსხმულია').click();
+await p.waitForTimeout(1500);
+s = await state();
+const castToday = Object.values(s.elements[P.id]).filter((r) => r.hist.some((h) => h[0] === before && h[1] === 2)).length;
+check(castToday > 0, `one button marks today's casting (${castToday} elements)`);
+await shot('11-cast-done');
+await toastGone();
+
+console.log('10. Trucks');
+const castIds = Object.entries(s.elements[P.id]).filter(([, r]) => r.hist.some((h) => h[1] === 2)).map(([id]) => id);
+const tomorrow = await p.evaluate((d) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 1); if (t.getUTCDay() === 0) t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); }, before);
+await api('/events', { who: 'site', events: [{ type: 'grafik.planDates', data: { project: P.id, side: 'site', groups: [{ date: tomorrow, ids: castIds }] } }] }); // set up: the site wants them tomorrow
+await p.waitForTimeout(4000); // the screen re-reads the server every few seconds
+await step('გაგზავნა');
+check((await p.locator('.truck').count()) > 0, 'cast elements the site needs tomorrow make up trucks');
+await shot('12-ship');
+await p.locator('.truck .ghost').first().click();
+await p.waitForTimeout(1200);
+s = await state();
+check(Object.values(s.elements[P.id]).some((r) => r.hist.some((h) => h[1] === 3)), 'a truck leaving marks its elements shipped');
+await toastGone();
+
+console.log('11. The plant closes its day; the report is saved');
+await step('დღის ანგარიში');
+await p.locator('.panel .seg button', { hasText: 'საწარმო' }).click();
+await p.waitForTimeout(400);
+await p.fill('#crew', '10 კაცი');
+await p.fill('#note', 'დენი არ იყო ერთი საათი');
+await shot('13-report');
+await btn('დადასტურება და გაგზავნა').click();
+await p.waitForTimeout(1500);
+s = await state();
+const rep = s.reports.at(-1);
+check(rep?.side === 'factory' && rep.crew === '10 კაცი' && rep.note && rep.date === before, 'the report is saved with crew and notes');
+check(s.today > before, `the plant's day moves on (${before} to ${s.today})`);
+await toastGone();
+
+console.log('12. The site');
+await step('მონტაჟი');
+s = await state();
+const siteDay = await p.locator('.row1').count();
+await p.locator('.st[aria-label="მონტაჟი"]').click();
+console.log(`    site list: ${siteDay} marks`);
+await api('/events', { who: 'site', events: [{ type: 'grafik.planDates', data: { project: P.id, side: 'site', groups: [{ date: s.today, ids: castIds.slice(0, 6) }] } }] }); // set up: today's assembly
+await p.waitForTimeout(4000);
+check((await p.locator('.row1').count()) > 0, "today's assembly list shows");
+await shot('14-install');
+await p.locator('.row1').first().click();
+await p.waitForSelector('.pop');
+await p.locator('.pop .quiet', { hasText: 'დეფექტური' }).click();
+await p.waitForTimeout(1000);
+s = await state();
+check(Object.values(s.elements[P.id]).some((r) => r.defect), 'a defect is saved');
+await p.keyboard.press('Escape');
+await toastGone();
+await btn('ყველა დამონტაჟებულია').click();
+await p.waitForTimeout(1500);
+s = await state();
+check(Object.values(s.elements[P.id]).some((r) => r.hist.some((h) => h[1] === 5)), 'one button marks today\'s assembly');
+await toastGone();
+
+console.log('13. The date: any day, past or future');
+const siteTodayWas = await p.locator('.dval span').innerText();
+await p.fill('.dval input', before);
+await p.waitForTimeout(1500);
+const past = await panel().innerText();
+check(/რა მოხდა/.test(past), 'a past day says what happened');
+check(/ანგარიში/.test(past), 'and shows that day\'s report');
+await shot('15-past');
+await p.fill('.dval input', '2027-05-12');
+await p.waitForTimeout(1500);
+check(/გეგმა/.test(await panel().innerText()), 'a future day shows the plan');
+await shot('16-future');
+await p.locator('.dtoday').click();
+await p.waitForTimeout(800);
+check((await p.locator('.dval span').innerText()) === siteTodayWas, 'the button comes back to today');
+
+console.log('14. A past day corrected, with who');
+await step('ჩამოსხმა');
+await p.fill('.dval input', before);
+await p.waitForTimeout(1500);
+await p.locator('.row1').first().click();
+await p.waitForSelector('.pop');
+await p.locator('.pop .seg button').first().click();
+await p.waitForTimeout(1000);
+await p.locator('.pop .seg button').last().click();
+await p.waitForTimeout(1200);
+s = await state();
+const fix = Object.values(s.elements[P.id]).flatMap((r) => r.fixes).at(-1);
+check(fix?.date === before && fix?.who === 'factory', 'the correction is recorded with who made it');
+await p.keyboard.press('Escape');
+await p.locator('.dtoday').click();
+await p.waitForTimeout(600);
+await toastGone();
+
+console.log('15. A lost day');
+s = await state();
+const t0 = s.today;
+await step('ჩამოსხმა');
+if (await p.locator('.panel .quiet', { hasText: 'დღეს ვერ ვმუშაობთ' }).count()) {
+  await p.locator('.panel .quiet', { hasText: 'დღეს ვერ ვმუშაობთ' }).click();
+  await shot('17-lost');
+  await btn('გეგმის გადაწევა').click();
+  await p.waitForTimeout(1500);
+  s = await state();
+  check(s.today > t0 && s.planChanges.at(-1).whole, 'the day is lost with its reason, and the plan moves on');
+  await toastGone();
+} else console.log('    (nothing planned today)');
+
+console.log('16. Claude\'s draft waits for a person');
+s = await state();
+const someId = castIds[castIds.length - 1];
+await api('/draft', { who: 'owner', note: 'ტესტი: ერთი ელემენტი', events: [{ type: 'grafik.planDates', data: { project: P.id, side: 'site', groups: [{ date: '2027-08-02', ids: [someId] }] } }] });
+await p.waitForTimeout(4000);
+check(/გეგმა ჯერ არ შეცვლილა/.test(await panel().innerText()), 'a draft shows and says nothing changed yet');
+check((await state()).planDates.site[P.id][someId] !== '2027-08-02', 'and it has not changed the plan');
+await p.locator('.panel .banner .primary').click();
+await p.waitForTimeout(1200);
+check((await state()).planDates.site[P.id][someId] === '2027-08-02', 'a person approves it and it applies');
+
+check(errs.length === 0, `no errors in the page${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`);
+const m = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+await m.goto(`${base}/?flow`);
+await m.waitForSelector('.panel');
+await m.waitForTimeout(2500);
+check(!(await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'no sideways scroll on a phone');
+await m.screenshot({ path: `${out}/18-phone.png` });
+await b.close();
+console.log(`\nAll ${n} checks passed.`);

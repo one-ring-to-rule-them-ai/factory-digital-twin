@@ -3,9 +3,12 @@ import AgentPanel from '@/agent/AgentPanel';
 import GrafikView from '@/grafik/GrafikView';
 
 const FactoryApp = lazy(() => import('@/factory/FactoryApp'));
+const FlowApp = lazy(() => import('@/flow/FlowApp'));
 
 /** ?factory: the plant head's own screen. Otherwise the whole sketch, with Claude. */
-const factory = new URLSearchParams(window.location.search).has('factory');
+const search = new URLSearchParams(window.location.search);
+const factory = search.has('factory');
+const flowScreen = search.has('flow');
 
 export default function App() {
   if (factory)
@@ -14,6 +17,17 @@ export default function App() {
         <Suspense fallback={null}>
           <FactoryApp />
         </Suspense>
+      </div>
+    );
+  if (flowScreen)
+    return (
+      <div className="app">
+        <Suspense fallback={null}>
+          <FlowApp />
+        </Suspense>
+        <div className="hud ui-hud">
+          <AgentPanel />
+        </div>
       </div>
     );
   return (

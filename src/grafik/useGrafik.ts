@@ -61,7 +61,8 @@ interface GrafikStore {
   /** The last change, for the "saved" note. */
   saved: number;
   load(): Promise<void>;
-  add(events: NewGrafikEvent[], label?: string): Promise<GrafikState | null>;
+  /** With `undoText` the change shows in the toast, with a way back. */
+  add(events: NewGrafikEvent[], label?: string, undoText?: string): Promise<GrafikState | null>;
   start(mode: GrafikMode): Promise<boolean>;
   read(kind: 'journal' | 'queue', file: File): Promise<{ preview: Preview; data: string } | null>;
   save(kind: 'journal' | 'queue', file: string, data: string, pick?: { name: string; into: string | null }[]): Promise<boolean>;
@@ -252,9 +253,10 @@ export const useGrafik = create<GrafikStore>()((set, get) => {
         set({ status: 'offline' });
       }
     },
-    add: async (events, label = 'ინახება') => {
-      const r = await change(label, () => post<{ state: GrafikState }>('/events', { who, events }));
-      if (r) put(r.state);
+    add: async (events, label = 'ინახება', undoText) => {
+      const r = await change(label, () => post<Added>('/events', { who, events }));
+      if (r && undoText) done(r, undoText);
+      else if (r) put(r.state);
       return r?.state ?? null;
     },
     start: async (mode) => {

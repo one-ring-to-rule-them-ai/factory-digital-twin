@@ -63,7 +63,7 @@ export interface DayItem {
   counted?: boolean;
 }
 
-export type DocKind = 'photo' | 'passport' | 'other';
+export type DocKind = 'photo' | 'passport' | 'other' | 'measure' | 'rebar' | 'concrete' | 'cube3' | 'cube28';
 
 /** A file on an element (one file can be on many elements: one passport for a batch). */
 export interface ElementDoc {
@@ -189,11 +189,53 @@ export interface GrafikEventData {
   /** These elements go up next on site. */
   'grafik.siteNext': { project: string; ids: string[] };
   /** A plan change proposed, not yet in use. More changes join the open draft. */
+  /** Dates a person set for these elements, one by one or in blocks: a date null gives them back to the plan. */
+  'grafik.planDates': { project: string; side: 'factory' | 'site'; groups: { date: string | null; ids: string[] }[] };
+  /** How far the project's plan has got between the site and the plant. */
+  'grafik.planStep': { project: string; step: PlanStep };
+  /** Work moved to a new day, and why. */
+  'grafik.planChange': { id: string; project: string; side: 'factory' | 'site'; what: string; ids: string[]; from: string | null; to: string; reason: string; note?: string; late?: number; needBy?: string | null; whole?: boolean };
+  /** The other side accepted a change that reached them. */
+  'grafik.planAnswer': { id: string };
+  /** A day's report, approved by the person who sends it. */
+  'grafik.report': { project: string; side: 'factory' | 'site'; date: string; done: string; notDone?: string; note?: string; crew?: string };
   'grafik.draft': { note: string; why?: string; events: NewGrafikEvent[] };
   'grafik.draftUsed': { why?: string };
   'grafik.draftDropped': { why?: string };
   /** These events never happened (undo): the state is built without them. */
   'grafik.undo': { ids: number[] };
+}
+
+export type PlanStep = 'draft' | 'sent' | 'replied' | 'agreed';
+
+export interface PlanChange {
+  id: string;
+  project: string;
+  side: 'factory' | 'site';
+  what: string;
+  ids: string[];
+  from: string | null;
+  to: string;
+  reason: string;
+  note?: string;
+  late?: number;
+  needBy?: string | null;
+  whole?: boolean;
+  who: string;
+  at: string;
+  accepted?: { who: string; at: string };
+}
+
+export interface DayReport {
+  project: string;
+  side: 'factory' | 'site';
+  date: string;
+  done: string;
+  notDone?: string;
+  note?: string;
+  crew?: string;
+  who: string;
+  at: string;
 }
 
 export interface SiteDay {
@@ -258,6 +300,11 @@ export const GRAFIK_EVENTS = [
   'grafik.first',
   'grafik.next',
   'grafik.siteNext',
+  'grafik.planDates',
+  'grafik.planStep',
+  'grafik.planChange',
+  'grafik.planAnswer',
+  'grafik.report',
   'grafik.draft',
   'grafik.draftUsed',
   'grafik.draftDropped',
@@ -304,6 +351,11 @@ export interface GrafikState {
   elements: Record<string, Record<string, ElementRec>>;
   /** Types moved on the calendar, per project. */
   moves: { factory: Record<string, Partial<Record<TypeId, string>>>; site: Record<string, Partial<Record<TypeId, string>>> };
+  /** Dates set for single elements or blocks: project, then element, then date. */
+  planDates: { factory: Record<string, Record<string, string>>; site: Record<string, Record<string, string>> };
+  planSteps: Record<string, PlanStep>;
+  planChanges: PlanChange[];
+  reports: DayReport[];
   /** Who was put first on each type. */
   first: Partial<Record<TypeId, string[]>>;
   sitePriority: Record<string, string[]>;
@@ -336,6 +388,10 @@ export const emptyGrafik = (date = isoToday()): GrafikState => ({
   priority: [],
   elements: {},
   moves: { factory: {}, site: {} },
+  planDates: { factory: {}, site: {} },
+  planSteps: {},
+  planChanges: [],
+  reports: [],
   first: {},
   sitePriority: {},
   draft: null,
@@ -500,6 +556,18 @@ const reducers: Reducer = {
     }),
   }),
   'grafik.siteNext': (s, e) => ({ ...s, sitePriority: { ...s.sitePriority, [e.data.project]: [...e.data.ids, ...(s.sitePriority[e.data.project] ?? []).filter((id) => !e.data.ids.includes(id))] } }),
+  'grafik.planDates': (s, e) => {
+    const of = { ...s.planDates[e.data.side][e.data.project] };
+    for (const g of e.data.groups) for (const id of g.ids) {
+      if (g.date) of[id] = g.date;
+      else delete of[id];
+    }
+    return { ...s, planDates: { ...s.planDates, [e.data.side]: { ...s.planDates[e.data.side], [e.data.project]: of } } };
+  },
+  'grafik.planStep': (s, e) => ({ ...s, planSteps: { ...s.planSteps, [e.data.project]: e.data.step } }),
+  'grafik.planChange': (s, e) => ({ ...s, planChanges: [...s.planChanges, { ...e.data, who: e.who, at: e.at }] }),
+  'grafik.planAnswer': (s, e) => ({ ...s, planChanges: s.planChanges.map((c) => (c.id === e.data.id ? { ...c, accepted: { who: e.who, at: e.at } } : c)) }),
+  'grafik.report': (s, e) => ({ ...s, reports: [...s.reports.filter((r) => !(r.project === e.data.project && r.side === e.data.side && r.date === e.data.date)), { ...e.data, who: e.who, at: e.at }] }),
   'grafik.draft': (s, e) => {
     const why = e.data.why ?? s.draft?.why;
     return { ...s, draft: { by: s.draft?.by ?? e.who, at: s.draft?.at ?? e.at, notes: [...(s.draft?.notes ?? []), e.data.note], events: [...(s.draft?.events ?? []), ...e.data.events], ...(why ? { why } : {}) } };

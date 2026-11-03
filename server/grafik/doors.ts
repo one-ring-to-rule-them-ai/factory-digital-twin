@@ -548,6 +548,21 @@ Object.assign(GRAFIK_DOORS, {
     },
   },
 
+  'grafik-dates': {
+    change: false,
+    usage: 'pourline grafik-dates <project> --date YYYY-MM-DD (--mark P1 | --ids a,b | --type სვეტი) [--side factory|site] [--why "..."]',
+    help: 'Propose a casting date (--side factory) or an assembly date (--side site) for elements, chosen by mark, ids or type (a draft). Nothing changes until a person uses it.',
+    run: ({ store }, i) => {
+      const s = withDraft(state(store));
+      const { p, idx } = modelArg(s, i.args[0]);
+      const side = sideArg(i);
+      const date = dateArg(s, i.flags.date);
+      const ids = i.flags.ids ? i.flags.ids.split(',').map((x) => x.trim()).filter(Boolean) : idx.list.filter((e) => (i.flags.mark ? e.mark === i.flags.mark : i.flags.type ? e.type === typeArg(i.flags.type) : false)).map((e) => e.id);
+      if (!ids.length) throw new GrafikError(400, 'ელემენტი ვერ ვიპოვე: --mark, --ids ან --type');
+      return draftChange(store, `${p.name}: ${ids.length} ელემენტი, ${side === 'site' ? 'მონტაჟი' : 'ჩამოსხმა'} ${formatKa(date)}`, [{ type: 'grafik.planDates', data: { project: p.id, side, groups: [{ date, ids }] } }], i);
+    },
+  },
+
   'grafik-move': {
     change: false,
     usage: 'pourline grafik-move <project> --type სვეტი (--days 7 | --start YYYY-MM-DD | --clear) [--side factory|site] [--why "..."]',

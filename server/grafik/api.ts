@@ -114,11 +114,16 @@ const CLIENT = {
   'grafik.doc': z.object({
     project: z.string().min(1).max(60),
     ids: z.array(z.string().max(40)).min(1).max(5000),
-    doc: z.object({ file: z.string().min(1).max(60), kind: z.enum(['photo', 'passport', 'other']), name: z.string().min(1).max(200), type: z.string().max(120), size: z.number().int().min(0), date: isoDate }),
+    doc: z.object({ file: z.string().min(1).max(60), kind: z.enum(['photo', 'passport', 'other', 'measure', 'rebar', 'concrete', 'cube3', 'cube28']), name: z.string().min(1).max(200), type: z.string().max(120), size: z.number().int().min(0), date: isoDate }),
   }),
   'grafik.docRemoved': z.object({ project: z.string().min(1).max(60), ids: z.array(z.string().max(40)).min(1).max(5000), file: z.string().min(1).max(60) }),
   'grafik.draftUsed': z.object({ why: z.string().max(500).optional() }),
   'grafik.draftDropped': z.object({ why: z.string().max(500).optional() }),
+  'grafik.planDates': z.object({ project: z.string().min(1).max(60), side: z.enum(['factory', 'site']), groups: z.array(z.object({ date: isoDate.nullable(), ids: z.array(z.string().max(40)).min(1).max(20_000) })).min(1).max(3000) }),
+  'grafik.planStep': z.object({ project: z.string().min(1).max(60), step: z.enum(['draft', 'sent', 'replied', 'agreed']) }),
+  'grafik.planChange': z.object({ id: z.string().min(1).max(60), project: z.string().min(1).max(60), side: z.enum(['factory', 'site']), what: z.string().max(300), ids: z.array(z.string().max(40)).max(20_000), from: isoDate.nullable(), to: isoDate, reason: z.string().min(1).max(100), note: z.string().max(500).optional(), late: z.number().int().min(0).optional(), needBy: isoDate.nullable().optional(), whole: z.boolean().optional() }),
+  'grafik.planAnswer': z.object({ id: z.string().min(1).max(60) }),
+  'grafik.report': z.object({ project: z.string().min(1).max(60), side: z.enum(['factory', 'site']), date: isoDate, done: z.string().max(2000), notDone: z.string().max(2000).optional(), note: z.string().max(2000).optional(), crew: z.string().max(500).optional() }),
   'grafik.move': z.object({ side: z.enum(['factory', 'site']), project: z.string().min(1).max(60), type: typeId, start: isoDate.nullable() }),
   'grafik.first': z.object({ project: z.string().min(1).max(60), type: typeId }),
   'grafik.next': z.object({ project: z.string().min(1).max(60), type: typeId, marks: z.array(z.string().max(40)).min(1).max(500) }),
@@ -135,7 +140,7 @@ const CLIENT = {
 export type ClientGrafikType = keyof typeof CLIENT;
 
 /** The changes a draft may hold: the plan, not what happened. */
-export const DRAFT_EVENTS: readonly ClientGrafikType[] = ['grafik.move', 'grafik.first', 'grafik.next', 'grafik.siteNext', 'grafik.extra', 'grafik.extraRemoved', 'grafik.due', 'grafik.project', 'grafik.removed', 'grafik.priority', 'grafik.sequence', 'grafik.plant'];
+export const DRAFT_EVENTS: readonly ClientGrafikType[] = ['grafik.planDates', 'grafik.move', 'grafik.first', 'grafik.next', 'grafik.siteNext', 'grafik.extra', 'grafik.extraRemoved', 'grafik.due', 'grafik.project', 'grafik.removed', 'grafik.priority', 'grafik.sequence', 'grafik.plant'];
 
 /** Checks an event from the app or a door; throws GrafikError(400) if it is not one it may add. */
 export function checkGrafikEvent(e: unknown): NewGrafikEvent {
