@@ -23,7 +23,9 @@ export function parseLink(text: string): { base: string; token: string } | null 
     return null;
   }
   const m = /^\/project-v4\/p\/([\w-]{8,})\/?$/.exec(u.pathname);
-  if (!m || u.protocol !== 'https:' || !HOSTS.includes(u.hostname)) return null;
+  // https only; plain http only for a Buildable on this machine that BUILDABLE_HOSTS names (tests).
+  const local = u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname);
+  if (!m || !(u.protocol === 'https:' || local) || !HOSTS.includes(u.hostname)) return null;
   return { base: `${u.protocol}//${u.host}`, token: m[1]! };
 }
 

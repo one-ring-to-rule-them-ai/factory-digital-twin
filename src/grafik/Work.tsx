@@ -19,6 +19,7 @@ import { STATUS_COLOR, type Paint } from './Model3D';
 import { formatKa, formatN, moveWords } from './words';
 import { Dot, concrete } from './parts';
 import { AddCast } from './Today';
+import { Drawing } from './Drawing';
 import { pendingBlock, takeBlock } from './Calendar';
 
 const Model3D = lazy(() => import('./Model3D'));
@@ -824,6 +825,7 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
           {rec!.defect!.note ? ` · ${rec!.defect!.note}` : ''}
         </p>
       )}
+      {marks.length === 1 && <Drawing refId={p.ref} occ={(one ?? list[0]!).id} mark={marks[0]!} />}
       <Documents p={p} ids={ids} date={date} can={canSay} />
       <div className="gw-actions">
         <button type="button" className={clsx('ui-btn', allBad && 'is-on')} disabled={!canSay || !!busy} onClick={() => void useGrafik.getState().setDefect({ side, project: p.id, ids, on: !allBad, ...(date !== now ? { date } : {}) })}>

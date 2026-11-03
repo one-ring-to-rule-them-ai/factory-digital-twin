@@ -329,3 +329,23 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 @media (max-width: 760px) {
   .gw-selected { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* An element's drawing from Buildable */
+.gw-drawing { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.gw-drawing-wait { display: flex; align-items: center; gap: 6px; }
+.gw-drawing-thumb { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px; cursor: zoom-in; }
+.gw-drawing-thumb img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.gw-drawing-thumb span { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; font-size: 12px; font-weight: 600; color: var(--ink); background: rgba(255, 255, 255, 0.92); border: 1px solid var(--rule-strong); border-radius: 5px; }
+.gw-link { display: grid; gap: 6px; }
+.gw-link-row { display: flex; gap: 6px; }
+.gw-link-row input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; font: inherit; font-size: 13px; border: 1px solid var(--rule-strong); border-radius: 6px; }
+.gw-viewer { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--paper-3); }
+.gw-viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--rule-strong); }
+.gw-viewer-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 7px; background: var(--paper-3); }
+.gw-viewer-tabs button { height: 28px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 5px; cursor: pointer; }
+.gw-viewer-tabs button.is-on { color: var(--ink); background: #fff; box-shadow: 0 0 0 1px var(--rule-strong); }
+.gw-viewer-tools { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.gw-viewer-page { position: relative; display: grid; place-items: center; overflow: hidden; touch-action: none; cursor: grab; }
+.gw-viewer-page:active { cursor: grabbing; }
+.gw-viewer-page img { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; transform-origin: center; user-select: none; }
+.gw-viewer-msg { display: flex; align-items: center; gap: 8px; color: var(--muted); }
