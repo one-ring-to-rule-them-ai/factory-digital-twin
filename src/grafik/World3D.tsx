@@ -23,7 +23,8 @@ import { useGrafikTime } from './time';
 import type { Flows } from './useFlows';
 import { siteZones } from './zones';
 import { sequenceOf } from './sequence';
-import { BatchingPlant, FloorMarks, RebarShop, Ground, ParkedTrucks, PlantHall, SiteCamp, TreeRing, WallSign, Workers, YardGantry } from './Scenery';
+import { BatchingPlant, FloorMarks, RebarShop, Ground, PlantHall, SiteCamp, WallSign, Workers, YardGantry } from './Scenery';
+import { SKY, Trees, Truck } from './SiteScene';
 
 /** One colour per type for the building (the projects keep their calendar colour in the plant). */
 export const TYPE_COLOR: Record<TypeId, string> = {
@@ -67,6 +68,8 @@ const WORK_ZONE = (() => {
 /** The plant is one wide hall, under one overhead crane. */
 const PLANT_W = HALL_W + 20;
 const YARD_AREA = { x0: YARD.x0 - HALL_W / 2 - 2, x1: YARD.x0 - HALL_W / 2 + 41 * 4, z0: -(YARD.y1 - HALL_L / 2) - 2, z1: -(YARD.y0 - HALL_L / 2) + 2 };
+/** The plant's lot: the hall, the yard and the trucks' corner, and a margin; grass beyond it. */
+const PLANT_LOT = { x0: -HALL_W / 2 - 40, x1: Math.max(HALL_W / 2 + 40, YARD.x0 - HALL_W / 2 + 41 * 4 + 20), z0: -HALL_L / 2 - 30, z1: -(YARD.y0 - HALL_L / 2) + 25 };
 const ROAD_AREA = { x0: YARD.x0 - HALL_W / 2 + 10, x1: YARD.x0 - HALL_W / 2 + 26, z0: -(YARD.y0 - HALL_L / 2), z1: 400 };
 
 /** The place shown: the plant (casts, yard, trucks leaving) or one site (the building going up). */
@@ -101,8 +104,8 @@ export default function World3D({ flows, place }: { flows: Flows; place: 'factor
     <div className="gk-world">
       <div className="gk-world-stage">
         <Canvas orthographic camera={{ zoom: 5, near: -4000, far: 8000, position: [420, 520, 520] }} dpr={[1, 2]} gl={{ antialias: true }}>
-          <color attach="background" args={[view === 'site' ? '#e6e9e0' : '#ebe6dc']} />
-          <hemisphereLight args={['#fffaf2', '#b9b1a5', 1.7]} />
+          <color attach="background" args={[SKY]} />
+          <hemisphereLight args={['#eaf4ff', '#8f9a74', 1.45]} />
           <directionalLight position={[view === 'site' ? SITE.x - 160 : -90, 220, view === 'site' ? SITE.z + 200 : 160]} intensity={1.9} color="#fff6ea" />
           <Scene flow={flow} site={site} k={k} p={p} view={view} colors={colors} names={names} leaving={[...flows.sites.values()].map((x) => x.flow)} />
           <Camera view={view} site={site} />
@@ -201,7 +204,7 @@ function Legend({ flow, colors, names, k }: { flow: Flow; colors: Record<string,
 const steel = new THREE.MeshLambertMaterial({ color: '#8f9aa6' });
 const steelDark = new THREE.MeshLambertMaterial({ color: '#5f6a75' });
 const assumedMat = new THREE.MeshLambertMaterial({ color: '#d9b45a' });
-const floorMat = new THREE.MeshLambertMaterial({ color: '#d9d4ca' });
+const floorMat = new THREE.MeshLambertMaterial({ color: '#8fb46c' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#8f8a84' });
 const laneMat = new THREE.MeshBasicMaterial({ color: '#f4f1ea' });
 const yardMat = new THREE.MeshLambertMaterial({ color: '#c9c2b5' });
@@ -239,8 +242,8 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
       </mesh>
       {view === 'factory' && (
         <>
-          <Ground area={{ x0: -220, x1: 340, z0: -200, z1: 260 }} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 30, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
-          <TreeRing area={{ x0: -60, x1: 70, z0: -70, z1: 110 }} keepOut={[YARD_AREA, ROAD_AREA]} band={45} count={90} />
+          <Ground area={PLANT_LOT} apron={{ x0: -HALL_W / 2 - 8, x1: HALL_W / 2 + 30, z0: -HALL_L / 2 - 8, z1: HALL_L / 2 + 8 }} gravel={[YARD_AREA]} />
+          <Trees area={PLANT_LOT} keepOut={[ROAD_AREA]} band={70} count={170} seed={3} />
           <Hall labels={false} />
           <PlantHall x0={-HALL_W / 2} bays={[PLANT_W]} l={HALL_L} />
           <group position={[PLANT_W / 2 - HALL_W / 2, 0, 0]}>
@@ -250,7 +253,9 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
           <WallSign at={[-HALL_W / 2 - 0.05, 6.4, 0]} text="ბეტონის ქარხანა" width={34} />
           <CastWorkers flow={flow} k={k} />
           <BatchingPlant at={[-HALL_W / 2 - 18, -HALL_L / 2 + 20]} />
-          <ParkedTrucks at={[-HALL_W / 2 - 22, YARD_AREA.z0 + 6]} n={3} />
+          {[0, 1, 2].map((i) => (
+            <Truck key={i} p={[-HALL_W / 2 - 22 + i * 4.4, YARD_AREA.z0 + 8]} load={i !== 1} />
+          ))}
           {leaving.map((f, i) => (
             <Trucks key={i} flow={f} site={null} k={k} p={p} path={exitPath} labels={false} leave />
           ))}
@@ -265,7 +270,7 @@ function Scene({ flow, site, k, p, view, colors, names, leaving }: { flow: Flow;
         <>
           <Ground area={{ x0: SITE.x - siteBox.w, x1: SITE.x + siteBox.w, z0: SITE.z - siteBox.l, z1: SITE.z + siteBox.l }} gravel={[{ x0: SITE.x - siteBox.w / 2 - 55, x1: SITE.x + siteBox.w / 2 + 15, z0: SITE.z - siteBox.l / 2 - 15, z1: SITE.z + siteBox.l / 2 + 15 }]} />
           <SiteCamp area={{ x0: SITE.x - siteBox.w / 2 - 55, x1: SITE.x + siteBox.w / 2 + 15, z0: SITE.z - siteBox.l / 2 - 15, z1: SITE.z + siteBox.l / 2 + 15 }} gate={gate} />
-          <TreeRing area={{ x0: SITE.x - siteBox.w / 2 - 60, x1: SITE.x + siteBox.w / 2 + 20, z0: SITE.z - siteBox.l / 2 - 20, z1: SITE.z + siteBox.l / 2 + 20 }} keepOut={[{ x0: -1e4, x1: gate[0], z0: gate[1] - 8, z1: gate[1] + 8 }]} band={50} count={110} seed={11} />
+          <Trees area={{ x0: SITE.x - siteBox.w / 2 - 60, x1: SITE.x + siteBox.w / 2 + 20, z0: SITE.z - siteBox.l / 2 - 20, z1: SITE.z + siteBox.l / 2 + 20 }} keepOut={[{ x0: -1e4, x1: gate[0], z0: gate[1] - 8, z1: gate[1] + 8 }]} band={60} count={160} seed={11} />
           <SiteBuilding flow={flow} site={site} k={k} p={p} />
           <Laydown flow={flow} site={site} k={k} p={p} at={[gate[0] + 14, gate[1]]} />
           <Crane at={[SITE.x - siteBox.w / 2 + 6, SITE.z + siteBox.l * 0.1]} height={Math.max(36, siteBox.h + 18)} />
@@ -581,7 +586,6 @@ function along(path: [number, number][], f: number): { x: number; z: number; yaw
 }
 
 const cabMat = new THREE.MeshLambertMaterial({ color: '#ee6a1f' });
-const bedMat = new THREE.MeshLambertMaterial({ color: '#4a4f55' });
 
 /** Today's trips: each truck goes loaded, unloads, comes back; its trips spread over the day. */
 /** The day's trucks: on a site's road, there and back; leaving the plant (`leave`), loaded by the yard, then off down the road. */
@@ -603,10 +607,9 @@ function Trucks({ flow, k, p, path, labels, leave }: { flow: Flow; site: SiteInp
         const side = leave ? (t.truck - 1) * 4.2 : (t.truck - 1) * 3.2;
         return (
           <group key={`${t.truck}-${t.trip}`} position={[at.x + (go ? side : -side), 0, at.z]} rotation={[0, at.yaw + (go || f < 0.55 ? 0 : Math.PI), 0]}>
-            <mesh position={[0, 1.6, 4.2]} material={cabMat} geometry={boxGeo} scale={[2.5, 2.6, 2.2]} />
-            <mesh position={[0, 1.1, -1]} material={bedMat} geometry={boxGeo} scale={[2.5, 0.4, 9]} />
+            <Truck p={[0, 1.2]} load={false} />
             {(leave || f < 0.5) &&
-              Array.from({ length: leave && f < 0.45 ? Math.ceil(Math.min(6, t.pieces.length) * Math.min(1, f / 0.4 + 0.15)) : Math.min(6, t.pieces.length) }, (_, j) => <mesh key={j} position={[0, 1.6 + j * 0.45, -1]} material={solidMat} geometry={boxGeo} scale={[2, 0.4, 8]} />)}
+              Array.from({ length: leave && f < 0.45 ? Math.ceil(Math.min(6, t.pieces.length) * Math.min(1, f / 0.4 + 0.15)) : Math.min(6, t.pieces.length) }, (_, j) => <mesh key={j} position={[0, 1.65 + j * 0.42, -1.6]} material={solidMat} geometry={boxGeo} scale={[1.6, 0.38, 9.2]} />)}
             {labels && (
               <Html position={[0, 7, 0]} center className="gk-3d-tag" zIndexRange={[5, 0]}>
                 🚚 {t.truck + 1}

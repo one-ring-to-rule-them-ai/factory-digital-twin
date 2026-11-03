@@ -68,8 +68,8 @@ export function Ground({ area, apron, gravel = [] }: { area: Area; apron?: Area;
   );
 }
 
-const groundMat = new THREE.MeshLambertMaterial({ color: '#d2d6c4' });
-const apronMat = new THREE.MeshLambertMaterial({ color: '#e4e0d8' });
+const groundMat = new THREE.MeshLambertMaterial({ color: '#c9bba2' });
+const apronMat = new THREE.MeshLambertMaterial({ color: '#d9d5cc' });
 const gravelMat = new THREE.MeshLambertMaterial({ color: '#bfb8ac' });
 
 /**

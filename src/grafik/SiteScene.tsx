@@ -103,7 +103,7 @@ function Parts({ geo, material, parts }: { geo: THREE.BufferGeometry; material: 
 const at = (x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(sx, sy, sz));
 
-function Trees({ area, keepOut, band, count, seed }: { area: Area; keepOut: Area[]; band: number; count: number; seed: number }) {
+export function Trees({ area, keepOut, band, count, seed }: { area: Area; keepOut: Area[]; band: number; count: number; seed: number }) {
   const parts = useMemo(() => {
     const rng = createRng(seed);
     const inside = (a: Area, x: number, z: number, pad: number) => x > a.x0 - pad && x < a.x1 + pad && z > a.z0 - pad && z < a.z1 + pad;
@@ -170,7 +170,7 @@ function M({ g, m, p, s, r }: { g?: THREE.BufferGeometry; m: THREE.Material; p: 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 
 /** A truck facing +z: cab at the front, trailer behind, carrying `load` metres of beam. */
-function Truck({ p, yaw = 0, load = true }: { p: [number, number]; yaw?: number; load?: boolean }) {
+export function Truck({ p, yaw = 0, load = true }: { p: [number, number]; yaw?: number; load?: boolean }) {
   const wheels: [number, number][] = [
     [-1.05, 5.1], [1.05, 5.1], [-1.05, 1.7], [1.05, 1.7], [-1.05, 0.6], [1.05, 0.6],
     [-1.05, -5.4], [1.05, -5.4], [-1.05, -6.5], [1.05, -6.5],
