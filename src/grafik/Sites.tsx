@@ -11,7 +11,7 @@ export default function SitesScreen({ head }: { head?: ReactNode }) {
   const s = useGrafik((x) => x.state)!;
   const plan = usePlanOf(s)!;
   const ui = useGrafikUi.getState();
-  if (!s.projects.length) return <Empty title="ობიექტი ჯერ არ არის" />;
+  if (!s.projects.length) return <Empty title="პროექტი ჯერ არ არის" />;
   return (
     <div className="gk-screen">
       <div className="gk-head">

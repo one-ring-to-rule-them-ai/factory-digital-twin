@@ -86,7 +86,7 @@ body.gw-dragging { cursor: grabbing; user-select: none; }
 .gw-block .ui-btn { height: 32px; }
 .gw-block-hint { margin: 0; }
 .gw-work { display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: start; border-top: 1px solid var(--rule); }
-.gw-stage { position: sticky; top: 0; height: 100cqh; min-height: 420px; display: flex; flex-direction: column; background: #eef0f2; min-width: 0; }
+.gw-stage { position: sticky; top: 0; height: 100cqh; min-height: 420px; display: flex; flex-direction: column; background: #cfe3ef; min-width: 0; }
 
 .gw-fchip { min-height: 28px; padding: 0 11px; border: 1px solid var(--rule-strong); border-radius: 14px; background: #fff; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--ink); }
 .gw-fchip:hover { border-color: var(--orange); }

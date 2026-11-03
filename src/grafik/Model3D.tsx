@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { loftGeometry } from '@/scene/loft';
 import type { ProjectData } from '@/data/projectData';
 import type { Element, ElementIndex } from './elements';
+import SiteScene, { SKY } from './SiteScene';
 
 /** Colours by status, as the factory and the site read them. */
 export const STATUS_COLOR = { planned: '#7b8088', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
@@ -32,7 +33,6 @@ const tmp = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
 /** Not there yet: the status colour, pale. */
 const PALE = 0.18;
-const BG = '#eef0f2';
 
 interface Built {
   geos: THREE.BufferGeometry[];
@@ -249,16 +249,12 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
         else onMiss();
       }}>
       <Eye to={eye} />
-      <color attach="background" args={[BG]} />
-      <fog attach="fog" args={[BG, built.size * 3, built.size * 8]} />
-      <hemisphereLight args={['#ffffff', '#8a9098', 1.0]} />
-      <directionalLight position={[-140, 260, 120]} intensity={1.7} />
-      <directionalLight position={[180, 90, -140]} intensity={0.45} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[built.centre.x, data.bounds[2] - 0.06, built.centre.z]} raycast={() => null}>
-        <planeGeometry args={[built.size * 10, built.size * 10]} />
-        <meshBasicMaterial color="#e3e6e9" />
-      </mesh>
-      <gridHelper args={[Math.ceil((built.size * 3) / 6) * 6, Math.ceil((built.size * 3) / 6), '#cfd3d8', '#d9dde1']} position={[built.centre.x, data.bounds[2] - 0.03, built.centre.z]} raycast={() => null} />
+      <color attach="background" args={[SKY]} />
+      <fog attach="fog" args={[SKY, built.size * 2.2, built.size * 6]} />
+      <hemisphereLight args={['#eaf4ff', '#8f9a74', 1.15]} />
+      <directionalLight position={[-140, 260, 120]} intensity={1.9} color="#fff4e2" />
+      <directionalLight position={[180, 90, -140]} intensity={0.4} />
+      <SiteScene x0={data.bounds[0]} x1={data.bounds[3]} z0={-data.bounds[4]} z1={-data.bounds[1]} height={data.bounds[5]} />
       <Building built={built} paint={paint} onPick={onPick} />
       <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} />
     </Canvas>
