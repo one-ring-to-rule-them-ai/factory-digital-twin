@@ -31,10 +31,15 @@ export const mondayOf = (iso: string) => addDays(iso, -((weekday(iso) + 6) % 7))
 /** Stages of the work: all the foundations, then all the columns, and so on up. */
 export const STAGE_WORDS: Record<Step, string> = { footing: 'საძირკველი', column: 'სვეტები', beam: 'კოჭები', gutter: 'წყალმიმღებები', roofBeam: 'ფერმები', slab: 'ფილები', purlin: 'გრძივები', wall: 'კედლები', other: 'სხვა' };
 
+/** Foundations poured on site have dates and a finish, kept with the site's dates under these keys. */
+export const STAGE_KEY = { start: 'stage:footing:start', end: 'stage:footing:end', done: 'stage:footing:done' };
+
 export interface FlowData {
   list: Element[];
   zoneOf: (e: Element) => number;
   zoneNames: string[];
+  project: string;
+  stageOf: Step[];
   /** The grid axes the element stands between. */
   axesOf: (e: Element) => string;
   zones: Element[][];
@@ -81,7 +86,13 @@ export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, mod
     const setup = setupOf(s.setup, s.plant.rates);
     const planned = new Map<string, string>();
     let stageEnd: string | null = null;
-    for (const list of zones) {
+    for (const [k, list] of zones.entries()) {
+      // Foundations poured on site are not elements: their dates hold the columns back.
+      if (order[k] === 'footing' && !list.length) {
+        const poured = setS[STAGE_KEY.end] ?? setS[STAGE_KEY.start];
+        if (poured) stageEnd = poured;
+        continue;
+      }
       let end: string | null = stageEnd;
       let d = toWorkday(s, stageEnd ? nextWorkday(s.plant, stageEnd) : siteToday(s, p.id));
       let cap = setup.crane.hoursPerDay * 60;
@@ -128,7 +139,7 @@ export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, mod
       if (i && i <= date) st = Math.max(st, 5);
       return st;
     };
-    return { list: model.idx.list, zoneOf, zoneNames: names, axesOf, zones, cast, inst, ship, stNow, stAt, bad: (e, date) => isDefective(recs[e.id], date) };
+    return { list: model.idx.list, zoneOf, zoneNames: names, project: p.id, stageOf: order, axesOf, zones, cast, inst, ship, stNow, stAt, bad: (e, date) => isDefective(recs[e.id], date) };
   }, [s, p, model, plan]);
 }
 
@@ -217,6 +228,8 @@ export function zoneReady(s: GrafikState, f: FlowData, today: string) {
       late.push({ e, to: r });
       lateBy = Math.max(lateBy, Math.round((Date.parse(r) - Date.parse(i)) / 864e5));
     }
-    return { k, name: f.zoneNames[k]!, list, start, end, late, lateBy };
+    const set = s.planDates.site[f.project] ?? {};
+    const poured = !list.length && f.stageOf[k] === 'footing';
+    return { k, name: f.zoneNames[k]!, list, start: poured ? (set[STAGE_KEY.start] ?? null) : start, end: poured ? (set[STAGE_KEY.end] ?? null) : end, late, lateBy, poured, done: poured ? (set[STAGE_KEY.done] ?? null) : null };
   });
 }

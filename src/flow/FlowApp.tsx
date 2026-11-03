@@ -16,7 +16,7 @@ import { nextColor, type DocKind, type ElementDoc, type GrafikProject, type Graf
 import { pollGrafik, setWho, useGrafik, type BuildableSummary } from '@/grafik/useGrafik';
 import { DEFAULT_SEQUENCE, sequenceOf } from '@/grafik/sequence';
 import { useElementPlan, useModel } from '@/grafik/useModel';
-import { addWork, loadGrid, mondayOf, prevWorkday, spreadDates, toWorkday, useFlow, zoneReady, type FlowData, type Side } from './compute';
+import { addWork, STAGE_KEY, loadGrid, mondayOf, prevWorkday, spreadDates, toWorkday, useFlow, zoneReady, type FlowData, type Side } from './compute';
 import { Files, guessKind, SLOTS, type Shown } from './Files';
 import './flow.css';
 
@@ -80,6 +80,7 @@ function Flow({ s }: { s: GrafikState }) {
   const [fly, setFly] = useState({ seq: 0, to: 'home' as 'home' | 'selection' });
   const [res, setRes] = useState<{ list: Element[]; whole: boolean } | null>(null);
   const [reportSide, setReportSide] = useState<Side>('site');
+  const [pourOpen, setPourOpen] = useState(false);
   const key: Key = STEPS[step]!.key;
   const side: Side = key === 'report' ? reportSide : STEPS[step]!.side;
   useEffect(() => setWho(side), [side]);
@@ -116,6 +117,7 @@ function Flow({ s }: { s: GrafikState }) {
     setSel(new Set());
     setMany(false);
     setRes(null);
+    setPourOpen(false);
   };
   const go = (n: number) => {
     setStep(n);
@@ -321,16 +323,17 @@ function Flow({ s }: { s: GrafikState }) {
               {key === 'agree' && f && s && p && <AgreePanel f={f} s={s} p={p} planStep={planStep} onAgree={(pairs) => { const ev: NewGrafikEvent[] = []; if (pairs.length) ev.push(planEvent('site', groupsByDate(pairs))); ev.push({ type: 'grafik.planStep', data: { project: p.id, step: 'agreed' } }); void store.add(ev, 'ინახება', 'გეგმა შეთანხმდა'); go(4); }} onPriority={() => void store.add([{ type: 'grafik.priority', data: { order: [p.id, ...s.projects.filter((x) => x.id !== p.id).map((x) => x.id)] } }], 'ინახება', `${p.name} პირველია ჩამოსხმის რიგში`)} />}
               {key === 'cast' && today2 && f && p && <><h1>{weekdayLong(Tf)}</h1><DayList list={today2.castAll} late={today2.castLate} lateFrom={today2.castLate.length ? f.cast(today2.castLate[0]!) : null} done={(e) => f.stNow(e, Tf) >= STATUS.cast} doneWord="ყველა ჩამოსხმულია" onAll={(l) => void store.setElements({ side: 'factory', project: p.id, ids: l.map((e) => e.id), status: STATUS.cast })} onSelect={select} onResched={(l, w) => setRes({ list: l, whole: w })} onLateDone={(l) => void store.setElements({ side: 'factory', project: p.id, ids: l.map((e) => e.id), status: STATUS.cast })} /><Feed changes={changes} me="factory" onAccept={accept} /></>}
               {key === 'ship' && today2 && f && p && <><h1>ხვალინდელი მანქანები</h1><div className="trucks">{today2.trucks.map((t, i) => <div key={t[0]!.id} className="truck"><button type="button" className="tbody" onClick={() => select(t)}><Truck size={17} /><span><b>მანქანა {i + 1}</b><small>{words(t)} · {t.reduce((a, e) => a + e.weightT, 0).toFixed(1)} ტ</small></span></button><button type="button" className="ghost sm" onClick={() => void store.setElements({ side: 'factory', project: p.id, ids: t.map((e) => e.id), status: STATUS.shipped })}>გავიდა</button></div>)}{!today2.trucks.length && <p className="fine pad">{today2.left.length ? `დღეს გავიდა: ${words(today2.left)}.` : 'ხვალისთვის გასაგზავნი არაფერია.'}</p>}</div></>}
-              {key === 'install' && today2 && f && p && <><h1>{weekdayLong(Ts)}</h1><DayList list={today2.instAll} late={today2.instLate} lateFrom={today2.instLate.length ? f.inst(today2.instLate[0]!) : null} done={(e) => f.stNow(e, Ts) >= STATUS.installed} doneWord="ყველა დამონტაჟებულია" onAll={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} onSelect={select} onResched={(l, w) => setRes({ list: l, whole: w })} onLateDone={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} /><Feed changes={changes} me="site" onAccept={accept} /></>}
+              {key === 'install' && today2 && f && p && <><h1>{weekdayLong(Ts)}</h1>{s && (() => { const set = s.planDates.site[p.id] ?? {}; const st = set[STAGE_KEY.start], en = set[STAGE_KEY.end]; return st && !set[STAGE_KEY.done] && st <= Ts ? <div className="overdue"><div className="ohead" style={{ color: 'var(--ink)' }}><b>საძირკველი</b><span>{formatKa(st)} - {when(en ?? null)}</span></div><div className="dacts"><button type="button" className="ghost sm" onClick={() => void store.add([planEvent('site', [{ date: Ts, ids: [STAGE_KEY.done] }])], 'ინახება', 'საძირკველი დასრულდა')}>დასრულდა</button></div></div> : null; })()}<DayList list={today2.instAll} late={today2.instLate} lateFrom={today2.instLate.length ? f.inst(today2.instLate[0]!) : null} done={(e) => f.stNow(e, Ts) >= STATUS.installed} doneWord="ყველა დამონტაჟებულია" onAll={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} onSelect={select} onResched={(l, w) => setRes({ list: l, whole: w })} onLateDone={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} /><Feed changes={changes} me="site" onAccept={accept} /></>}
               {key === 'report' && f && s && p && today2 && <Report f={f} s={s} p={p} side={reportSide} setSide={setReportSide} today={reportSide === 'factory' ? Tf : Ts} today2={today2} changes={changes} onSend={sendReport} />}
             </>
           )}
         </aside>
 
-        {!isView && !res && key === 'assembly' && f && s && p && <Gantt s={s} f={f} p={p} canDrag onShift={shiftZone} onOpen={(k) => select(f.zones[k]!)} sel={sel} />}
-        {!isView && !res && key === 'agree' && f && s && p && <Gantt s={s} f={f} p={p} onOpen={(k) => select(f.zones[k]!)} sel={sel} />}
+        {!isView && !res && key === 'assembly' && f && s && p && <Gantt s={s} f={f} p={p} canDrag onShift={shiftZone} onOpen={(k) => (f.zones[k]!.length ? select(f.zones[k]!) : setPourOpen(true))} sel={sel} />}
+        {!isView && !res && key === 'agree' && f && s && p && <Gantt s={s} f={f} p={p} onOpen={(k) => (f.zones[k]!.length ? select(f.zones[k]!) : setPourOpen(true))} sel={sel} />}
         {!isView && !res && key === 'factory' && f && s && p && <Heat s={s} f={f} p={p} onCell={(t, w) => select(f.list.filter((e) => e.type === t && (() => { const d = f.cast(e); return d && mondayOf(d) === w; })()))} onType={(t) => select(f.list.filter((e) => e.type === t))} />}
 
+        {pourOpen && s && p && <PourPop s={s} p={p} onClose={() => setPourOpen(false)} />}
         {many && <div className="boxhint">დააჭირეთ სხვა ელემენტებს 3D-ში</div>}
         {selected.length > 0 && key !== 'import' && f && s && p && (
           <Pop key={selected[0]!.id + (selected.length > 1 ? 'g' : '')} list={selected} stage={isView ? 'view' : key} side={side} s={s} p={p} f={f} day={day} today={today} changes={changes} busy={!!busy} adding={many} setAdding={setMany} onPlan={setPlan} onMove={doMove} onClose={closeAll} />
@@ -602,7 +605,7 @@ function Gantt({ s, f, p, canDrag, onShift, onOpen, sel }: { s: GrafikState; f: 
   const move = (e: PE) => drag && setDrag({ ...drag, dx: e.clientX - drag.x });
   const up = () => {
     if (!drag) return;
-    if (Math.abs(drag.dx) < 4 || !canDrag) onOpen(drag.k);
+    if (Math.abs(drag.dx) < 4 || !canDrag || !zones[drag.k]!.list.length) onOpen(drag.k);
     else onShift?.(drag.k, dragDays(drag.dx));
     setDrag(null);
   };
@@ -620,8 +623,9 @@ function Gantt({ s, f, p, canDrag, onShift, onOpen, sel }: { s: GrafikState; f: 
               const on = z.list.length > 0 && z.list.every((e) => sel.has(e.id));
               return (
                 <div key={z.k} className="grow2">
-                  {!z.list.length && <span className="gnote">ადგილზე ისხმება: საწარმოს არ ეხება</span>}
-                  {z.start && z.end && <div role="button" aria-label={`${z.name}, ${formatKa(z.start)} - ${formatKa(z.end)}`} className={`gbar${on ? ' on' : ''}${canDrag ? ' can' : ''}`} style={{ left: `${x(addDays(z.start, off))}%`, width: `${Math.max(0.6, (daysBetween(z.start, z.end) / span) * 100)}%`, background: ZC[z.k % ZC.length] }} title={`${formatKa(z.start)} - ${formatKa(z.end)}`} onPointerDown={down(z.k)} onPointerMove={move} onPointerUp={up} />}
+                  {z.poured && !z.start && <button type="button" className="gnote can" onClick={() => onOpen(z.k)}>ადგილზე ისხმება: თარიღების დანიშვნა</button>}
+                  {!z.list.length && !z.poured && <span className="gnote">ადგილზე ისხმება: საწარმოს არ ეხება</span>}
+                  {z.start && z.end && <div role="button" aria-label={`${z.name}, ${formatKa(z.start)} - ${formatKa(z.end)}`} className={`gbar${on ? ' on' : ''}${canDrag && z.list.length ? ' can' : ''}`} style={{ left: `${x(addDays(z.start, z.list.length ? off : 0))}%`, width: `${Math.max(0.6, (daysBetween(z.start, z.end) / span) * 100)}%`, background: ZC[z.k % ZC.length] }} title={`${formatKa(z.start)} - ${formatKa(z.end)}`} onPointerDown={down(z.k)} onPointerMove={move} onPointerUp={up} />}
                 </div>
               );
             })}
@@ -761,6 +765,20 @@ function Pop({ list, stage, side, s, p, f, day, today, changes, busy, adding, se
           {canPlan && <button type="button" className="quiet" onClick={() => setAdding(!adding)}>{adding ? 'დამატება დასრულდა' : 'სხვა ელემენტების დამატება'}</button>}
         </>
       )}
+    </div>
+  );
+}
+
+/** Foundations poured on site: not elements, but the columns wait for them. */
+function PourPop({ s, p, onClose }: { s: GrafikState; p: GrafikProject; onClose: () => void }) {
+  const set = s.planDates.site[p.id] ?? {};
+  const save = (id: string, date: string | null) => void useGrafik.getState().add([{ type: 'grafik.planDates', data: { project: p.id, side: 'site', groups: [{ date, ids: [id] }] } }], 'ინახება', date ? 'საძირკვლის თარიღი შეინახა' : undefined);
+  return (
+    <div className="pop" role="dialog" aria-label="საძირკველი">
+      <div className="chead"><div><h1>საძირკველი</h1><p className="lead">ადგილზე ისხმება. სვეტები მის შემდეგ იწყება.</p></div><button type="button" className="icon" onClick={onClose} aria-label="დახურვა"><X size={17} /></button></div>
+      <div className="field line"><label htmlFor="ps">დასაწყისი</label><input id="ps" className="dateinp" type="date" value={set[STAGE_KEY.start] ?? ''} onChange={(e) => e.target.value && save(STAGE_KEY.start, toWorkday(s, e.target.value))} /></div>
+      <div className="field line"><label htmlFor="pe">დასასრული</label><input id="pe" className="dateinp" type="date" value={set[STAGE_KEY.end] ?? ''} onChange={(e) => e.target.value && save(STAGE_KEY.end, toWorkday(s, e.target.value))} /></div>
+      {set[STAGE_KEY.done] ? <div className="callout good"><Check size={15} /><span><b>დასრულდა</b> {formatKa(set[STAGE_KEY.done]!)}</span></div> : <button type="button" className="ghost full" disabled={!set[STAGE_KEY.start]} onClick={() => save(STAGE_KEY.done, siteToday(s, p.id))}>დასრულდა</button>}
     </div>
   );
 }
