@@ -34,7 +34,8 @@ export function SkyDome({ at, r }: { at: THREE.Vector3; r: number }) {
 const grassMat = new THREE.MeshLambertMaterial({ color: '#8fb46c' });
 const padMat = new THREE.MeshLambertMaterial({ color: '#c9bba2' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#7a7d80' });
-const lineMat = new THREE.MeshBasicMaterial({ color: '#f2efe6' });
+const lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+const dashGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const craneMat = new THREE.MeshLambertMaterial({ color: '#f2b705', flatShading: true });
 const weightMat = new THREE.MeshLambertMaterial({ color: '#8e9296', flatShading: true });
 
@@ -211,8 +212,9 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
   const road: Area = { x0: gate[0] - 4, x1: gate[0] + 4, z0: pad.z1, z1: pad.z1 + size * 2 };
   const roadAlong: Area = { x0: pad.x0 - size * 2, x1: pad.x1 + size * 2, z0: pad.z1 + 40, z1: pad.z1 + 49 };
   const dashes = useMemo(() => {
-    const out: Area[] = [];
-    for (let x = roadAlong.x0; x < roadAlong.x1; x += 9) out.push({ x0: x, x1: x + 4.5, z0: roadAlong.z0 + 4.35, z1: roadAlong.z0 + 4.65 });
+    const out: Part[] = [];
+    const white = new THREE.Color('#f2efe6');
+    for (let x = roadAlong.x0; x < roadAlong.x1; x += 9) out.push({ geo: dashGeo, m: at(x + 2.25, -0.05, roadAlong.z0 + 4.5, 4.5, 1, 0.3), color: white });
     return out;
   }, [roadAlong.x0, roadAlong.x1, roadAlong.z0]);
   const keepRoads = useMemo(() => [road, roadAlong], [road.x0, roadAlong.z0]);
@@ -226,14 +228,14 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
         o.receiveShadow = true;
       }
     });
-  });
+  }, []);
   return (
     <group ref={root}>
       {flat({ x0: pad.x0 - size * 4, x1: pad.x1 + size * 4, z0: pad.z0 - size * 4, z1: pad.z1 + size * 4 }, -0.12, grassMat, 'grass')}
       {flat(pad, -0.08, padMat, 'pad')}
       {flat(road, -0.06, roadMat, 'road')}
       {flat(roadAlong, -0.07, roadMat, 'road2')}
-      {dashes.map((d, i) => flat(d, -0.05, lineMat, `d${i}`))}
+      <Parts geo={dashGeo} material={lineMat} parts={dashes} />
       <SiteCamp area={pad} gate={gate} />
       <Truck p={[gate[0] + 14, pad.z1 - 14]} yaw={Math.PI / 2} />
       <Truck p={[gate[0] + 14, pad.z1 - 22]} yaw={Math.PI / 2} load={false} />

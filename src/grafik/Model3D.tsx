@@ -3,7 +3,7 @@
  * click an element to select it. What the plant does not make (steel, walls cast in place) stands
  * in grey for context. Draws only when something changes, so a phone stays cool.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, N8AO } from '@react-three/postprocessing';
@@ -75,6 +75,7 @@ function withColors(m: THREE.InstancedMesh | null, n: number) {
 
 function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void }) {
   const invalidate = useThree((t) => t.invalidate);
+  const gl = useThree((t) => t.gl);
   const solids = useRef<(THREE.InstancedMesh | null)[]>([]);
   const contexts = useRef<(THREE.InstancedMesh | null)[]>([]);
   const lists = useRef<{ solid: Element[]; ghost: Element[] }[]>([]);
@@ -97,6 +98,8 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
       sm.instanceMatrix.needsUpdate = true;
       if (sm.instanceColor) sm.instanceColor.needsUpdate = true;
     });
+    // Shadows are drawn once and again only when what stands changes, never while the view moves.
+    gl.shadowMap.needsUpdate = true;
     invalidate();
   }, [built, paint, invalidate]);
   useEffect(() => {
@@ -107,6 +110,7 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
       m.count = of.length;
       m.instanceMatrix.needsUpdate = true;
     });
+    gl.shadowMap.needsUpdate = true;
     invalidate();
   }, [built, invalidate]);
   const click = (j: number, ghost: boolean) => (ev: ThreeEvent<MouseEvent>) => {
@@ -141,7 +145,7 @@ const SUN = new THREE.Vector3(-0.45, 0.75, 0.48).normalize();
 /** The sun: one light whose shadow covers the whole site, sharp enough to read each member. */
 function Sun({ built }: { built: Built }) {
   const light = useRef<THREE.DirectionalLight>(null);
-  const { scene } = useThree();
+  const { scene, gl } = useThree();
   useLayoutEffect(() => {
     const l = light.current;
     if (!l) return;
@@ -157,13 +161,14 @@ function Sun({ built }: { built: Built }) {
     c.near = 1;
     c.far = built.size * 3.5;
     c.updateProjectionMatrix();
-    l.shadow.mapSize.set(4096, 4096);
+    l.shadow.mapSize.set(2048, 2048);
     l.shadow.bias = -0.0004;
     l.shadow.normalBias = 0.04;
     l.shadow.radius = 3;
-    l.shadow.needsUpdate = true;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
     return () => void scene.remove(l.target);
-  }, [built, scene]);
+  }, [built, scene, gl]);
   return <directionalLight ref={light} castShadow intensity={2.4} color="#fff1dc" />;
 }
 
@@ -172,7 +177,7 @@ interface Fly {
   to: 'selection' | 'home';
 }
 
-function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus: () => THREE.Vector3[]; resetKey: string }) {
+function Camera({ built, fly, focus, resetKey, onMove }: { built: Built; fly: Fly; focus: () => THREE.Vector3[]; resetKey: string; onMove: (moving: boolean) => void }) {
   const { camera, invalidate } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
   const motion = useRef<{ t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3 } | null>(null);
@@ -227,7 +232,7 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
     if (k < 1) invalidate();
     else motion.current = null;
   });
-  return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.495} minDistance={3} maxDistance={built.size * 4} onStart={() => (motion.current = null)} />;
+  return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.495} minDistance={3} maxDistance={built.size * 4} onStart={() => ((motion.current = null), onMove(true))} onEnd={() => onMove(false)} />;
 }
 
 /** Keeps the camera at hand: a click that just misses a thin element still picks the nearest one. */
@@ -241,6 +246,8 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
   const built = useMemo(() => build(data, idx), [data, idx]);
   // Phones get the plain light: shadows and shading in the corners cost too much there.
   const rich = useMemo(() => !window.matchMedia('(pointer: coarse)').matches, []);
+  // While the view moves, the shading in the corners waits: it comes back when the hand stops.
+  const [moving, setMoving] = useState(false);
   const live = useRef(selected);
   live.current = selected;
   const eye = useRef<{ camera: THREE.Camera; size: { width: number; height: number } } | null>(null);
@@ -277,7 +284,7 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas shadows="soft" frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: !rich }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+    <Canvas shadows frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
         if (e.type !== 'click') return;
         const near = nearest(e as MouseEvent);
         if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
@@ -292,10 +299,10 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
       <directionalLight position={[180, 90, -140]} intensity={0.35} color="#cfe0ff" />
       <SiteScene x0={data.bounds[0]} x1={data.bounds[3]} z0={-data.bounds[4]} z1={-data.bounds[1]} height={data.bounds[5]} />
       <Building built={built} paint={paint} onPick={onPick} />
-      <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} />
+      <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} onMove={setMoving} />
       {rich && (
-        <EffectComposer multisampling={4} enableNormalPass={false}>
-          <N8AO aoRadius={2.5} distanceFalloff={0.6} intensity={2.2} quality="medium" halfRes />
+        <EffectComposer enabled={!moving} multisampling={2} enableNormalPass={false}>
+          <N8AO aoRadius={2.5} distanceFalloff={0.6} intensity={2.2} quality="performance" halfRes />
         </EffectComposer>
       )}
     </Canvas>
