@@ -13,7 +13,7 @@ import type { ProjectData } from '@/data/projectData';
 import type { Element, ElementIndex } from './elements';
 
 /** Colours by status, as the factory and the site read them. */
-export const STATUS_COLOR = { planned: '#9b968c', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
+export const STATUS_COLOR = { planned: '#7b8088', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
 
 export interface Paint {
   color: string;
@@ -25,10 +25,14 @@ export interface Paint {
 
 /** The design's z-up metres into the scene's y-up. */
 const P = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
-const solidMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
-const ghostMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, depthWrite: false, flatShading: true });
-const contextMat = new THREE.MeshLambertMaterial({ color: '#c9c4ba', transparent: true, opacity: 0.35, depthWrite: false, flatShading: true });
+// Solid concrete, as in Buildable: what is not there yet is pale, not see-through.
+const solidMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, flatShading: true });
+const contextMat = new THREE.MeshStandardMaterial({ color: '#c3c7cc', roughness: 0.9, metalness: 0, flatShading: true, transparent: true, opacity: 0.45, depthWrite: false });
 const tmp = new THREE.Color();
+const WHITE = new THREE.Color('#ffffff');
+/** Not there yet: the status colour, pale. */
+const PALE = 0.18;
+const BG = '#eef0f2';
 
 interface Built {
   geos: THREE.BufferGeometry[];
@@ -71,32 +75,26 @@ function withColors(m: THREE.InstancedMesh | null, n: number) {
 function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void }) {
   const invalidate = useThree((t) => t.invalidate);
   const solids = useRef<(THREE.InstancedMesh | null)[]>([]);
-  const ghosts = useRef<(THREE.InstancedMesh | null)[]>([]);
   const contexts = useRef<(THREE.InstancedMesh | null)[]>([]);
   const lists = useRef<{ solid: Element[]; ghost: Element[] }[]>([]);
   useEffect(() => {
     built.elements.forEach((of, j) => {
       const sm = solids.current[j];
-      const gm = ghosts.current[j];
       const solid: Element[] = [];
-      const ghost: Element[] = [];
+      if (!sm) return;
       for (const e of of) {
         const p = paint(e);
         if (p.hidden) continue;
-        const list = p.ghost ? ghost : solid;
-        const mesh = p.ghost ? gm : sm;
-        if (!mesh) continue;
-        mesh.setMatrixAt(list.length, built.mats[e.piece]!);
-        mesh.setColorAt(list.length, tmp.set(p.color));
-        list.push(e);
+        sm.setMatrixAt(solid.length, built.mats[e.piece]!);
+        tmp.set(p.color);
+        if (p.ghost) tmp.lerp(WHITE, PALE);
+        sm.setColorAt(solid.length, tmp);
+        solid.push(e);
       }
-      lists.current[j] = { solid, ghost };
-      for (const [m, n] of [[sm, solid.length], [gm, ghost.length]] as const) {
-        if (!m) continue;
-        m.count = n;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
+      lists.current[j] = { solid, ghost: [] };
+      sm.count = solid.length;
+      sm.instanceMatrix.needsUpdate = true;
+      if (sm.instanceColor) sm.instanceColor.needsUpdate = true;
     });
     invalidate();
   }, [built, paint, invalidate]);
@@ -127,7 +125,6 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
           {built.elements[j]!.length > 0 && (
             <>
               <instancedMesh ref={(m) => void (solids.current[j] = withColors(m, built.elements[j]!.length))} args={[g, solidMat, built.elements[j]!.length]} frustumCulled={false} onClick={click(j, false)} userData={{ pick: true }} />
-              <instancedMesh ref={(m) => void (ghosts.current[j] = withColors(m, built.elements[j]!.length))} args={[g, ghostMat, built.elements[j]!.length]} frustumCulled={false} onClick={click(j, true)} userData={{ pick: true }} renderOrder={1} />
             </>
           )}
           {built.context[j]!.length > 0 && <instancedMesh ref={(m) => void (contexts.current[j] = m)} args={[g, contextMat, built.context[j]!.length]} frustumCulled={false} raycast={() => null} renderOrder={1} />}
@@ -149,7 +146,7 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
   const homePose = useMemo(() => {
     // A narrow screen stands further back, so the whole building is in frame.
     const s = built.size * Math.max(1, 1.5 / Math.max(0.3, (camera as THREE.PerspectiveCamera).aspect));
-    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.62, s * 0.74, s * 0.95)) };
+    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.5, s * 0.58, s * 0.78)) };
   }, [built, (camera as THREE.PerspectiveCamera).aspect > 1]);
   useEffect(() => {
     camera.position.copy(homePose.pos);
@@ -252,13 +249,16 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
         else onMiss();
       }}>
       <Eye to={eye} />
-      <color attach="background" args={['#e6e2d9']} />
-      <hemisphereLight args={['#ffffff', '#b8b0a2', 1.15]} />
-      <directionalLight position={[120, 240, 80]} intensity={1.25} />
+      <color attach="background" args={[BG]} />
+      <fog attach="fog" args={[BG, built.size * 3, built.size * 8]} />
+      <hemisphereLight args={['#ffffff', '#8a9098', 1.0]} />
+      <directionalLight position={[-140, 260, 120]} intensity={1.7} />
+      <directionalLight position={[180, 90, -140]} intensity={0.45} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[built.centre.x, data.bounds[2] - 0.06, built.centre.z]} raycast={() => null}>
-        <planeGeometry args={[built.size * 4, built.size * 4]} />
-        <meshBasicMaterial color="#dbd6cb" />
+        <planeGeometry args={[built.size * 10, built.size * 10]} />
+        <meshBasicMaterial color="#e3e6e9" />
       </mesh>
+      <gridHelper args={[Math.ceil((built.size * 3) / 6) * 6, Math.ceil((built.size * 3) / 6), '#cfd3d8', '#d9dde1']} position={[built.centre.x, data.bounds[2] - 0.03, built.centre.z]} raycast={() => null} />
       <Building built={built} paint={paint} onPick={onPick} />
       <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} />
     </Canvas>
