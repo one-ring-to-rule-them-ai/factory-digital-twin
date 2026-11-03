@@ -10,9 +10,29 @@ import { mat } from '@/scene/materials';
 import { Box } from '@/scene/primitives';
 import { SiteCamp, type Area } from './Scenery';
 
-export const SKY = '#cfe3ef';
-const grassMat = new THREE.MeshLambertMaterial({ color: '#a9c48a' });
-const padMat = new THREE.MeshLambertMaterial({ color: '#d9ceb9' });
+/** The haze at the horizon: the fog and the sky's bottom are this colour, so the ground fades into it. */
+export const SKY = '#d3e2ea';
+
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: { top: { value: new THREE.Color('#5f9fd6') }, mid: { value: new THREE.Color('#a9cbe6') }, bottom: { value: new THREE.Color(SKY) } },
+  vertexShader: 'varying vec3 vp; void main() { vp = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:
+    'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vp; void main() { float h = max(vp.y, 0.0); vec3 c = mix(bottom, mid, smoothstep(0.0, 0.12, h)); c = mix(c, top, smoothstep(0.12, 0.6, h)); gl_FragColor = vec4(c, 1.0); }',
+});
+
+/** A dome of sky around everything: deep blue up high, haze at the horizon. */
+export function SkyDome({ at, r }: { at: THREE.Vector3; r: number }) {
+  return (
+    <mesh position={[at.x, 0, at.z]} material={skyMat} renderOrder={-1} raycast={() => null}>
+      <sphereGeometry args={[r, 32, 16]} />
+    </mesh>
+  );
+}
+const grassMat = new THREE.MeshLambertMaterial({ color: '#8fb46c' });
+const padMat = new THREE.MeshLambertMaterial({ color: '#c9bba2' });
 const roadMat = new THREE.MeshLambertMaterial({ color: '#7a7d80' });
 const lineMat = new THREE.MeshBasicMaterial({ color: '#f2efe6' });
 const craneMat = new THREE.MeshLambertMaterial({ color: '#f2b705', flatShading: true });
@@ -186,7 +206,7 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
   const w = x1 - x0;
   const l = z1 - z0;
   const size = Math.max(w, l);
-  const pad: Area = { x0: x0 - 22, x1: x1 + 22, z0: z0 - 22, z1: z1 + 34 };
+  const pad: Area = { x0: x0 - 14, x1: x1 + 14, z0: z0 - 14, z1: z1 + 26 };
   const gate: [number, number] = [pad.x0 + 30, pad.z1];
   const road: Area = { x0: gate[0] - 4, x1: gate[0] + 4, z0: pad.z1, z1: pad.z1 + size * 2 };
   const roadAlong: Area = { x0: pad.x0 - size * 2, x1: pad.x1 + size * 2, z0: pad.z1 + 40, z1: pad.z1 + 49 };
@@ -197,8 +217,18 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
   }, [roadAlong.x0, roadAlong.x1, roadAlong.z0]);
   const keepRoads = useMemo(() => [road, roadAlong], [road.x0, roadAlong.z0]);
   const craneH = Math.max(32, height + 16);
+  // Everything here throws a shadow and takes one.
+  const root = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    root.current?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  });
   return (
-    <group>
+    <group ref={root}>
       {flat({ x0: pad.x0 - size * 4, x1: pad.x1 + size * 4, z0: pad.z0 - size * 4, z1: pad.z1 + size * 4 }, -0.12, grassMat, 'grass')}
       {flat(pad, -0.08, padMat, 'pad')}
       {flat(road, -0.06, roadMat, 'road')}

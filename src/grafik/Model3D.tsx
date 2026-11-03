@@ -3,15 +3,16 @@
  * click an element to select it. What the plant does not make (steel, walls cast in place) stands
  * in grey for context. Draws only when something changes, so a phone stays cool.
  */
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { EffectComposer, N8AO } from '@react-three/postprocessing';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { loftGeometry } from '@/scene/loft';
 import type { ProjectData } from '@/data/projectData';
 import type { Element, ElementIndex } from './elements';
-import SiteScene, { SKY } from './SiteScene';
+import SiteScene, { SKY, SkyDome } from './SiteScene';
 
 /** Colours by status, as the factory and the site read them. */
 export const STATUS_COLOR = { planned: '#7b8088', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
@@ -124,14 +125,46 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
         <group key={j}>
           {built.elements[j]!.length > 0 && (
             <>
-              <instancedMesh ref={(m) => void (solids.current[j] = withColors(m, built.elements[j]!.length))} args={[g, solidMat, built.elements[j]!.length]} frustumCulled={false} onClick={click(j, false)} userData={{ pick: true }} />
+              <instancedMesh ref={(m) => void (solids.current[j] = withColors(m, built.elements[j]!.length))} args={[g, solidMat, built.elements[j]!.length]} frustumCulled={false} castShadow receiveShadow onClick={click(j, false)} userData={{ pick: true }} />
             </>
           )}
-          {built.context[j]!.length > 0 && <instancedMesh ref={(m) => void (contexts.current[j] = m)} args={[g, contextMat, built.context[j]!.length]} frustumCulled={false} raycast={() => null} renderOrder={1} />}
+          {built.context[j]!.length > 0 && <instancedMesh ref={(m) => void (contexts.current[j] = m)} args={[g, contextMat, built.context[j]!.length]} frustumCulled={false} castShadow receiveShadow raycast={() => null} renderOrder={1} />}
         </group>
       ))}
     </group>
   );
+}
+
+/** Where the sun is, from the building's centre (late morning, from the south-west). */
+const SUN = new THREE.Vector3(-0.45, 0.75, 0.48).normalize();
+
+/** The sun: one light whose shadow covers the whole site, sharp enough to read each member. */
+function Sun({ built }: { built: Built }) {
+  const light = useRef<THREE.DirectionalLight>(null);
+  const { scene } = useThree();
+  useLayoutEffect(() => {
+    const l = light.current;
+    if (!l) return;
+    const r = built.size * 0.72;
+    l.position.copy(built.centre).addScaledVector(SUN, built.size * 1.5);
+    l.target.position.copy(built.centre);
+    scene.add(l.target);
+    const c = l.shadow.camera;
+    c.left = -r;
+    c.right = r;
+    c.top = r;
+    c.bottom = -r;
+    c.near = 1;
+    c.far = built.size * 3.5;
+    c.updateProjectionMatrix();
+    l.shadow.mapSize.set(4096, 4096);
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.04;
+    l.shadow.radius = 3;
+    l.shadow.needsUpdate = true;
+    return () => void scene.remove(l.target);
+  }, [built, scene]);
+  return <directionalLight ref={light} castShadow intensity={2.4} color="#fff1dc" />;
 }
 
 interface Fly {
@@ -146,7 +179,7 @@ function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus
   const homePose = useMemo(() => {
     // A narrow screen stands further back, so the whole building is in frame.
     const s = built.size * Math.max(1, 1.5 / Math.max(0.3, (camera as THREE.PerspectiveCamera).aspect));
-    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.5, s * 0.58, s * 0.78)) };
+    return { target: built.centre.clone(), pos: built.centre.clone().add(new THREE.Vector3(-s * 0.52, s * 0.3, s * 0.72)) };
   }, [built, (camera as THREE.PerspectiveCamera).aspect > 1]);
   useEffect(() => {
     camera.position.copy(homePose.pos);
@@ -206,6 +239,8 @@ function Eye({ to }: { to: React.MutableRefObject<{ camera: THREE.Camera; size: 
 
 export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selected }: { data: ProjectData; idx: ElementIndex; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void; onMiss: () => void; fly: Fly; selected: ReadonlySet<string> }) {
   const built = useMemo(() => build(data, idx), [data, idx]);
+  // Phones get the plain light: shadows and shading in the corners cost too much there.
+  const rich = useMemo(() => !window.matchMedia('(pointer: coarse)').matches, []);
   const live = useRef(selected);
   live.current = selected;
   const eye = useRef<{ camera: THREE.Camera; size: { width: number; height: number } } | null>(null);
@@ -242,7 +277,7 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+    <Canvas shadows="soft" frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: !rich }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
         if (e.type !== 'click') return;
         const near = nearest(e as MouseEvent);
         if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
@@ -250,13 +285,19 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
       }}>
       <Eye to={eye} />
       <color attach="background" args={[SKY]} />
-      <fog attach="fog" args={[SKY, built.size * 2.2, built.size * 6]} />
-      <hemisphereLight args={['#eaf4ff', '#8f9a74', 1.15]} />
-      <directionalLight position={[-140, 260, 120]} intensity={1.9} color="#fff4e2" />
-      <directionalLight position={[180, 90, -140]} intensity={0.4} />
+      <fog attach="fog" args={[SKY, built.size * 1.8, built.size * 5]} />
+      <SkyDome at={built.centre} r={built.size * 7} />
+      <hemisphereLight args={['#dceaf7', '#7d8a5e', 0.85]} />
+      <Sun built={built} />
+      <directionalLight position={[180, 90, -140]} intensity={0.35} color="#cfe0ff" />
       <SiteScene x0={data.bounds[0]} x1={data.bounds[3]} z0={-data.bounds[4]} z1={-data.bounds[1]} height={data.bounds[5]} />
       <Building built={built} paint={paint} onPick={onPick} />
       <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} />
+      {rich && (
+        <EffectComposer multisampling={4} enableNormalPass={false}>
+          <N8AO aoRadius={2.5} distanceFalloff={0.6} intensity={2.2} quality="medium" halfRes />
+        </EffectComposer>
+      )}
     </Canvas>
   );
 }
