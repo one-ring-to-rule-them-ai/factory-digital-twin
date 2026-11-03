@@ -156,7 +156,7 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
                   ))}
                 </datalist>
               </form>
-              <span className="gw-hint">დააჭირეთ ელემენტს · გადაათრიეთ მოსაბრუნებლად</span>
+              <span className="gw-hint">დააჭირეთ ელემენტს · გადაათრიეთ მოსაბრუნებლად · გადაახვიეთ გასადიდებლად</span>
               <button type="button" className={clsx('gw-fchip', !ui.filterType && 'is-on')} onClick={() => ui.setFilterType(null)}>
                 ყველა
               </button>

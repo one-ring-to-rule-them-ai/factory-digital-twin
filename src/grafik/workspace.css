@@ -325,3 +325,7 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
   /* Above the card and its buttons. */
   .gw-toast { bottom: auto; top: 8px; right: 12px; z-index: 80; }
 }
+
+@media (max-width: 760px) {
+  .gw-selected { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}

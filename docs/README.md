@@ -58,8 +58,6 @@ We read the sources and compared them with product.md. This is to be decided, pr
 | Agent's proposal | Idea document, §14: at a delay it proposes by itself | Rule 3: when asked or when the plan changes |
 | Who decides | Transcript, 55:05: Kakauridze changes the priority | §7 CEO, §15 still a question. Kakauridze is written nowhere |
 | Photo | 38:16: before the concrete is poured | §5: at the status "Cast", there is no step before pouring |
-| Language | The goal of 2026-11-02: the app in Georgian | The app went to English on 2026-11-01 (fedde77); it is Georgian again on develop |
-| Element's path | Agreed 2026-11-02: Planned, In mold, Cast, Shipped, On site, Installed, Fixed, plus a Defective mark | §5 has another path: Planned, Drawing ready, In queue, Cast, Ready to ship, In yard, On the way, Erected, Confirmed |
 | Paces | Questionnaire Q3: not the same for all projects | §11 does not state this condition |
 | Purlin pace | Questionnaire: 12 | §12: 24 from the journal, the basis is different |
 

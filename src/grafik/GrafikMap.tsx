@@ -88,6 +88,7 @@ export default function GrafikMap({ flows }: { flows: Flows }) {
 
   useEffect(() => {
     const map = new maplibregl.Map({
+      locale: { 'NavigationControl.ZoomIn': 'გადიდება', 'NavigationControl.ZoomOut': 'დაპატარავება', 'NavigationControl.ResetBearing': 'ჩრდილოეთით მობრუნება', 'AttributionControl.ToggleAttribution': 'წყაროების ჩვენება' },
       container: box.current!,
       style: STYLE_URL,
       bounds: boundsOf(pins.map((p) => p.at)),

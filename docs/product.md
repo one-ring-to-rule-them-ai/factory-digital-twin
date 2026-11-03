@@ -69,6 +69,8 @@ In all three versions the plan keeps three things: the original, the current and
 
 This is Elcrete's default path. Another company will have other steps.
 
+**In the app today (agreed 2026-11-02):** Planned, In mold, Cast, Shipped, On site, Installed, Fixed (welded and grouted), with a Defective mark that can apply at any step. The table below is the longer path to grow into.
+
 | Status | Who marks it | What stays | What it replaces |
 |---|---|---|---|
 | Planned | Comes from Buildable | Mark, size, weight, price, place | Manual tables |

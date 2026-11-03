@@ -73,7 +73,11 @@ async function showGrafik(a: Extract<AgentAction, { type: 'grafik' }>) {
   const q = a.project?.toLowerCase();
   const p = q ? s?.projects.find((x) => x.id === q || x.ref === q || x.name.toLowerCase() === q || x.name.toLowerCase().startsWith(q)) : s?.projects.find((x) => x.id === (ui.tab === 'site' ? ui.focus : ui.project));
   const picks = !!(a.mark || a.typeName || a.ids);
-  if (a.side === 'site') {
+  // Going to a day on the same screen keeps what is selected.
+  const stays = !picks && !a.tab && !a.project && (a.side === 'site') === (ui.tab === 'site') && (ui.tab === 'site' || ui.tab === 'factory');
+  if (stays) {
+    // Nothing to move.
+  } else if (a.side === 'site') {
     ui.setTab('site');
     if (p) ui.setFocus(p.id);
     ui.setSiteView(a.tab === 'plan' || a.tab === 'order' || a.tab === '3d' ? a.tab : picks ? 'plan' : 'today');
