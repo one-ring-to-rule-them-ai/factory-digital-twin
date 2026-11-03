@@ -253,7 +253,7 @@ function CloseButton({ short, noReason, locked, onClose }: { short: number; noRe
       <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || noReason} onClick={onClose}>
         <CheckCheck size={18} /> {short ? `დღის დახურვა: ${short} არ შესრულდა` : 'ყველაფერი შესრულდა: დღის დახურვა'}
       </button>
-      {(noReason || short) && <p className="gw-note">{noReason ? 'აირჩიეთ, რატომ არ შესრულდა.' : 'დარჩენილი გეგმაში დაბრუნდება.'}</p>}
+      {(noReason || short > 0) && <p className="gw-note">{noReason ? 'აირჩიეთ, რატომ არ შესრულდა.' : 'დარჩენილი გეგმაში დაბრუნდება.'}</p>}
     </>
   );
 }

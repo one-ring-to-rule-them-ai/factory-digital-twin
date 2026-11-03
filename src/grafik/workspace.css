@@ -417,3 +417,4 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .gw-day .gk-add-cast-row select, .gw-day .gk-add-cast-row input { height: 34px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px; }
 .gw-day .gk-add-cast-row input { width: 72px; }
 .gw-day .gk-add-cast-row .ui-btn { height: 34px; }
+.gw-find input[type='search'] { appearance: none; -webkit-appearance: none; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }

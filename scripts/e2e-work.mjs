@@ -40,14 +40,20 @@ const shot = async (page, name) => {
 };
 const tab = (page, label) => page.locator('.gk-views button', { hasText: label }).click();
 const side = (page, label) => page.locator('.gw-places button', { hasText: label }).click();
-/** Open a site from the list, as a person does. */
-const openSite = async (page, name) => {
-  await side(page, 'ობიექტები');
+/** Open a project from the list, as a person does; `who` picks whose work the 3D shows. */
+const openSite = async (page, name, who = 'ობიექტი') => {
+  await side(page, 'პროექტები');
   await page.locator('.gk-site-card', { hasText: name }).click();
   await page.waitForTimeout(1500);
+  await page.locator('.gw-pbar-side button', { hasText: who }).click();
+  await page.waitForTimeout(800);
 };
+const pickType = (page, label) => page.locator('.gw-type select').selectOption(label ? { label } : '');
 const say = (page) => page.locator('.gw-toast span').first().textContent();
-const count = async (page, label) => Number((await page.locator('.gw-legend button', { hasText: label }).locator('em').textContent()).replace(/,/g, ''));
+const count = async (page, label) => {
+  const b = page.locator('.gw-legend button', { hasText: label });
+  return (await b.count()) ? Number((await b.locator('em').textContent()).replace(/,/g, '')) : 0;
+};
 
 /** Click around in the 3D until an element is selected, as a person would. */
 async function clickInModel(page) {
@@ -88,7 +94,7 @@ console.log('Task 1: the factory manager closes today, one element not done beca
 
 console.log("Task 2: the factory manager moves Nikora's columns a week later and sees what that changes");
 {
-  await tab(page, 'ყველა პროექტი');
+  await tab(page, 'კალენდარი');
   await page.waitForTimeout(2000);
   await page.locator('.gk-chip', { hasText: 'ნიკორა' }).click();
   await page.waitForTimeout(1500);
@@ -98,7 +104,7 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
   await cell.scrollIntoViewIfNeeded();
   await cell.click();
   await page.waitForTimeout(1200);
-  check(await page.locator('.gw-selected').count() === 1, 'the block is highlighted in the 3D with its card');
+  check(await page.locator('.gw-block').isVisible(), 'the block is picked, with its moves and a way into its project');
   await shot(page, 'laptop-4-block');
   await page.getByRole('button', { name: '1 კვირით გვიან' }).click();
   await page.waitForSelector('.gw-notice.is-draft');
@@ -106,7 +112,7 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
   check(/გეგმა ჯერ არ შეცვლილა/.test(await page.locator('.gw-notice.is-draft').textContent()), 'the draft says nothing changed yet');
   check(/ხდება/.test(await page.locator('.gw-notice.is-draft').textContent()), 'and says what really moves, from when to when');
   check(!Object.keys((await state()).moves.factory).length, 'nothing moved on the server before someone decides');
-  await page.getByRole('button', { name: 'გაუქმება', exact: true }).click();
+  await page.locator('.gw-notice.is-draft').getByRole('button', { name: 'გაუქმება', exact: true }).click();
   await page.waitForTimeout(500);
   check(!(await state()).draft, 'discarding leaves the plan as it was');
   // Drag: the same thing with the mouse.
@@ -129,7 +135,7 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
   check(!Object.keys((await state()).moves.factory).length, 'undo puts the plan back');
   // Undo goes back one step: to the draft, for someone to decide again.
   check(!!(await state()).draft, 'and the draft is back to decide on');
-  await page.getByRole('button', { name: 'გაუქმება', exact: true }).click();
+  await page.locator('.gw-notice.is-draft').getByRole('button', { name: 'გაუქმება', exact: true }).click();
   await page.waitForTimeout(400);
   void before;
 }
@@ -137,9 +143,8 @@ console.log("Task 2: the factory manager moves Nikora's columns a week later and
 console.log('Task 3: the site manager finds a column, marks it defective, then undoes it');
 {
   await openSite(page, 'ფონიჭალა');
-  await tab(page, 'მონტაჟის გეგმა');
-  await page.waitForTimeout(2500);
-  await page.locator('.gw-filters').getByRole('button', { name: 'სვეტი' }).click();
+  await page.waitForTimeout(1500);
+  await pickType(page, 'სვეტი');
   await page.waitForTimeout(400);
   await shot(page, 'laptop-6-site-columns');
   check(await clickInModel(page), 'a column can be clicked in the 3D');
@@ -160,7 +165,7 @@ console.log('Task 3: the site manager finds a column, marks it defective, then u
 console.log('Task 4: say what the site looked like last Friday');
 {
   const now = await count(page, 'დამონტაჟებული') + await count(page, 'დამაგრებული');
-  await page.locator('.gw-filters').getByRole('button', { name: 'ყველა' }).click();
+  await pickType(page, null);
   await page.keyboard.press('Escape');
   const all = await count(page, 'დამონტაჟებული') + await count(page, 'დამაგრებული');
   await page.locator('.gw-date-main').click();
@@ -181,6 +186,7 @@ console.log('Either: add a photo to an element, then find it again');
 {
   await clickInModel(page);
   const title = await page.locator('.gw-selected h3').textContent();
+  await page.locator('.gw-ctabs-bar').getByRole('tab', { name: /ფაილები/ }).click();
   await page.locator('.gw-selected').getByLabel('დამატება: ფოტო').setInputFiles({ name: 'ბზარი.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForSelector('.gw-doc');
   check(/ბზარი\.png/.test(await page.locator('.gw-doc').textContent()), 'the photo is on the element');
@@ -191,29 +197,27 @@ console.log('Either: add a photo to an element, then find it again');
   check(await page.locator('.gw-lightbox img').isVisible(), 'the photo opens large');
   await page.locator('.gw-lightbox').getByRole('button', { name: 'დახურვა' }).click();
   await page.locator('.gw-selected .gw-card-head .gw-x').click();
-  await page.locator('.gw-legend button', { hasText: 'დოკუმენტებით' }).click();
+  await page.locator('.gw-legend button', { hasText: 'ფაილებით' }).click();
   await page.waitForTimeout(400);
   check(await clickInModel(page), 'with only documented elements on screen, it can be found');
   check((await page.locator('.gw-selected h3').textContent()) === title, `it is the same element: ${title}`);
+  await page.locator('.gw-ctabs-bar').getByRole('tab', { name: /ფაილები/ }).click();
   check(await page.locator('.gw-thumb img').evaluate((i) => i.complete && i.naturalWidth > 0), 'its photo comes from the server');
-  await page.locator('.gw-legend button', { hasText: 'დოკუმენტებით' }).click();
+  await page.locator('.gw-legend button', { hasText: 'ფაილებით' }).click();
 }
 
 console.log('A past day can be corrected, and says who did it; the future cannot be written');
 {
   const s = await state();
-  await side(page, 'საწარმო');
-  await page.waitForTimeout(800);
-  await tab(page, 'ერთი პროექტი');
-  await page.waitForTimeout(2000);
-  await page.locator('.gw-project select').selectOption({ label: 'ფონიჭალა' });
-  await page.waitForTimeout(2000);
+  await page.keyboard.press('Escape');
+  await page.locator('.gw-pbar-side button', { hasText: 'საწარმო' }).click();
+  await page.waitForTimeout(1000);
   await page.locator('.gw-date-main').click();
   await page.locator('.gw-cal-quick').getByRole('button', { name: 'გუშინ' }).click();
   await page.waitForTimeout(500);
   await page.locator('.gw-sched-name').first().click();
   await page.waitForTimeout(800);
-  await page.locator('.gw-status').getByRole('button', { name: 'ყალიბში' }).click();
+  await page.locator('.gw-steps').getByRole('button', { name: 'ყალიბში' }).click();
   await page.waitForTimeout(600);
   const after = await state();
   const fixes = Object.values(after.elements[Object.keys(after.elements).find((k) => after.projects.find((p) => p.id === k)?.name === 'ფონიჭალა')]).flatMap((r) => r.fixes);
@@ -224,9 +228,10 @@ console.log('A past day can be corrected, and says who did it; the future cannot
   await page.locator('.gw-cal-quick').getByRole('button', { name: 'ხვალ' }).click();
   await page.waitForTimeout(600);
   check(await page.locator('.gw-notice.is-future').isVisible(), 'a coming day says it is the plan');
+  await page.keyboard.press('Escape');
   await page.locator('.gw-sched-name').first().click();
   await page.waitForTimeout(500);
-  check(await page.locator('.gw-status button').first().isDisabled(), 'statuses cannot be written on a coming day');
+  check(await page.locator('.gw-steps button').first().isDisabled(), 'statuses cannot be written on a coming day');
   await shot(page, 'laptop-12-tomorrow');
   await page.locator('.gw-notice.is-future').getByRole('button', { name: 'დღევანდელზე დაბრუნება' }).click();
   void s;
@@ -245,13 +250,14 @@ console.log('With the chat open, nothing the work needs is covered');
   await page.waitForSelector('.agent-files span');
   check(/ჩატი\.png/.test(await page.locator('.agent-files').textContent()) && !(await page.locator('#agent-input').inputValue()), 'an attached file shows as a chip, not as text in the message');
   await page.locator('.agent-files button').click();
-  await tab(page, 'ყველა პროექტი');
+  await side(page, 'საწარმო');
+  await tab(page, 'კალენდარი');
   await page.waitForTimeout(1500);
   await page.locator('.gk-row-n td.has-cast:not(.is-past)[title*="ნიკორა"]').filter({ hasNotText: '+' }).first().click();
   await page.getByRole('button', { name: '1 კვირით გვიან' }).click();
   await page.waitForSelector('.gw-notice.is-draft');
   await shot(page, 'laptop-chat-draft');
-  await page.getByRole('button', { name: 'გაუქმება', exact: true }).click({ timeout: 4000 });
+  await page.locator('.gw-notice.is-draft').getByRole('button', { name: 'გაუქმება', exact: true }).click({ timeout: 4000 });
   await page.waitForTimeout(400);
   check(!(await state()).draft, 'the draft can be decided');
   await page.locator('.agent').getByRole('button', { name: 'დახურვა' }).click();
@@ -265,7 +271,7 @@ console.log('Everything is still there after a reload');
   await page.waitForTimeout(1500);
   const after = await state();
   check(JSON.stringify(before.elements) === JSON.stringify(after.elements) && before.today === after.today, 'the server kept every element');
-  check(await page.getByRole('heading', { name: 'წარმოების გეგმა' }).isVisible(), 'the same screen comes back: the address follows it');
+  check(/view=factory-all/.test(page.url()) && (await page.locator('.gk-grid').isVisible()), 'the same screen comes back: the address follows it');
 }
 
 console.log('Tablet and phone');
@@ -280,12 +286,11 @@ for (const [name, viewport, touch] of [['tablet', { width: 820, height: 1180 }, 
   await p.locator('.gw-date-main').click();
   await shot(p, `${name}-2-calendar`);
   await p.keyboard.press('Escape');
-  await tab(p, 'ყველა პროექტი');
+  await tab(p, 'კალენდარი');
   await p.waitForTimeout(1500);
   await shot(p, `${name}-3-all`);
   check(!(await wide()), `${name}: the calendar scrolls inside itself`);
   await openSite(p, 'ფონიჭალა');
-  await tab(p, 'მონტაჟის გეგმა');
   await p.waitForTimeout(2000);
   await shot(p, `${name}-4-site`);
   check(!(await wide()), `${name}: the site's plan fits`);
@@ -326,10 +331,7 @@ console.log('The other screens open, and a project with no 3D model works');
   // A project by quantities: no 3D, but the factory still works with it.
   const r = await fetch(`${base}/api/company/grafik/events`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: 'owner', events: [{ type: 'grafik.project', data: { id: 'kmc', name: 'KMC', due: null, color: '#FFD966', source: 'manual', lines: [{ type: 'column', mark: '60X60', total: 6, left: 6 }] } }] }) });
   check(r.ok, 'a project by quantities comes in');
-  await q.goto(`${base}/?view=factory-project`);
-  await q.waitForSelector('.gw-top');
-  await q.waitForTimeout(2500);
-  await q.locator('.gw-project select').selectOption({ label: 'KMC' });
+  await q.goto(`${base}/?site=kmc`);
   await q.waitForSelector('.gw-no3d');
   check(await q.locator('.gw-no3d').isVisible(), 'it says plainly it has no 3D');
   await shot(q, 'laptop-13-no-3d');

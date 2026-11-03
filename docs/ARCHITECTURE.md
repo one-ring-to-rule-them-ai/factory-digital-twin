@@ -32,7 +32,7 @@ How to test the whole app: see the end of this file.
 ## The plant (src/grafik, server/grafik)
 
 The real plant, in Georgian. The plant plans in days ("type X: N a day"), so a **daily calculator** does it
-their way, from their own numbers. The app is `GrafikView.tsx`: its top bar has Map · Factory · Sites, the month calendar for the day on screen (`DatePicker.tsx`), undo and ⚙. Factory has Today · All projects · One project · Yard · Replay; Sites lists the sites and an opened one has Today · Assembly plan · Order · Replay. The address follows the screen.
+their way, from their own numbers. The app is `GrafikView.tsx`: its top bar has Projects · Factory, the month calendar for the day on screen (`DatePicker.tsx`), undo and ⚙. Projects is a list or the map; a project opened has its own bar (back, how far, finish, 3D or the site's order, factory or site work) over its 3D, and a selected element's card shows its status as steps with one button for the next, then its drawing, files and history as tabs. Factory has Today (the list alone; a row opens its project with those elements picked) · Calendar · Yard. The address follows the screen.
 
 **Drawings from Buildable** (`server/grafik/buildableLink.ts`, `src/grafik/Drawing.tsx`): a project's Buildable share link (`app.buildable.to/project-v4/p/<token>`) is connected by us, not the plant's people (`scripts/link-buildable.mjs`), and kept (`buildable_links`); the twin finds the project by Buildable's project id. An element's card shows its drawing (nothing when its project has no link) as Buildable draws it (`/pieces/<id>/sheet`, one drawing per mark); it opens full screen with its sheets (formwork, reinforcement, schedule…), zoom and pan. Sheets are kept by the project's revision (`buildable_sheets`), read again when Buildable's revision changes. Read-only: nothing is written to Buildable. `BUILDABLE_HOSTS` lists the hosts a link may point to.
 
@@ -42,7 +42,7 @@ their way, from their own numbers. The app is `GrafikView.tsx`: its top bar has 
 
 **The work screens** (`Work.tsx`, `Model3D.tsx`, `workspace.css`): the real 3D, drawn on demand, with today's list, the selected elements' card and the plan beside it. `Calendar.tsx` adds clicking and dragging blocks. The replay (`World3D.tsx`, `TimeBar.tsx`) follows the calendar's day.
 
-(Map · Factory · Sites, ⚙, Start over; Factory has 3D · Today · Yard · Calendar, Sites lists the sites and an opened one has 3D · Plan · Report); the address follows the screen, so a link opens it: `?view=factory-calendar`, `?view=sites`, `?site=nikora&view=plan`.
+(Projects · Factory, ⚙, Start over); the address follows the screen, so a link opens it: `?view=factory-all`, `?view=sites`, `?view=map`, `?site=nikora&side=site`, `?site=nikora&view=order`.
 
 ```
 src/data/realPlant.ts    the plant's types (Socket, Column, Truss, Gutter, Purlin, Fachwerk, Beam, TT, Slab,
