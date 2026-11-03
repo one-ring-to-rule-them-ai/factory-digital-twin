@@ -1,13 +1,14 @@
 /**
  * An element's drawings, as Buildable draws them (one drawing per mark), through the project's
  * Buildable share link: a small picture on the element's card, and the sheets one by one in a
- * viewer that zooms and pans. A project without a link asks for one.
+ * viewer that zooms and pans. We connect the projects (scripts/link-buildable.mjs); a project
+ * without a link shows no drawing, and asks people for nothing.
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import clsx from 'clsx';
-import { ExternalLink, Link2, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react';
+import { ExternalLink, Loader2, Maximize2, Minus, Plus, X } from 'lucide-react';
 
 const API = 'api/company/grafik';
 
@@ -22,7 +23,6 @@ interface Links {
   loaded: boolean;
   byRef: Record<string, Link>;
   load: () => Promise<void>;
-  add: (url: string, ref: string) => Promise<void>;
 }
 
 const errorOf = async (r: Response) => {
@@ -33,7 +33,7 @@ const errorOf = async (r: Response) => {
   }
 };
 
-export const useLinks = create<Links>((set, get) => ({
+export const useLinks = create<Links>((set) => ({
   loaded: false,
   byRef: {},
   load: async () => {
@@ -41,12 +41,6 @@ export const useLinks = create<Links>((set, get) => ({
     if (!r.ok) return;
     const list = (await r.json()) as Link[];
     set({ loaded: true, byRef: Object.fromEntries(list.map((l) => [l.ref, l])) });
-  },
-  add: async (url, ref) => {
-    const r = await fetch(`${API}/links`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, ref }) });
-    if (!r.ok) throw new Error(await errorOf(r));
-    const l = (await r.json()) as Link;
-    set({ byRef: { ...get().byRef, [l.ref]: l } });
   },
 }));
 
@@ -100,12 +94,12 @@ export function Drawing({ refId, occ, mark }: { refId: string | undefined; occ: 
   useEffect(() => {
     if (!links.loaded) void links.load();
   }, [links.loaded]);
-  if (!refId) return null;
-  const link = links.byRef[refId];
+  const link = refId ? links.byRef[refId] : undefined;
+  if (!link) return null;
   return (
     <div className="gw-drawing">
       <div className="gw-sect">ნახაზი</div>
-      {!links.loaded ? null : link ? <Thumb link={link} occ={occ} mark={mark} /> : <AddLink refId={refId} />}
+      <Thumb link={link} occ={occ} mark={mark} />
     </div>
   );
 }
@@ -130,42 +124,6 @@ function Thumb({ link, occ, mark }: { link: Link; occ: string; mark: string }) {
       </button>
       {open && <Viewer link={link} occ={occ} mark={mark} names={sheet.names} onClose={() => setOpen(false)} />}
     </>
-  );
-}
-
-function AddLink({ refId }: { refId: string }) {
-  const add = useLinks((l) => l.add);
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const go = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await add(url, refId);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form
-      className="gw-link"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
-    >
-      <p className="gk-muted">ნახაზები Buildable-იდან მოვა. ჩასვით პროექტის გაზიარების ბმული.</p>
-      <div className="gw-link-row">
-        <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://app.buildable.to/project-v4/p/…" aria-label="Buildable-ის ბმული" />
-        <button type="submit" className="ui-btn" disabled={!url.trim() || busy}>
-          {busy ? <Loader2 size={14} className="gk-spin" /> : <Link2 size={14} />} დაკავშირება
-        </button>
-      </div>
-      {error && <p className="gw-note">{error}</p>}
-    </form>
   );
 }
 
