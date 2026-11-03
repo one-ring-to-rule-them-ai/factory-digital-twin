@@ -29,7 +29,10 @@ export interface Paint {
 /** The design's z-up metres into the scene's y-up. */
 const P = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
 // Solid concrete, as in Buildable: what is not there yet is pale, not see-through.
-const LOW = quality() === 'low';
+const Q = quality();
+/** The shading in the corners (a pass over every pixel) only on strong graphics. */
+const AO = Q === 'high';
+const LOW = Q === 'low';
 const solidMat = LOW ? new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }) : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, flatShading: true });
 const contextMat = new THREE.MeshStandardMaterial({ color: '#c3c7cc', roughness: 0.9, metalness: 0, flatShading: true, transparent: true, opacity: 0.45, depthWrite: false });
 const tmp = new THREE.Color();
@@ -252,7 +255,7 @@ function Eye({ to }: { to: React.MutableRefObject<{ camera: THREE.Camera; size: 
 export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selected }: { data: ProjectData; idx: ElementIndex; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void; onMiss: () => void; fly: Fly; selected: ReadonlySet<string> }) {
   const built = useMemo(() => build(data, idx), [data, idx]);
   // Strong graphics get the shading in the corners too; it stays on, so nothing pops when the view stops.
-  const rich = !LOW;
+  const rich = AO;
   const live = useRef(selected);
   live.current = selected;
   const eye = useRef<{ camera: THREE.Camera; size: { width: number; height: number } } | null>(null);
@@ -289,7 +292,7 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas shadows={LOW ? 'basic' : 'percentage'} frameloop="demand" dpr={LOW ? 1 : [1, 1.5]} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+    <Canvas shadows={Q === 'high' ? 'percentage' : 'basic'} frameloop="demand" dpr={Q === 'high' ? [1, 1.5] : 1} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
         if (e.type !== 'click') return;
         const near = nearest(e as MouseEvent);
         if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
