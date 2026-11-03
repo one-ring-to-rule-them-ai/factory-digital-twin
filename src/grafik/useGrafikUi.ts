@@ -43,6 +43,8 @@ interface GrafikUi {
   fly: { seq: number; to: 'selection' | 'home' };
   /** Phones: the 3D is opened on request on the Today screen. */
   show3d: boolean;
+  /** On a project: whose work the 3D shows and sets, the factory's or the site's. */
+  side: Side;
   setFactoryView(v: FactoryView): void;
   setSiteView(v: SiteView): void;
   setTab(tab: string): void;
@@ -59,12 +61,15 @@ interface GrafikUi {
   setFilterStatus(f: string | null): void;
   flyHome(): void;
   setShow3d(on: boolean): void;
+  setSide(side: Side): void;
+  /** Opens a project: its 3D and its elements. */
+  openProject(id: string, side?: Side): void;
   /** Phones: open the 3D, to show what was just picked. */
   window3d(): void;
 }
 
 /** The factory's or the site's work, from what is on screen. */
-export const sideOf = (u: Pick<GrafikUi, 'tab'>): Side => (u.tab === 'site' ? 'site' : 'factory');
+export const sideOf = (u: Pick<GrafikUi, 'tab' | 'side'>): Side => (u.tab === 'site' ? u.side : 'factory');
 /** The view on screen within the place. */
 export const viewOf = (u: Pick<GrafikUi, 'tab' | 'factoryView' | 'siteView'>) => (u.tab === 'site' ? u.siteView : u.factoryView);
 
@@ -81,18 +86,20 @@ export function routeOf(name: string | undefined): Route {
   if (name === '3d') return { tab: 'factory', factoryView: '3d' };
   if (name === 'plan') return { tab: 'site', siteView: 'plan' };
   if (name === 'order') return { tab: 'site', siteView: 'order' };
-  return { tab: 'map' };
+  return { tab: 'site' };
 }
 
 /** What a link shows: ?view=sites, ?view=factory-all, ?site=nikora&view=plan. Older links too. */
-const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'> => {
-  const base = { factoryView: 'today' as FactoryView, siteView: 'today' as SiteView, focus: null as string | null };
+const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus' | 'side'> => {
+  const side: Side = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('side') === 'site' ? 'site' : 'factory';
+  const base = { factoryView: 'today' as FactoryView, siteView: 'today' as SiteView, focus: null as string | null, side };
   if (typeof window === 'undefined') return { ...base, ...routeOf('map') };
   const q = new URLSearchParams(window.location.search);
   const v = q.get('view') ?? '';
   const site = q.get('site');
-  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'plan' || v === 'order' || v === '3d' ? v : 'today' };
+  if (site) return { ...base, tab: 'site', focus: site, siteView: v === 'order' || v === '3d' ? v : 'today' };
   if (v === 'sites') return { ...base, ...routeOf('site') };
+  if (v === 'map') return { ...base, ...routeOf('map') };
   if (v === 'settings') return { ...base, ...routeOf('plant') };
   const f = /^factory(?:-(today|all|calendar|project|yard|3d))?$/.exec(v);
   if (f) return { ...base, ...routeOf(f[1] ?? 'factory') };
@@ -102,8 +109,9 @@ const fromUrl = (): Route & Pick<GrafikUi, 'factoryView' | 'siteView' | 'focus'>
 /** The link to what is on screen. */
 function linkOf(u: GrafikUi, slug: (id: string) => string): string {
   if (u.tab === 'plant') return '?view=settings';
+  if (u.tab === 'map') return '?view=map';
   if (u.tab === 'factory') return u.factoryView === 'today' ? '?view=factory' : `?view=factory-${u.factoryView}`;
-  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === 'today' ? '' : `&view=${u.siteView}`}` : '?view=sites';
+  if (u.tab === 'site') return u.focus ? `?site=${encodeURIComponent(slug(u.focus))}${u.siteView === 'today' || u.siteView === 'plan' ? '' : `&view=${u.siteView}`}${u.side === 'site' ? '&side=site' : ''}` : '?view=sites';
   return '';
 }
 
@@ -164,5 +172,7 @@ export const useGrafikUi = create<GrafikUi>()((set) => ({
   setFilterStatus: (filterStatus) => set({ filterStatus }),
   flyHome: () => set((s) => ({ selected: NONE, block: null, filterStatus: null, filterType: null, fly: { seq: s.fly.seq + 1, to: 'home' } })),
   setShow3d: (show3d) => set({ show3d }),
+  setSide: (side) => set({ side }),
+  openProject: (id, side) => set((s) => ({ tab: 'site', focus: id, siteView: 'today', side: side ?? s.side, ...FRESH })),
   window3d: () => set({ show3d: true }),
 }));

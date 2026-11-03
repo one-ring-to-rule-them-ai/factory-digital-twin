@@ -90,7 +90,7 @@ function BlockBar({ s }: { s: GrafikState }) {
   const ui = useGrafikUi();
   const b = ui.block;
   const plan = usePlanOf(s)!;
-  if (!b) return <p className="gw-note gw-block-hint">{window.matchMedia('(pointer: coarse)').matches ? 'დააჭირეთ ბლოკს: ელემენტები 3D-ში გამოჩნდება და კვირით გადატანაც შეგიძლიათ.' : 'დააჭირეთ ბლოკს, რომ მისი ელემენტები 3D-ში ნახოთ. გადაათრიეთ მარცხნივ ან მარჯვნივ გადასატანად.'}</p>;
+  if (!b) return null;
   const p = s.projects.find((x) => x.id === b.project);
   const span = plan.projects[b.project]?.byType[b.type];
   if (!p) return null;
@@ -108,7 +108,7 @@ function BlockBar({ s }: { s: GrafikState }) {
         <button type="button" className="ui-btn" disabled={!can} onClick={() => moveBlock(s, b.project, b.type, 7)}>
           1 კვირით გვიან
         </button>
-        <button type="button" className="ui-btn" onClick={() => (ui.setProject(b.project), ui.setFactoryView('project'))}>
+        <button type="button" className="ui-btn" onClick={() => (pendingBlock = b, ui.openProject(b.project, 'factory'))}>
           პროექტის გახსნა
         </button>
       </span>
@@ -145,7 +145,7 @@ function Legend({ s, plan }: { s: GrafikState; plan: DailyPlan }) {
         const p = s.projects.find((x) => x.id === id)!;
         const o = plan.projects[id]!;
         return (
-          <button key={id} type="button" className={clsx('gk-chip', focus === id && 'is-on')} aria-pressed={focus === id} onClick={() => setFocus(id)} title="3D-ში ამ პროექტის ჩვენება">
+          <button key={id} type="button" className={clsx('gk-chip', focus === id && 'is-on')} aria-pressed={focus === id} onClick={() => setFocus(id)} title="ამ პროექტის გამოყოფა">
             <i style={{ background: p.color }} />
             <b>{p.name}</b>
             <span>{o.finish ? formatKa(o.finish) : '—'}</span>
@@ -250,12 +250,6 @@ function TypeRows({ t, cols, color, name, focus, left, s, block, shownDate, pick
     const ui = useGrafikUi.getState();
     ui.setProject(project);
     ui.setBlock({ project, type: t, date: c.date });
-    pendingBlock = { project, type: t, date: c.date };
-    window.dispatchEvent(new Event('gw-block'));
-    // Only if the 3D is out of sight; the calendar stays where it is otherwise.
-    const work = document.querySelector('.gw-work');
-    const body = document.querySelector('.gw-body');
-    if (work && body && work.getBoundingClientRect().top > body.getBoundingClientRect().bottom - 240) work.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const startDrag = (e: ReactPointerEvent<HTMLTableCellElement>, c: Col, project: string) => {
     dragged.current = false;

@@ -88,8 +88,17 @@ function useSheet(ref: string, occ: string, name: string): { sheet: Sheet | null
   return got.key === key ? got : { sheet: null, error: null };
 }
 
+/** Whether this project's elements have drawings (its Buildable link is connected). */
+export function useHasDrawing(refId: string | undefined): boolean {
+  const links = useLinks();
+  useEffect(() => {
+    if (!links.loaded) void links.load();
+  }, [links.loaded]);
+  return !!refId && !!links.byRef[refId];
+}
+
 /** The drawing on an element's card. */
-export function Drawing({ refId, occ, mark }: { refId: string | undefined; occ: string; mark: string }) {
+export function Drawing({ refId, occ, mark, bare }: { refId: string | undefined; occ: string; mark: string; bare?: boolean }) {
   const links = useLinks();
   useEffect(() => {
     if (!links.loaded) void links.load();
@@ -97,8 +106,8 @@ export function Drawing({ refId, occ, mark }: { refId: string | undefined; occ: 
   const link = refId ? links.byRef[refId] : undefined;
   if (!link) return null;
   return (
-    <div className="gw-drawing">
-      <div className="gw-sect">ნახაზი</div>
+    <div className={clsx('gw-drawing', bare && 'is-bare')}>
+      {!bare && <div className="gw-sect">ნახაზი</div>}
       <Thumb link={link} occ={occ} mark={mark} />
     </div>
   );

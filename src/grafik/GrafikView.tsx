@@ -5,14 +5,14 @@
  */
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, Building2, CalendarDays, Factory, History, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles, Undo2, X } from 'lucide-react';
-import { withDraft, type GrafikProject, type GrafikState } from './model';
+import { AlertTriangle, Building2, CalendarDays, ChevronLeft, Factory, History, List, Loader2, Map as MapIcon, RotateCcw, Settings, Sparkles, Undo2, X } from 'lucide-react';
+import { leftOf, totalOf, withDraft, type GrafikProject, type GrafikState } from './model';
 import { draftWords } from './draftWords';
 import { siteToday, type Side } from './elements';
-import { formatKa } from './words';
+import { formatKa, formatN } from './words';
 import { Empty, usePlanOf } from './parts';
 import DatePicker, { type DateInfo } from './DatePicker';
-import Work, { who } from './Work';
+import Work, { FactoryToday, who } from './Work';
 import './workspace.css';
 import { useAgent } from '@/agent/useAgent';
 import { useGrafik, pollGrafik } from './useGrafik';
@@ -33,10 +33,10 @@ import './grafik.css';
 
 const World3D = lazy(() => import('./World3D'));
 
+/** Two places: the projects (a list or the map; one opened is its 3D and its elements), and the factory. */
 const TABS: { id: GrafikTab; label: string; icon: typeof CalendarDays }[] = [
-  { id: 'map', label: 'რუკა', icon: MapIcon },
+  { id: 'site', label: 'პროექტები', icon: Building2 },
   { id: 'factory', label: 'საწარმო', icon: Factory },
-  { id: 'site', label: 'ობიექტები', icon: Building2 },
 ];
 
 function Mark({ size = 26 }: { size?: number }) {
@@ -82,6 +82,7 @@ export default function GrafikView() {
     <div className={clsx('gk-layer gw', chat && 'has-chat')} lang="ka">
       <Top />
       <Notices />
+      <OpenProjectBar />
       <Body />
       <Dialog />
       <Toast />
@@ -128,12 +129,15 @@ function Top() {
         <b>Pourline</b>
       </div>
       <nav className="gk-tabs gk-seg gw-places" aria-label="ეკრანები">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={clsx(tab === t.id && 'is-on')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => (t.id === 'site' && ui.setFocus(null), ui.setTab(t.id))}>
+        {TABS.map((t) => {
+          const on = tab === t.id || (t.id === 'site' && tab === 'map');
+          return (
+          <button key={t.id} type="button" className={clsx(on && 'is-on')} aria-current={on ? 'page' : undefined} onClick={() => (t.id === 'site' && ui.setFocus(null), ui.setTab(t.id))}>
             <t.icon size={15} />
             {t.label}
           </button>
-        ))}
+          );
+        })}
       </nav>
       <Views />
       <span className="gk-spacer" />
@@ -273,39 +277,107 @@ function FinishBelow({ s }: { s: GrafikState }) {
 
 const FACTORY_VIEWS: { id: FactoryView; label: string }[] = [
   { id: 'today', label: 'დღეს' },
-  { id: 'all', label: 'ყველა პროექტი' },
-  { id: 'project', label: 'ერთი პროექტი' },
+  { id: 'all', label: 'კალენდარი' },
   { id: 'yard', label: 'ეზო' },
-  { id: '3d', label: 'დაკვრა' },
-];
-const SITE_VIEWS: { id: SiteView; label: string }[] = [
-  { id: 'today', label: 'დღეს' },
-  { id: 'plan', label: 'მონტაჟის გეგმა' },
-  { id: 'order', label: 'რიგი' },
-  { id: '3d', label: 'დაკვრა' },
 ];
 
-/** The place's own views, beside the tabs. */
+/** The factory's pages, beside the tabs. (A project's own views are on the project.) */
 function Views() {
   const tab = useGrafikUi((u) => u.tab);
   const factory = useGrafikUi((u) => u.factoryView);
-  const site = useGrafikUi((u) => u.siteView);
-  const open = useOpenSite();
   const ui = useGrafikUi.getState();
-  if (tab !== 'factory' && !(tab === 'site' && open)) return null;
-  const views = tab === 'factory' ? FACTORY_VIEWS : SITE_VIEWS;
-  const on = tab === 'factory' ? factory : site;
+  if (tab !== 'factory') return null;
   return (
-    <>
-      {tab === 'site' && open && <b className="gk-views-name"><i style={{ background: open.color }} />{open.name}</b>}
-      <div className="gk-seg gk-views" role="radiogroup" aria-label="ხედები">
-        {views.map((v) => (
-          <button key={v.id} type="button" role="radio" aria-checked={on === v.id} className={clsx(on === v.id && 'is-on')} onClick={() => (tab === 'factory' ? ui.setFactoryView(v.id as FactoryView) : ui.setSiteView(v.id as SiteView))}>
-            {v.label}
-          </button>
-        ))}
+    <div className="gk-seg gk-views" role="radiogroup" aria-label="ხედები">
+      {FACTORY_VIEWS.map((v) => (
+        <button key={v.id} type="button" role="radio" aria-checked={factory === v.id} className={clsx(factory === v.id && 'is-on')} onClick={() => ui.setFactoryView(v.id)}>
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A project's own bar: back to the list, how far it is, its views and whose work is shown. */
+function ProjectBar({ p, s }: { p: GrafikProject; s: GrafikState }) {
+  const ui = useGrafikUi();
+  const plan = usePlanOf(s)!;
+  const total = totalOf(p);
+  const made = total - leftOf(p);
+  const o = plan.projects[p.id];
+  return (
+    <div className="gw-pbar">
+      <button type="button" className="gw-pbar-back" onClick={() => ui.setFocus(null)} aria-label="პროექტები">
+        <ChevronLeft size={18} />
+      </button>
+      <b className="gw-pbar-name">
+        <i style={{ background: p.color }} />
+        {p.name}
+      </b>
+      <span className="gw-pbar-progress" title={`${formatN(made)} / ${formatN(total)} ჩამოსხმულია`}>
+        <span className="gw-pbar-track">
+          <i style={{ width: `${total ? Math.round((made / total) * 100) : 0}%`, background: p.color }} />
+        </span>
+        {total ? Math.round((made / total) * 100) : 0}%
+      </span>
+      {o?.finish && (
+        <span className={clsx('gw-pbar-finish', o.late && 'is-bad')}>
+          {o.late ? `${o.late} დღით გვიან · ` : ''}მორჩება {formatKa(o.finish)}
+        </span>
+      )}
+      <span className="gk-spacer" />
+      <div className="gk-seg" role="radiogroup" aria-label="ხედი">
+        {(
+          [
+            ['today', '3D'],
+            ['order', 'მონტაჟის რიგი'],
+          ] as const
+        ).map(([v, label]) => {
+          const on = v === 'today' ? ui.siteView !== 'order' : ui.siteView === v;
+          return (
+            <button key={v} type="button" role="radio" aria-checked={on} className={clsx(on && 'is-on')} onClick={() => ui.setSiteView(v as SiteView)}>
+              {label}
+            </button>
+          );
+        })}
       </div>
-    </>
+      {ui.siteView !== 'order' && (
+        <div className="gk-seg gw-pbar-side" role="radiogroup" aria-label="ვისი სამუშაო">
+          {(
+            [
+              ['factory', 'საწარმო'],
+              ['site', 'ობიექტი'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} type="button" role="radio" aria-checked={ui.side === v} className={clsx(ui.side === v && 'is-on')} onClick={() => ui.setSide(v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OpenProjectBar() {
+  const tab = useGrafikUi((u) => u.tab);
+  const open = useOpenSite();
+  const s = useGrafik((x) => x.state);
+  return tab === 'site' && open && s ? <ProjectBar p={open} s={s} /> : null;
+}
+
+/** The projects as a list or on the map. */
+function ListOrMap({ on }: { on: 'list' | 'map' }) {
+  const ui = useGrafikUi.getState();
+  return (
+    <div className="gk-seg gw-listmap" role="radiogroup" aria-label="ხედი">
+      <button type="button" role="radio" aria-checked={on === 'list'} className={clsx(on === 'list' && 'is-on')} onClick={() => ui.setTab('site')}>
+        <List size={15} /> სია
+      </button>
+      <button type="button" role="radio" aria-checked={on === 'map'} className={clsx(on === 'map' && 'is-on')} onClick={() => ui.setTab('map')}>
+        <MapIcon size={15} /> რუკა
+      </button>
+    </div>
   );
 }
 
@@ -332,7 +404,7 @@ function Body() {
       </main>
     );
   const world = tab === 'map' || (tab === 'factory' && factoryView === '3d') || (tab === 'site' && !!open && siteView === '3d');
-  const work = (tab === 'factory' && (factoryView === 'today' || factoryView === 'all' || factoryView === 'project')) || (tab === 'site' && !!open && (siteView === 'today' || siteView === 'plan'));
+  const work = (tab === 'factory' && (factoryView === 'all' || factoryView === 'project')) || (tab === 'site' && !!open && (siteView === 'today' || siteView === 'plan'));
   return (
     <main className={clsx('gk-body', world && 'is-3d', work && 'gw-body')} key={world ? 'world' : `${tab}-${factoryView}-${siteView}`}>
       {error && !dialog && (
@@ -344,7 +416,10 @@ function Body() {
         </p>
       )}
       {world ? (
-        <Places tab={tab as 'map' | 'factory' | 'site'} />
+        <>
+          {tab === 'map' && <ListOrMap on="map" />}
+          <Places tab={tab as 'map' | 'factory' | 'site'} />
+        </>
       ) : tab === 'plant' ? (
         <>
           <ProjectsScreen />
@@ -359,19 +434,38 @@ function Body() {
       ) : work && !s.projects.length ? (
         <FirstProject />
       ) : tab === 'site' ? (
-        !open ? <SitesScreen /> : siteView === 'order' ? <SitePlanScreen /> : <Work p={open} />
+        !open ? (
+          <SitesScreen head={<ListOrMap on="list" />} />
+        ) : siteView === 'order' ? (
+          <SitePlanScreen />
+        ) : (
+          <Work p={open} />
+        )
       ) : factoryView === 'yard' ? (
         <YardScreen />
       ) : factoryView === 'all' ? (
         <>
           <CalendarScreen />
-          <Work p={current} />
           <FinishBelow s={s} />
         </>
-      ) : (
+      ) : factoryView === 'project' ? (
         <Work p={current} />
+      ) : (
+        <FactoryDay />
       )}
     </main>
+  );
+}
+
+/** The factory's day: the list to cast and to ship, alone and readable. A row opens its project. */
+function FactoryDay() {
+  const s = useGrafik((x) => x.state)!;
+  const date = useGrafikUi((u) => u.date);
+  if (!s.projects.length) return <FirstProject />;
+  return (
+    <div className="gw-day">
+      <FactoryToday date={date ?? s.today} now={s.today} />
+    </div>
   );
 }
 

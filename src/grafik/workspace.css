@@ -88,22 +88,26 @@ body.gw-dragging { cursor: grabbing; user-select: none; }
 .gw-work { display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: start; border-top: 1px solid var(--rule); }
 .gw-stage { position: sticky; top: 0; height: 100cqh; min-height: 420px; display: flex; flex-direction: column; background: #e6e2d9; min-width: 0; }
 
-.gw-filters { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; background: var(--paper); border-bottom: 1px solid var(--rule); }
 .gw-fchip { min-height: 28px; padding: 0 11px; border: 1px solid var(--rule-strong); border-radius: 14px; background: #fff; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--ink); }
 .gw-fchip:hover { border-color: var(--orange); }
 .gw-fchip.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .gw-canvas { position: relative; flex: 1; min-height: 0; }
 .gw-canvas > div:first-child { position: absolute !important; inset: 0; }
-.gw-legend { position: absolute; left: 8px; top: 8px; display: grid; gap: 1px; min-width: 176px; padding: 6px; background: rgba(248, 246, 241, 0.97); border: 1px solid var(--rule); border-radius: 7px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.gw-legend > b { padding: 1px 5px 3px; }
-.gw-legend button { display: flex; align-items: center; gap: 7px; min-height: 25px; padding: 0 5px; border: 1px solid transparent; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.gw-legend { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.gw-legend button { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 14px; background: rgba(255, 255, 255, 0.94); font: inherit; cursor: pointer; color: var(--ink); }
 .gw-legend button:hover { border-color: var(--rule-strong); }
-.gw-legend button.is-on { background: var(--ink); color: #fff; }
-.gw-legend i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.gw-legend span { flex: 1; }
-.gw-legend em { font-style: normal; font-weight: 700; }
-.gw-corner { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
-.gw-corner .ui-btn { height: 32px; background: #fff; }
+.gw-legend button.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.gw-legend i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.gw-legend em { font-style: normal; font-weight: 700; color: var(--muted); }
+.gw-legend button.is-on em { color: #fff; }
+.gw-tools { position: absolute; left: 10px; top: 10px; right: 100px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.gw-tools > * { pointer-events: auto; }
+.gw-find { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px; color: var(--muted); }
+.gw-find input { width: 110px; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); }
+.gw-type { display: inline-flex; align-items: center; height: 34px; padding: 0 6px; background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px; }
+.gw-type select { border: 0; background: none; font: inherit; font-size: 14px; }
+.gw-corner { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
+.gw-corner .ui-btn { width: 34px; height: 34px; padding: 0; justify-content: center; background: #fff; }
 .gw-corner .ui-btn.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .gw-hint { order: 2; margin-left: auto; align-self: center; font-size: 12px; color: var(--muted); }
 .gw-no3d { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--ink-2); max-width: 46ch; margin: 0 auto; }
@@ -346,3 +350,70 @@ button.gw-row-name:hover b { color: var(--orange-ink); text-decoration: underlin
 .gw-viewer-page:active { cursor: grabbing; }
 .gw-viewer-page img { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; transform-origin: center; user-select: none; }
 .gw-viewer-msg { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+
+/* A project: its bar */
+.gw-pbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.gw-pbar-back { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--rule-strong); border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+.gw-pbar-name { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; }
+.gw-pbar-name i { width: 12px; height: 12px; border-radius: 3px; }
+.gw-pbar-progress { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gw-pbar-track { width: 120px; height: 6px; border-radius: 3px; background: var(--paper-3); overflow: hidden; }
+.gw-pbar-track i { display: block; height: 100%; }
+.gw-pbar-finish { font-size: 13px; color: var(--muted); }
+.gw-pbar-finish.is-bad { color: var(--red); font-weight: 600; }
+.gw-pbar .gk-seg button { height: 32px; }
+
+/* The projects: list or map */
+.gk-body.is-3d { position: relative; }
+.is-3d > .gw-listmap { position: absolute; z-index: 5; left: 12px; top: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
+.gw-listmap button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The factory's day */
+.gw-day { display: grid; gap: 12px; width: min(760px, 100%); margin: 0 auto; padding: 16px 12px 120px; }
+
+@media (max-width: 760px) {
+  .gw-pbar { gap: 6px 8px; padding: 6px 10px; }
+  .gw-pbar-name { font-size: 15px; }
+  .gw-pbar-track { width: 60px; }
+  .gw-pbar .gk-spacer { display: none; }
+  .gw-pbar .gk-seg button { height: 30px; padding: 0 9px; font-size: 13px; }
+  .gw-pbar-finish { flex-basis: 100%; order: 9; font-size: 12px; }
+  .gw-tools { right: 90px; }
+  .gw-find input { width: 70px; }
+}
+
+/* The plan's week moves show on the row the pointer is on (always on touch). */
+@media (hover: hover) {
+  .gw-sched-row .gw-shift { opacity: 0; transition: opacity 0.12s; }
+  .gw-sched-row:hover .gw-shift, .gw-sched-row:focus-within .gw-shift { opacity: 1; }
+}
+
+/* The selected element: its status as steps, the next step, its drawing, files and history */
+.gw-steps { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; margin: 4px 0 0; }
+.gw-step { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0 2px; border: 0; background: none; font: inherit; cursor: pointer; color: var(--muted); }
+.gw-step:disabled { cursor: default; }
+.gw-step i { position: relative; z-index: 1; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--rule-strong); background: #fff; }
+.gw-step b { position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: var(--rule-strong); }
+.gw-step span { font-size: 11.5px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.gw-step.is-done span { color: var(--ink-2); }
+.gw-step.is-on span { color: var(--ink); font-weight: 800; }
+.gw-step.is-on i { box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.12); }
+.gw-step:not(:disabled):hover i { border-color: var(--ink); }
+.gw-when { font-size: 13px; color: var(--ink-2); white-space: pre-wrap; }
+.gw-next { width: 100%; min-height: 42px; justify-content: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.gw-ctabs { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.gw-ctabs-bar { display: flex; gap: 14px; }
+.gw-ctabs-bar button { padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.gw-ctabs-bar button.is-on { color: var(--ink); border-bottom-color: var(--ink); }
+.gw-docs.is-bare, .gw-drawing.is-bare { padding-top: 0; border-top: 0; }
+.gw-card-foot { padding-top: 8px; border-top: 1px solid var(--rule); }
+.gw-card-foot .ui-btn { height: 30px; padding: 0 9px; font-size: 12.5px; font-weight: 500; background: none; border-color: transparent; color: var(--ink-2); }
+.gw-card-foot .ui-btn:hover:not(:disabled) { background: var(--paper-3); }
+.gw-card-foot .ui-btn.is-on { color: var(--red); }
+
+/* Something cast outside the plan: one tidy row */
+.gw-day .gk-add-cast { display: grid; gap: 8px; padding: 12px 13px; background: var(--paper); border: 1px dashed var(--rule-strong); border-radius: 8px; }
+.gw-day .gk-add-cast-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.gw-day .gk-add-cast-row select, .gw-day .gk-add-cast-row input { height: 34px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px; }
+.gw-day .gk-add-cast-row input { width: 72px; }
+.gw-day .gk-add-cast-row .ui-btn { height: 34px; }

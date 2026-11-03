@@ -3,13 +3,13 @@
  * the selected elements (status, defect, documents) and the plan. The factory and the site use the
  * same screen, each with its own steps and its own plan.
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, Box, Check, CheckCheck, FileText, Loader2, Minus, Plus, Rocket, Sparkles, Truck, X, ZoomIn } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Box, Check, CheckCheck, CopyPlus, FileText, Loader2, Maximize, Minus, Plus, Rocket, Search, Sparkles, Truck, X, ZoomIn } from 'lucide-react';
 import { TYPE_IDS, typeName, type TypeId } from '@/data/realPlant';
 import { addDays, dayOf, isOff, shifts, whyFinish, type Cast } from '@/plan/daily';
 import { useAgent } from '@/agent/useAgent';
-import { REASONS, grafikPlan, type DayItem, type DocKind, type ElementDoc, type GrafikProject, type GrafikState, type MissReason, type SiteDayItem } from './model';
+import { REASONS, grafikPlan, type DayItem, type DocKind, type ElementDoc, type ElementRec, type GrafikProject, type GrafikState, type MissReason, type SiteDayItem } from './model';
 import { FACTORY_STATUSES, SITE_STATUSES, STATUS, STATUS_NAMES, docsOn, isDefective, readyToShip, siteToday, siteTodos, statusAt, statusOn, type Element, type ElementPlan, type ProjectElementPlan, type Side, type SiteTodo } from './elements';
 import { catchUp, type CatchUp } from './catchup';
 import { useGrafik } from './useGrafik';
@@ -19,7 +19,7 @@ import { STATUS_COLOR, type Paint } from './Model3D';
 import { formatKa, formatN, moveWords } from './words';
 import { Dot, concrete } from './parts';
 import { AddCast } from './Today';
-import { Drawing } from './Drawing';
+import { Drawing, useHasDrawing } from './Drawing';
 import { pendingBlock, takeBlock } from './Calendar';
 
 const Model3D = lazy(() => import('./Model3D'));
@@ -91,6 +91,7 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
   }, [ep, recs, date, now, ui.selected, ui.filterType, ui.filterStatus, side]);
   const [find, setFind] = useState('');
   const onPick = (id: string, add: boolean) => (add || ui.multi ? ui.toggle(id) : ui.select([id]));
+  const picked = !!model && [...ui.selected].some((id) => model.idx.byId.has(id));
   // On a phone the 3D opens above the list: bring it into view.
   useEffect(() => {
     if (ui.show3d && window.matchMedia('(max-width: 760px)').matches) document.querySelector('.gw-body')?.scrollTo({ top: 0 });
@@ -110,7 +111,7 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
   }, [model, ep, recs, date, now, ui.filterType]);
 
   return (
-    <div className={clsx('gw-work', view === 'today' && 'is-today', ui.show3d && 'show-3d')}>
+    <div className={clsx('gw-work', view === 'today' && ui.tab === 'factory' && 'is-today', ui.show3d && 'show-3d')}>
       <section className="gw-stage" aria-label="3D მოდელი">
         {!p?.ref ? (
           <div className="gw-no3d">
@@ -123,58 +124,66 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
           </p>
         ) : (
           <>
-            <div className="gw-filters" role="group" aria-label="მხოლოდ ეს ტიპი">
-              {side === 'factory' && view !== 'all' && s.projects.length > 1 && (
-                <label className="gw-project">
-                  <span className="gw-vh">პროექტი</span>
-                  <i style={{ background: p.color }} />
-                  <select value={p.id} onChange={(e) => ui.setProject(e.target.value)}>
-                    {s.projects.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <form
-                className="gw-find"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = find.trim().toLowerCase();
-                  const hit = model.idx.list.filter((x) => x.mark.toLowerCase() === q || x.id.toLowerCase() === q);
-                  const near = hit.length ? hit : model.idx.list.filter((x) => x.mark.toLowerCase().startsWith(q));
-                  if (!q) return;
-                  if (near.length) {
-                    ui.select(near.map((x) => x.id), { fly: true });
-                  } else useGrafik.getState().say(`ასეთი მარკა ვერ ვიპოვე: ${find}`);
-                }}
-              >
-                <input type="search" list="gw-marks" value={find} onChange={(e) => setFind(e.target.value)} placeholder="მარკის ძებნა" aria-label="მარკის ძებნა" />
-                <datalist id="gw-marks">
-                  {[...new Set(model.idx.list.map((x) => x.mark))].slice(0, 400).map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-              </form>
-              <span className="gw-hint">დააჭირეთ ელემენტს · გადაათრიეთ მოსაბრუნებლად · გადაახვიეთ გასადიდებლად</span>
-              <button type="button" className={clsx('gw-fchip', !ui.filterType && 'is-on')} onClick={() => ui.setFilterType(null)}>
-                ყველა
-              </button>
-              {types.map((t) => (
-                <button key={t} type="button" className={clsx('gw-fchip', ui.filterType === t && 'is-on')} onClick={() => ui.setFilterType(ui.filterType === t ? null : t)}>
-                  {typeName(t)}
-                </button>
-              ))}
-            </div>
             <div className="gw-canvas">
               <Suspense fallback={<p className="gk-wait">3D იტვირთება…</p>}>
                 <Model3D data={model.data} idx={model.idx} paint={paint} onPick={onPick} onMiss={() => !ui.multi && ui.clear()} fly={ui.fly} selected={ui.selected} />
               </Suspense>
+              <div className="gw-tools">
+                {side === 'factory' && ui.tab === 'factory' && s.projects.length > 1 && (
+                  <label className="gw-project">
+                    <span className="gw-vh">პროექტი</span>
+                    <i style={{ background: p.color }} />
+                    <select value={p.id} onChange={(e) => ui.setProject(e.target.value)}>
+                      {s.projects.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <form
+                  className="gw-find"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = find.trim().toLowerCase();
+                    const hit = model.idx.list.filter((x) => x.mark.toLowerCase() === q || x.id.toLowerCase() === q);
+                    const near = hit.length ? hit : model.idx.list.filter((x) => x.mark.toLowerCase().startsWith(q));
+                    if (!q) return;
+                    if (near.length) {
+                      ui.select(near.map((x) => x.id), { fly: true });
+                    } else useGrafik.getState().say(`ასეთი მარკა ვერ ვიპოვე: ${find}`);
+                  }}
+                >
+                  <Search size={15} aria-hidden />
+                  <input type="search" list="gw-marks" value={find} onChange={(e) => setFind(e.target.value)} placeholder="მარკა" aria-label="მარკის ძებნა" />
+                  <datalist id="gw-marks">
+                    {[...new Set(model.idx.list.map((x) => x.mark))].slice(0, 400).map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </form>
+                <label className="gw-type">
+                  <span className="gw-vh">ტიპი</span>
+                  <select value={ui.filterType ?? ''} onChange={(e) => ui.setFilterType((e.target.value || null) as TypeId | null)}>
+                    <option value="">ყველა ტიპი</option>
+                    {types.map((t) => (
+                      <option key={t} value={t}>
+                        {typeName(t)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="gw-corner">
+                <button type="button" className={clsx('ui-btn gk-icon', ui.multi && 'is-on')} aria-pressed={ui.multi} onClick={() => ui.setMulti(!ui.multi)} title="რამდენიმეს მონიშვნა" aria-label="რამდენიმეს მონიშვნა">
+                  <CopyPlus size={16} />
+                </button>
+                <button type="button" className="ui-btn gk-icon" onClick={() => ui.flyHome()} title="სრული ხედი" aria-label="სრული ხედი">
+                  <Maximize size={16} />
+                </button>
+              </div>
               <div className="gw-legend" role="group" aria-label="მხოლოდ ეს სტატუსი">
-                <b>
-                  {p.name} · {side === 'factory' ? 'საწარმო' : 'ობიექტი'}
-                </b>
                 {LEGEND[side].map((l) => (
                   <button key={l.key} type="button" className={clsx(ui.filterStatus === l.key && 'is-on')} aria-pressed={ui.filterStatus === l.key} onClick={() => ui.setFilterStatus(ui.filterStatus === l.key ? null : l.key)}>
                     <i style={{ background: l.color }} />
@@ -182,38 +191,34 @@ export default function Work({ p }: { p: GrafikProject | undefined }) {
                     <em>{formatN(l.key.split(',').reduce((a, k) => a + (counts.status[Number(k)] ?? 0), 0))}</em>
                   </button>
                 ))}
-                <button type="button" className={clsx(ui.filterStatus === 'defect' && 'is-on')} aria-pressed={ui.filterStatus === 'defect'} onClick={() => ui.setFilterStatus(ui.filterStatus === 'defect' ? null : 'defect')}>
-                  <i style={{ background: STATUS_COLOR.defect }} />
-                  <span>დეფექტური</span>
-                  <em>{counts.defect}</em>
-                </button>
-                <button type="button" className={clsx(ui.filterStatus === 'docs' && 'is-on')} aria-pressed={ui.filterStatus === 'docs'} onClick={() => ui.setFilterStatus(ui.filterStatus === 'docs' ? null : 'docs')}>
-                  <FileText size={12} />
-                  <span>დოკუმენტებით</span>
-                  <em>{formatN(counts.docs)}</em>
-                </button>
-              </div>
-              <div className="gw-corner">
-                <button type="button" className={clsx('ui-btn', ui.multi && 'is-on')} aria-pressed={ui.multi} onClick={() => ui.setMulti(!ui.multi)} title="ყოველი შეხება ემატება მონიშნულს">
-                  რამდენიმეს მონიშვნა
-                </button>
-                <button type="button" className="ui-btn" onClick={() => ui.flyHome()}>
-                  სრული ხედი
-                </button>
+                {counts.defect > 0 && (
+                  <button type="button" className={clsx(ui.filterStatus === 'defect' && 'is-on')} aria-pressed={ui.filterStatus === 'defect'} onClick={() => ui.setFilterStatus(ui.filterStatus === 'defect' ? null : 'defect')}>
+                    <i style={{ background: STATUS_COLOR.defect }} />
+                    <span>დეფექტური</span>
+                    <em>{counts.defect}</em>
+                  </button>
+                )}
+                {counts.docs > 0 && (
+                  <button type="button" className={clsx(ui.filterStatus === 'docs' && 'is-on')} aria-pressed={ui.filterStatus === 'docs'} onClick={() => ui.setFilterStatus(ui.filterStatus === 'docs' ? null : 'docs')}>
+                    <FileText size={12} />
+                    <span>ფაილებით</span>
+                    <em>{formatN(counts.docs)}</em>
+                  </button>
+                )}
               </div>
             </div>
           </>
         )}
       </section>
       <aside className="gw-side">
-        {view === 'today' && p?.ref && (
+        {view === 'today' && ui.tab === 'factory' && p?.ref && (
           <button type="button" className="ui-btn gw-toggle3d" onClick={() => ui.setShow3d(!ui.show3d)} aria-expanded={ui.show3d}>
             <Box size={15} /> {ui.show3d ? '3D ხედის დამალვა' : '3D ხედის ჩვენება'}
           </button>
         )}
-        {view === 'today' && <TodayCard p={p} date={date} now={now} />}
         {p && model && ep && <SelectionCard p={p} model={model} ep={ep} date={date} now={now} />}
-        {view !== 'today' && p && <PlanCard p={p} model={model} ep={ep} date={date} now={now} shownState={shown.state} />}
+        {!picked && view === 'today' && (ui.tab === 'factory' || side === 'site') && <TodayCard p={p} date={date} now={now} />}
+        {!picked && p && <PlanCard p={p} model={model} ep={ep} date={date} now={now} shownState={shown.state} />}
       </aside>
     </div>
   );
@@ -248,7 +253,7 @@ function CloseButton({ short, noReason, locked, onClose }: { short: number; noRe
       <button type="button" className="ui-btn ui-btn-primary gw-big" disabled={locked || noReason} onClick={onClose}>
         <CheckCheck size={18} /> {short ? `დღის დახურვა: ${short} არ შესრულდა` : 'ყველაფერი შესრულდა: დღის დახურვა'}
       </button>
-      <p className="gw-note">{noReason ? 'აირჩიეთ, რატომ არ შესრულდა.' : short ? 'დარჩენილი გეგმაში დაბრუნდება.' : 'თუ რამე არ შესრულდა, შეამცირეთ რიცხვი და აირჩიეთ მიზეზი.'}</p>
+      {(noReason || short) && <p className="gw-note">{noReason ? 'აირჩიეთ, რატომ არ შესრულდა.' : 'დარჩენილი გეგმაში დაბრუნდება.'}</p>}
     </>
   );
 }
@@ -302,7 +307,7 @@ interface ClosedInfo {
   answered?: 'yes' | 'no';
 }
 
-function FactoryToday({ date, now }: { date: string; now: string }) {
+export function FactoryToday({ date, now }: { date: string; now: string }) {
   const s = useGrafik((x) => x.state)!;
   const busy = useGrafik((x) => x.busy);
   const { plan } = useShown(s);
@@ -319,10 +324,9 @@ function FactoryToday({ date, now }: { date: string; now: string }) {
   const name = (id: string) => s.projects.find((x) => x.id === id)?.name ?? id;
   const color = (id: string) => s.projects.find((x) => x.id === id)?.color ?? '#ddd';
   const pickCast = async (c: { project: string; type: TypeId; marks: readonly string[] }) => {
-    ui.setProject(c.project);
-    ui.window3d();
+    // The day's row opens its project with those elements picked.
     pendingSelect = c;
-    window.dispatchEvent(new Event('gw-select'));
+    ui.openProject(c.project, 'factory');
   };
 
   if (date !== now) {
@@ -689,6 +693,7 @@ function ClosedCard({ c, name, onAnswer, onClose }: { c: ClosedInfo; name: (id: 
 
 function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: Model; ep: ProjectElementPlan; date: string; now: string }) {
   const s = useGrafik((x) => x.state)!;
+  const hasDrawing = useHasDrawing(p.ref);
   const busy = useGrafik((x) => x.busy);
   const ui = useGrafikUi();
   // A row of the day's list asks for its elements once this project's model is here.
@@ -747,6 +752,8 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
   const set = (status: number) => void useGrafik.getState().setElements({ side, project: p.id, ids, status, ...(date !== now ? { date } : {}) });
   const x = one ? ep.byId.get(one.id)! : null;
   const rec = one ? recs[one.id] : undefined;
+  const last = options[options.length - 1]!;
+  const nextSt = canSay && !onSiteAlready && same >= 0 && same < last ? (options.find((o) => o > same) ?? null) : null;
   const pickNext = () => {
     const types = [...new Set(list.map((e) => e.type))];
     if (side === 'factory') {
@@ -764,70 +771,85 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
           <X size={15} />
         </button>
       </div>
-      {one && x && (
-        <dl className="gw-dates">
-          {(rec?.hist ?? []).map(([d, st]) => (
-            <div key={st}>
-              <dt>{STATUS_NAMES[st]}</dt>
-              <dd>{formatKa(d)}</dd>
-            </div>
-          ))}
-          {x.status < STATUS.cast && x.cast && (
-            <div className="is-plan">
-              <dt>გეგმა: ჩამოსხმა</dt>
-              <dd>{formatKa(x.cast)}</dd>
-            </div>
-          )}
-          {x.status < STATUS.onSite && x.onSite && (
-            <div className="is-plan">
-              <dt>გეგმა: ობიექტზე</dt>
-              <dd>{formatKa(x.onSite)}</dd>
-            </div>
-          )}
-          {x.status < STATUS.installed && x.install && (
-            <div className="is-plan">
-              <dt>გეგმა: მონტაჟი</dt>
-              <dd>{formatKa(x.install)}</dd>
-            </div>
-          )}
-          {x.status < STATUS.fixed && x.fix && (
-            <div className="is-plan">
-              <dt>გეგმა: დამაგრება</dt>
-              <dd>{formatKa(x.fix)}</dd>
-            </div>
-          )}
-          {rec?.fixes.map((f, k) => (
-            <div key={k} className="is-fix">
-              <dt>გასწორდა</dt>
-              <dd>
-                {formatKa(f.date)}: {STATUS_NAMES[f.status]} · {who(f.who)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="gw-status" role="group" aria-label="სტატუსი">
-        {options.map((st) => (
-          <button key={st} type="button" className={clsx(same === st && 'is-on')} aria-pressed={same === st} disabled={!canSay || onSiteAlready || !!busy} onClick={() => set(st)}>
-            <i style={{ background: statusColor(side, st) }} />
-            {STATUS_NAMES[st]}
-          </button>
-        ))}
+      <div className="gw-steps" role="group" aria-label="სტატუსი">
+        {options.map((st, k) => {
+          const reached = same >= st;
+          return (
+            <button key={st} type="button" className={clsx('gw-step', reached && 'is-done', same === st && 'is-on')} aria-pressed={same === st} disabled={!canSay || onSiteAlready || !!busy} onClick={() => set(st)} title={STATUS_NAMES[st]}>
+              <i style={reached ? { background: statusColor(side, st), borderColor: statusColor(side, st) } : undefined} />
+              {k > 0 && <b className={clsx(reached && 'is-done')} style={reached ? { background: statusColor(side, st) } : undefined} />}
+              <span>{STATUS_NAMES[st]}</span>
+            </button>
+          );
+        })}
       </div>
-      {notShipped && <p className="gw-note">საწარმოს ჩანაწერით {one ? 'ეს ელემენტი' : 'ზოგი ელემენტი'} ჯერ არ გამოგზავნილა. თუ აქ არის, ჩაწერეთ: საწარმოსაც გამოუჩნდება.</p>}
-      {onSiteAlready && <p className="gw-note">{one ? 'ეს ელემენტი' : 'ეს ელემენტები'} უკვე ობიექტზეა: სტატუსს ობიექტი ცვლის.</p>}
-      {date > now && <p className="gw-note">ეს მომავალი დღეა: სტატუსი იცვლება მხოლოდ დღევანდელ დღემდე.</p>}
-      {date < now && canSay && <p className="gw-note">ცვლილება {formatKa(date)}-ის ჩანაწერს შეასწორებს; შეინახება, ვინ შეცვალა.</p>}
-      {s.draft && <p className="gw-note">ჯერ დაადასტურეთ ან გააუქმეთ ცვლილება (ზემოთ).</p>}
+      {one && x && <p className="gw-when">{whenLine(side, same, rec, x)}</p>}
+      {nextSt !== null && (
+        <button type="button" className="ui-btn ui-btn-primary gw-next" disabled={!!busy} onClick={() => set(nextSt)}>
+          {STATUS_NAMES[nextSt]} <ArrowRight size={16} />
+        </button>
+      )}
+      {(notShipped || onSiteAlready || date > now || s.draft) && (
+        <p className="gw-note">
+          {s.draft ? 'ჯერ დაადასტურეთ ან გააუქმეთ ცვლილება.' : date > now ? 'მომავალი დღეა: სტატუსი არ იცვლება.' : onSiteAlready ? 'უკვე ობიექტზეა: სტატუსს ობიექტი ცვლის.' : 'საწარმოს ჩანაწერით ჯერ არ გამოგზავნილა.'}
+        </p>
+      )}
       {one && isDefective(rec, date) && (
         <p className="gw-defect">
-          <AlertTriangle size={14} /> დეფექტურია: {formatKa(rec!.defect!.date)} · {who(rec!.defect!.who)}
+          <AlertTriangle size={14} /> დეფექტურია · {formatKa(rec!.defect!.date)} · {who(rec!.defect!.who)}
           {rec!.defect!.note ? ` · ${rec!.defect!.note}` : ''}
         </p>
       )}
-      {marks.length === 1 && <Drawing refId={p.ref} occ={(one ?? list[0]!).id} mark={marks[0]!} />}
-      <Documents p={p} ids={ids} date={date} can={canSay} />
-      <div className="gw-actions">
+      <CardTabs
+        drawing={marks.length === 1 && hasDrawing ? <Drawing refId={p.ref} occ={(one ?? list[0]!).id} mark={marks[0]!} bare /> : null}
+        files={<Documents p={p} ids={ids} date={date} can={canSay} bare />}
+        nFiles={one ? docsOn(rec, date).length : 0}
+        history={
+          one && x ? (
+            <dl className="gw-dates">
+              {(rec?.hist ?? []).map(([d, st]) => (
+                <div key={st}>
+                  <dt>{STATUS_NAMES[st]}</dt>
+                  <dd>{formatKa(d)}</dd>
+                </div>
+              ))}
+              {x.status < STATUS.cast && x.cast && (
+                <div className="is-plan">
+                  <dt>გეგმა: ჩამოსხმა</dt>
+                  <dd>{formatKa(x.cast)}</dd>
+                </div>
+              )}
+              {x.status < STATUS.onSite && x.onSite && (
+                <div className="is-plan">
+                  <dt>გეგმა: ობიექტზე</dt>
+                  <dd>{formatKa(x.onSite)}</dd>
+                </div>
+              )}
+              {x.status < STATUS.installed && x.install && (
+                <div className="is-plan">
+                  <dt>გეგმა: მონტაჟი</dt>
+                  <dd>{formatKa(x.install)}</dd>
+                </div>
+              )}
+              {x.status < STATUS.fixed && x.fix && (
+                <div className="is-plan">
+                  <dt>გეგმა: დამაგრება</dt>
+                  <dd>{formatKa(x.fix)}</dd>
+                </div>
+              )}
+              {rec?.fixes.map((f, k) => (
+                <div key={k} className="is-fix">
+                  <dt>გასწორდა</dt>
+                  <dd>
+                    {formatKa(f.date)}: {STATUS_NAMES[f.status]} · {who(f.who)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null
+        }
+      />
+      <div className="gw-actions gw-card-foot">
         <button type="button" className={clsx('ui-btn', allBad && 'is-on')} disabled={!canSay || !!busy} onClick={() => void useGrafik.getState().setDefect({ side, project: p.id, ids, on: !allBad, ...(date !== now ? { date } : {}) })}>
           <AlertTriangle size={14} /> {allBad ? 'დეფექტის მოხსნა' : 'დეფექტურად მონიშვნა'}
         </button>
@@ -850,6 +872,44 @@ function SelectionCard({ p, model, ep, date, now }: { p: GrafikProject; model: M
 const WHO: Record<string, string> = { factory: 'საწარმო', site: 'ობიექტი', owner: 'მფლობელი', planner: 'დამგეგმავი', vakho: 'ვახო', claude: 'Claude' };
 export const who = (w: string) => WHO[w] ?? w;
 
+/** The element's status with its day, and what comes next by the plan. */
+function whenLine(side: Side, st: number, rec: ElementRec | undefined, x: ElementPlan): string {
+  const at = rec?.hist.find((h) => h[1] === st)?.[0];
+  const now = st >= 0 ? `${STATUS_NAMES[st]}${at ? ` · ${formatKa(at)}` : ''}` : '';
+  const plan: [number, string | null][] =
+    side === 'factory'
+      ? [
+          [STATUS.cast, x.cast],
+          [STATUS.shipped, x.ship],
+        ]
+      : [
+          [STATUS.onSite, x.onSite],
+          [STATUS.installed, x.install],
+          [STATUS.fixed, x.fix],
+        ];
+  const next = plan.find(([k, d]) => k > st && d);
+  return next ? `${now}${now ? '   →   ' : ''}${STATUS_NAMES[next[0]]}: ${formatKa(next[1]!)}` : now;
+}
+
+/** The selected element's drawing, files and history: one at a time. */
+function CardTabs({ drawing, files, nFiles, history }: { drawing: ReactNode; files: ReactNode; nFiles: number; history: ReactNode }) {
+  const tabs = [drawing && (['drawing', 'ნახაზი'] as const), ['files', nFiles ? `ფაილები ${nFiles}` : 'ფაილები'] as const, history && (['history', 'ისტორია'] as const)].filter(Boolean) as (readonly [string, string])[];
+  const [on, setOn] = useState<string>('drawing');
+  const cur = tabs.some((t) => t[0] === on) ? on : tabs[0]![0];
+  return (
+    <div className="gw-ctabs">
+      <div className="gw-ctabs-bar" role="tablist">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={cur === id} className={clsx(cur === id && 'is-on')} onClick={() => setOn(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel">{cur === 'drawing' ? drawing : cur === 'files' ? files : history}</div>
+    </div>
+  );
+}
+
 const KINDS: { kind: DocKind; label: string }[] = [
   { kind: 'photo', label: 'ფოტო' },
   { kind: 'passport', label: 'პასპორტი' },
@@ -858,7 +918,7 @@ const KINDS: { kind: DocKind; label: string }[] = [
 const kindName = (k: DocKind) => KINDS.find((x) => x.kind === k)!.label;
 const fileUrl = (d: Pick<ElementDoc, 'file'>) => `api/company/grafik/files/${d.file}`;
 
-function Documents({ p, ids, date, can }: { p: GrafikProject; ids: string[]; date: string; can: boolean }) {
+function Documents({ p, ids, date, can, bare }: { p: GrafikProject; ids: string[]; date: string; can: boolean; bare?: boolean }) {
   const s = useGrafik((x) => x.state)!;
   const busy = useGrafik((x) => x.busy);
   const side = useGrafikUi((u) => sideOf(u));
@@ -871,8 +931,8 @@ function Documents({ p, ids, date, can }: { p: GrafikProject; ids: string[]; dat
     for (const file of [...(files ?? [])]) await useGrafik.getState().addDoc({ side, project: p.id, ids, kind, file, date });
   };
   return (
-    <div className="gw-docs">
-      <div className="gw-sect">დოკუმენტები</div>
+    <div className={clsx('gw-docs', bare && 'is-bare')}>
+      {!bare && <div className="gw-sect">დოკუმენტები</div>}
       {one ? (
         docs.length ? (
           docs.map((d) => (
@@ -900,7 +960,7 @@ function Documents({ p, ids, date, can }: { p: GrafikProject; ids: string[]; dat
             </div>
           ))
         ) : (
-          <p className="gk-muted">დოკუმენტი ჯერ არ არის.</p>
+          <p className="gk-muted">ფაილი ჯერ არ არის.</p>
         )
       ) : (
         <p className="gk-muted">
@@ -987,7 +1047,6 @@ function PlanCard({ p, model, ep, date, now, shownState }: { p: GrafikProject; m
           </div>
         ))}
       </div>
-      <p className="gw-note">{factory ? 'ტიპის სახელზე დაჭერით დარჩენილი ელემენტები მოინიშნება 3D-ში.' : 'მონტაჟის ტემპი სავარაუდოა, სანამ ობიექტიდან მონაცემები არ მოვა.'}</p>
     </section>
   );
 }
