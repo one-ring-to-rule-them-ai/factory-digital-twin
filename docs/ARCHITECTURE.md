@@ -42,6 +42,10 @@ their way, from their own numbers. The app is `GrafikView.tsx`: its top bar has 
 
 **The work screens** (`Work.tsx`, `Model3D.tsx`, `workspace.css`): the real 3D, drawn on demand, with today's list, the selected elements' card and the plan beside it. `Calendar.tsx` adds clicking and dragging blocks. The replay (`World3D.tsx`, `TimeBar.tsx`) follows the calendar's day.
 
+**The 3D's look** (`SiteScene.tsx`, `quality.ts`): a project's building stands on its site in a small world: a sky dome from blue to haze, grass, the gravel pad with its fence, cabins and gate, a road, tower cranes, trucks and trees in clumps (scenery only, never picked). No shadows: a frame of thin members threw thin jagged lines. The factory's replay uses the same grass, trees, trucks and light; each project's trucks wait in their own row, and a truck is drawn only on its trip under way. `quality()` picks how much the machine can afford from its graphics: a discrete card (or Apple's chips) gets shading in the corners (N8AO); built-in graphics the same scene without it (about 12 ms a frame on a laptop's AMD graphics); phones and software drawing simpler materials and fewer trees. `?quality=high|mid|low` forces one.
+
+**Claude's window** (`src/agent/`): the top bar's Claude button opens and closes a floating window over the work (full screen on a phone); it starts closed.
+
 (Projects · Factory, ⚙, Start over); the address follows the screen, so a link opens it: `?view=factory-all`, `?view=sites`, `?view=map`, `?site=nikora&side=site`, `?site=nikora&view=order`.
 
 ```
