@@ -9,6 +9,7 @@ import { createRng } from '@/lib/rng';
 import { mat } from '@/scene/materials';
 import { Box } from '@/scene/primitives';
 import { SiteCamp, type Area } from './Scenery';
+import { quality } from './quality';
 
 /** The haze at the horizon: the fog and the sky's bottom are this colour, so the ground fades into it. */
 export const SKY = '#d3e2ea';
@@ -71,7 +72,7 @@ function TowerCrane({ at, height, yaw, jib }: { at: [number, number]; height: nu
 const leafGeo = new THREE.IcosahedronGeometry(1, 1);
 const tierGeo = new THREE.ConeGeometry(1, 1.3, 9);
 const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1, 7).translate(0, 0.5, 0);
-const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+const leafMat = quality() === 'low' ? new THREE.MeshLambertMaterial({ flatShading: true }) : new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#7b5a3e', roughness: 1 });
 const GREENS = ['#7fa35a', '#6e9550', '#8cad62', '#5f8a4a', '#94b56b'];
 const PINES = ['#4f7a4a', '#466f43', '#5a8552'];
@@ -242,7 +243,7 @@ export default function SiteScene({ x0, x1, z0, z1, height }: { x0: number; x1: 
       <Truck p={[gate[0], pad.z1 + 22]} yaw={Math.PI} />
       <TowerCrane at={[x0 + w * 0.3, z1 + 12]} height={craneH} yaw={Math.PI / 2 + 0.5} jib={Math.min(60, l * 0.9)} />
       {w > 120 && <TowerCrane at={[x0 + w * 0.75, z0 - 12]} height={craneH + 4} yaw={-Math.PI / 2 - 0.4} jib={Math.min(60, l * 0.9)} />}
-      <Trees area={pad} keepOut={keepRoads} band={80} count={Math.round((w + l) / 2.2)} seed={5} />
+      <Trees area={pad} keepOut={keepRoads} band={80} count={Math.round((w + l) / (quality() === 'low' ? 4.5 : 2.2))} seed={5} />
     </group>
   );
 }

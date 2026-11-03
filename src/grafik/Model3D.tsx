@@ -3,7 +3,7 @@
  * click an element to select it. What the plant does not make (steel, walls cast in place) stands
  * in grey for context. Draws only when something changes, so a phone stays cool.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, N8AO } from '@react-three/postprocessing';
@@ -13,6 +13,7 @@ import { loftGeometry } from '@/scene/loft';
 import type { ProjectData } from '@/data/projectData';
 import type { Element, ElementIndex } from './elements';
 import SiteScene, { SKY, SkyDome } from './SiteScene';
+import { quality } from './quality';
 
 /** Colours by status, as the factory and the site read them. */
 export const STATUS_COLOR = { planned: '#7b8088', mold: '#e0a526', cast: '#3f9a5e', shipped: '#3f7fd0', onSite: '#e0a526', installed: '#3f9a5e', fixed: '#1c5c38', defect: '#d3362b', selected: '#7a3cff', selectedBad: '#c2185b' };
@@ -28,7 +29,8 @@ export interface Paint {
 /** The design's z-up metres into the scene's y-up. */
 const P = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
 // Solid concrete, as in Buildable: what is not there yet is pale, not see-through.
-const solidMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, flatShading: true });
+const LOW = quality() === 'low';
+const solidMat = LOW ? new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }) : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, flatShading: true });
 const contextMat = new THREE.MeshStandardMaterial({ color: '#c3c7cc', roughness: 0.9, metalness: 0, flatShading: true, transparent: true, opacity: 0.45, depthWrite: false });
 const tmp = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
@@ -79,6 +81,7 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
   const solids = useRef<(THREE.InstancedMesh | null)[]>([]);
   const contexts = useRef<(THREE.InstancedMesh | null)[]>([]);
   const lists = useRef<{ solid: Element[]; ghost: Element[] }[]>([]);
+  const standing = useRef('');
   useEffect(() => {
     built.elements.forEach((of, j) => {
       const sm = solids.current[j];
@@ -98,8 +101,12 @@ function Building({ built, paint, onPick }: { built: Built; paint: (e: Element) 
       sm.instanceMatrix.needsUpdate = true;
       if (sm.instanceColor) sm.instanceColor.needsUpdate = true;
     });
-    // Shadows are drawn once and again only when what stands changes, never while the view moves.
-    gl.shadowMap.needsUpdate = true;
+    // Shadows are drawn again only when what stands changes (a filter), never for a colour or the view.
+    const stands = lists.current.map((r) => r?.solid.length ?? 0).join(',') + '|' + lists.current.map((r) => r?.solid[0]?.id ?? '').join(',');
+    if (stands !== standing.current) {
+      standing.current = stands;
+      gl.shadowMap.needsUpdate = true;
+    }
     invalidate();
   }, [built, paint, invalidate]);
   useEffect(() => {
@@ -161,7 +168,7 @@ function Sun({ built }: { built: Built }) {
     c.near = 1;
     c.far = built.size * 3.5;
     c.updateProjectionMatrix();
-    l.shadow.mapSize.set(2048, 2048);
+    l.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
     l.shadow.bias = -0.0004;
     l.shadow.normalBias = 0.04;
     l.shadow.radius = 3;
@@ -177,7 +184,7 @@ interface Fly {
   to: 'selection' | 'home';
 }
 
-function Camera({ built, fly, focus, resetKey, onMove }: { built: Built; fly: Fly; focus: () => THREE.Vector3[]; resetKey: string; onMove: (moving: boolean) => void }) {
+function Camera({ built, fly, focus, resetKey }: { built: Built; fly: Fly; focus: () => THREE.Vector3[]; resetKey: string }) {
   const { camera, invalidate } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
   const motion = useRef<{ t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3 } | null>(null);
@@ -232,7 +239,7 @@ function Camera({ built, fly, focus, resetKey, onMove }: { built: Built; fly: Fl
     if (k < 1) invalidate();
     else motion.current = null;
   });
-  return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.495} minDistance={3} maxDistance={built.size * 4} onStart={() => ((motion.current = null), onMove(true))} onEnd={() => onMove(false)} />;
+  return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI * 0.495} minDistance={3} maxDistance={built.size * 4} onStart={() => (motion.current = null)} />;
 }
 
 /** Keeps the camera at hand: a click that just misses a thin element still picks the nearest one. */
@@ -244,10 +251,8 @@ function Eye({ to }: { to: React.MutableRefObject<{ camera: THREE.Camera; size: 
 
 export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selected }: { data: ProjectData; idx: ElementIndex; paint: (e: Element) => Paint; onPick: (id: string, add: boolean) => void; onMiss: () => void; fly: Fly; selected: ReadonlySet<string> }) {
   const built = useMemo(() => build(data, idx), [data, idx]);
-  // Phones get the plain light: shadows and shading in the corners cost too much there.
-  const rich = useMemo(() => !window.matchMedia('(pointer: coarse)').matches, []);
-  // While the view moves, the shading in the corners waits: it comes back when the hand stops.
-  const [moving, setMoving] = useState(false);
+  // Strong graphics get the shading in the corners too; it stays on, so nothing pops when the view stops.
+  const rich = !LOW;
   const live = useRef(selected);
   live.current = selected;
   const eye = useRef<{ camera: THREE.Camera; size: { width: number; height: number } } | null>(null);
@@ -284,7 +289,7 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
     return [new THREE.Vector3(c[0], c[2], -c[1])];
   });
   return (
-    <Canvas shadows frameloop="demand" dpr={[1, 1.5]} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
+    <Canvas shadows={LOW ? 'basic' : 'percentage'} frameloop="demand" dpr={LOW ? 1 : [1, 1.5]} gl={{ antialias: !rich, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 1, far: 4000, position: [100, 100, 100] }} onPointerMissed={(e) => {
         if (e.type !== 'click') return;
         const near = nearest(e as MouseEvent);
         if (near) onPick(near, (e as MouseEvent).shiftKey || (e as MouseEvent).ctrlKey || (e as MouseEvent).metaKey);
@@ -299,9 +304,9 @@ export default function Model3D({ data, idx, paint, onPick, onMiss, fly, selecte
       <directionalLight position={[180, 90, -140]} intensity={0.35} color="#cfe0ff" />
       <SiteScene x0={data.bounds[0]} x1={data.bounds[3]} z0={-data.bounds[4]} z1={-data.bounds[1]} height={data.bounds[5]} />
       <Building built={built} paint={paint} onPick={onPick} />
-      <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} onMove={setMoving} />
+      <Camera built={built} fly={fly} focus={focus} resetKey={data.slug} />
       {rich && (
-        <EffectComposer enabled={!moving} multisampling={2} enableNormalPass={false}>
+        <EffectComposer multisampling={2} enableNormalPass={false}>
           <N8AO aoRadius={2.5} distanceFalloff={0.6} intensity={2.2} quality="performance" halfRes />
         </EffectComposer>
       )}
