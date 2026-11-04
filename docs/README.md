@@ -10,6 +10,7 @@ What we hold, what each thing is and where to start. It is for the team: it hold
 | Running the app, the test site | [../README.md](../README.md) |
 | How the code is put together, how to test | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | How to build the agent | [agent-architecture.md](agent-architecture.md) |
+| What to learn from Palantir, and where we stand next to other construction software | [research/palantir/](research/palantir/README.md) |
 | How Elcrete works, in their own words | The transcript, the questionnaire, the idea document (below) |
 
 ## Our documents
@@ -20,6 +21,7 @@ What we hold, what each thing is and where to start. It is for the team: it hold
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, server, doors, screens, deploy, test | Describes today's app (Pourline), the `?factory` screen is not written yet |
 | [agent-architecture.md](agent-architecture.md) | General template: the agent is Claude Code, the app is its environment | The "for this app" part and the 6 questions to decide at the end are not filled in yet |
 | [../README.md](../README.md) | Running, the test site, working on the server | In force. `?factory` is not written yet |
+| [research/palantir/](research/palantir/README.md) | Research, 4 November: Palantir's design, sales and failures, construction software, and how Construction OS compares | Research. Suggestions, nothing decided |
 | [screenshots/work/](screenshots/work) | The work screens at laptop, tablet and phone sizes | Created by `scripts/e2e-work.mjs` |
 | [screenshots/grafik/](screenshots/grafik) | The app's screens. `m-*` for the phone | Created automatically by the old run, since removed |
 
