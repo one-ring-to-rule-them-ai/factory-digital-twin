@@ -34,10 +34,21 @@ Where the numbers come from: the last column shows where the code uses them.
 | `files/buldable გეგმა გრაფიკის…docx` | The factory side's wishes, 14 points and 5 stages, 19 October | A planner like Microsoft Project with 3D. AI proposes, calculation checks, a person approves | No |
 | `files/ჩასხმები.xlsx` | Fact: what was cast, by mark and day. Sheet2's numbers are unknown | The biggest real data | `grafik-journal`, `realPlant.ts` |
 | `files/KMC გეგმა გრაფიკი…xlsx` | The mold calendar, by day, colour = project | KMC's paces | `realPlant.ts` |
-| `files/Copy of გაერთიანებული…xlsx` | Start and finish by project and type: Movie Studio, KMC, TLC and others | Another version of the dates | Not directly |
+| `files/Copy of გაერთიანებული…xlsx` | The casting schedule, 16 October: start and finish by project and type, for Movie Studio (twice), KMC and TLC | The plan only, no counts and no fact. See below | Not directly |
 | `files/ობიექტის ყოველდღიური რეპორტი.xlsx` | The site's daily report, January to July 2026: 498 rows of labour and machinery, by project code (ELCR94, 60, 82, 73, 69), 151,085 ₾. Its status column is empty. **Holds workers' names and pay** | After installing come welding, hook cutting and grout, which is why there is a Fixed status; a defective purlin went back to the factory on 17 July; real site pace (8–13 columns, 48–92 purlins on the days recorded); stops and why. Which projects the codes are is not known yet | Statuses only |
-| `files/2025 chamosaskhmeli…xlsx` | Quantities by project and type | gamarjveba is the same as KMC | Not directly |
+| `files/2025 chamosaskhmeli…xlsx` | What is in production, 9 October, by Nikoloz Kakauridze: counts by project and type for Ponichala I and II, gamarjveba, TLC, Zoomer, Maxim | gamarjveba is the same as KMC. No dates. See below | Not directly |
 | `files/საწარმო • 3D განლაგება.html` | The hall's plan with dimensions, built by them | The molds' places | `src/data/realHall.ts` |
+
+### How they keep the plan today
+
+From the two spreadsheets above, the plan is made and kept by hand in two separate files:
+
+- **One counts, the other dates.** The counts file has how many of each type a project needs (for example 2,433 purlins in all). The schedule has a start and a finish per type and project. The only projects in both are KMC (gamarjveba) and TLC, so for the rest the counts cannot be put against the dates.
+- **By type, not by element.** No marks, no daily quantities, nothing on what was actually cast. That is in `ჩასხმები.xlsx`, a third file.
+- **One project after another.** Each project's dates start about where the one before ends: Movie Studio from 17 September, KMC from 8 October, TLC until 9 January 2027.
+- **Small errors of typing by hand.** Movie Studio spelled two ways (კინოსტიდია, კინოსტუდია); one date written as text (30/09/2026); columns counted by size (50×50 to 70×60) in one file and as one type in the other; sockets have dates but no counts.
+
+What it means for us: the counts come from Buildable and the fact from the factory's daily marks, so one plan replaces both files.
 
 ### Transcript: caution
 
