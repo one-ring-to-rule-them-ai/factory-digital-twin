@@ -48,6 +48,8 @@ From the two spreadsheets above, the plan is made and kept by hand in two separa
 - **One project after another.** Each project's dates start about where the one before ends: Movie Studio from 17 September, KMC from 8 October, TLC until 9 January 2027.
 - **Small errors of typing by hand.** Movie Studio spelled two ways (კინოსტიდია, კინოსტუდია); one date written as text (30/09/2026); columns counted by size (50×50 to 70×60) in one file and as one type in the other; sockets have dates but no counts.
 
+**Current projects (an employee, 4 November):** Ponichala, TLC, Zoomer, Maxima, KMC. These are the counts file's projects (gamarjveba is KMC; Ponichala is counted in two parts), so the counts file is the current list. Movie Studio, in the schedule, is not among them: most likely finished.
+
 What it means for us: the counts come from Buildable and the fact from the factory's daily marks, so one plan replaces both files.
 
 ### Transcript: caution
