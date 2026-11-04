@@ -36,7 +36,7 @@ import {
   type NewGrafikEvent,
   type ProjectInput,
 } from '@/grafik/model';
-import type { CompanyStore } from '../company/store';
+import type { CompanyStore, Role, User } from '../company/store';
 import { readSheets } from './sheet';
 import { readJournal } from './journal';
 import { readQueue } from './queue';
@@ -367,11 +367,41 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
 };
 
 const WHO = ['owner', 'planner', 'vakho', 'factory', 'site'];
-const whoOf = (b: { who?: unknown }) => (WHO.includes(b.who as string) ? (b.who as string) : 'owner');
+const whoFrom = (b: { who?: unknown }) => (WHO.includes(b.who as string) ? (b.who as string) : 'owner');
+const ROLE_WHO: Record<Role, string> = { factory: 'factory', site: 'site', ceo: 'owner' };
+
+/** What a person may change: their own side's work, on their own projects. The owner may change anything. */
+const canProject = (u: User, project: string) => u.role !== 'site' || !u.projects.length || u.projects.includes(project);
+const deny = (why = 'ეს თქვენი სამუშაო არ არის') => new GrafikError(403, why);
+function mayDo(u: User | null, ...roles: Role[]) {
+  if (u && u.role !== 'ceo' && !roles.includes(u.role)) throw deny();
+}
+function mayChange(u: User | null, side: 'factory' | 'site' | null, project: string | null) {
+  if (!u) return;
+  if (project && !canProject(u, project)) throw deny('ეს პროექტი თქვენი არ არის');
+  if (side && u.role !== 'ceo' && u.role !== side) throw deny();
+}
+const SITE_ONLY = new Set<string>(['grafik.project', 'grafik.removed', 'grafik.due', 'grafik.sequence', 'grafik.siteDay', 'grafik.siteNext']);
+const FACTORY_ONLY = new Set<string>(['grafik.plant', 'grafik.journal', 'grafik.day', 'grafik.extra', 'grafik.extraRemoved', 'grafik.yardDay', 'grafik.next', 'grafik.first']);
+function mayAdd(u: User | null, events: NewGrafikEvent[]) {
+  if (!u) return;
+  for (const e of events) {
+    const d = e.data as { project?: unknown; side?: unknown; step?: unknown; id?: unknown };
+    const project = e.type === 'grafik.project' ? null : typeof d.project === 'string' ? d.project : null;
+    mayChange(u, d.side === 'site' || d.side === 'factory' ? d.side : null, project);
+    if (u.role === 'ceo') continue;
+    if (e.type === 'grafik.started' || e.type === 'grafik.setup') throw deny();
+    if (u.role === 'factory' && SITE_ONLY.has(e.type)) throw deny();
+    if (u.role === 'site' && FACTORY_ONLY.has(e.type)) throw deny();
+    if (e.type === 'grafik.planStep') mayChange(u, d.step === 'replied' ? 'factory' : 'site', null);
+  }
+}
 
 /** Handles /api/company/grafik*; false for other paths. */
-export async function handleGrafik(store: CompanyStore, req: http.IncomingMessage, res: http.ServerResponse, path: string, url: URL): Promise<boolean> {
+export async function handleGrafik(store: CompanyStore, req: http.IncomingMessage, res: http.ServerResponse, path: string, url: URL, user: User | null = null): Promise<boolean> {
   if (!path.startsWith('/grafik')) return false;
+  // A signed-in person's role says who they are, whatever the page sends.
+  const whoOf = (b: { who?: unknown }) => (user ? ROLE_WHO[user.role] : whoFrom(b));
   try {
     const route = `${req.method} ${path.replace(/^\/grafik\/buildable\/[\w-]+$/, '/grafik/buildable/:id').replace(/^\/grafik\/files\/[\w-]+$/, '/grafik/files/:id').replace(/^\/grafik\/drawing\/[\w-]+\/[\w-]+$/, '/grafik/drawing/:ref/:occ')}`;
     switch (route) {
@@ -386,7 +416,14 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         const b = await readJson(req, 4_000_000);
         if (!Array.isArray(b.events) || !b.events.length) throw new GrafikError(400, 'No events');
         const before = store.grafik().lastEventId;
-        const state = addGrafik(store, b.events.map(checkGrafikEvent), whoOf(b));
+        const events = b.events.map(checkGrafikEvent);
+        mayAdd(user, events);
+        const state = addGrafik(store, events, whoOf(b));
+        // A site manager who adds a project gets it as theirs.
+        if (user?.role === 'site' && user.projects.length) {
+          const mine = events.flatMap((e) => (e.type === 'grafik.project' ? [(e.data as { id: string }).id] : [])).filter((id) => !user.projects.includes(id));
+          if (mine.length) store.saveUser({ ...user, projects: [...user.projects, ...mine] });
+        }
         const ids: number[] = [];
         for (let id = Math.max(before, state.started?.eventId ?? 0) + 1; id <= state.lastEventId; id++) ids.push(id);
         json(res, 200, { state, added: ids });
@@ -402,22 +439,26 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
       }
       case 'POST /grafik/elements': {
         const b = await readJson(req, 400_000);
+        mayChange(user, b.side === 'site' ? 'site' : 'factory', String(b.project ?? ''));
         json(res, 200, setElements(store, { side: b.side === 'site' ? 'site' : 'factory', project: String(b.project ?? ''), ids: Array.isArray(b.ids) ? b.ids.map(String) : [], status: Number(b.status), ...(typeof b.date === 'string' ? { date: b.date } : {}) }, whoOf(b)));
         return true;
       }
       case 'POST /grafik/defect': {
         const b = await readJson(req, 400_000);
+        mayChange(user, null, String(b.project ?? ''));
         json(res, 200, setDefect(store, { project: String(b.project ?? ''), ids: Array.isArray(b.ids) ? b.ids.map(String) : [], on: b.on !== false, ...(typeof b.date === 'string' ? { date: b.date } : {}), ...(typeof b.note === 'string' ? { note: b.note.slice(0, 300) } : {}) }, whoOf(b)));
         return true;
       }
       case 'POST /grafik/close': {
         const b = await readJson(req, 400_000);
+        mayChange(user, b.side === 'site' ? 'site' : 'factory', b.side === 'site' ? String(b.project ?? '') : null);
         const items = Array.isArray(b.items) ? (b.items as never[]) : [];
         json(res, 200, b.side === 'site' ? closeSiteDay(store, String(b.project ?? ''), items, whoOf(b)) : closeFactoryDay(store, items, whoOf(b), undefined, Array.isArray(b.added) ? (b.added as DayItem[]) : []));
         return true;
       }
       case 'POST /grafik/ship': {
         const b = await readJson(req, 10_000);
+        mayChange(user, 'factory', String(b.project ?? ''));
         json(res, 200, shipElements(store, String(b.project ?? ''), String(b.type ?? '') as TypeId, Number(b.n), whoOf(b)));
         return true;
       }
@@ -444,16 +485,23 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
       }
       case 'POST /grafik/undo': {
         const b = await readJson(req, 100_000);
+        // Each person takes back their own changes; the owner anyone's.
+        if (user && user.role !== 'ceo') {
+          const ids = new Set(Array.isArray(b.ids) ? b.ids.map(Number) : []);
+          if (!ids.size || store.grafikEvents().some((e) => ids.has(e.id) && e.by !== user.name)) throw deny('სხვისი ცვლილების გაუქმება მხოლოდ ხელმძღვანელობას შეუძლია');
+        }
         json(res, 200, undoEvents(store, Array.isArray(b.ids) ? b.ids.map(Number) : null, whoOf(b)));
         return true;
       }
       case 'POST /grafik/draft': {
         const b = await readJson(req, 4_000_000);
         if (!Array.isArray(b.events) || !b.events.length) throw new GrafikError(400, 'No events');
+        mayAdd(user, b.events.map(checkGrafikEvent));
         json(res, 200, openDraft(store, { note: String(b.note ?? '').slice(0, 300), events: b.events.map(checkGrafikEvent), ...(typeof b.why === 'string' ? { why: b.why.slice(0, 500) } : {}) }, whoOf(b)));
         return true;
       }
       case 'POST /grafik/start': {
+        mayDo(user);
         const b = await readJson(req, 10_000);
         const mode: GrafikMode = b.mode === 'today' ? 'today' : 'zero';
         const date = typeof b.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : isoToday();
@@ -461,6 +509,7 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         return true;
       }
       case 'POST /grafik/import': {
+        mayDo(user, 'factory');
         const b = await readJson(req, 12_000_000);
         json(res, 200, await importFile(store, b, whoOf(b)));
         return true;
@@ -481,6 +530,7 @@ export async function handleGrafik(store: CompanyStore, req: http.IncomingMessag
         return true;
       }
       case 'POST /grafik/links': {
+        mayDo(user, 'site');
         const b = z.object({ url: z.string().max(500), ref: z.string().max(60).optional(), who: z.string().optional() }).parse(await readJson(req, 10_000));
         const l = await addLink(store, b.url, whoOf(b), b.ref);
         json(res, 200, { ref: l.ref, name: l.name, rev: l.rev, at: l.at, who: l.who, studio: studioUrl(l) });

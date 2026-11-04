@@ -77,6 +77,7 @@ export interface ElementDoc {
   /** The day it belongs to. */
   date: string;
   who: string;
+  by?: string;
 }
 
 /** A past day corrected: what it now says, who said so and when. */
@@ -222,8 +223,9 @@ export interface PlanChange {
   needBy?: string | null;
   whole?: boolean;
   who: string;
+  by?: string;
   at: string;
-  accepted?: { who: string; at: string };
+  accepted?: { who: string; at: string; by?: string };
 }
 
 export interface DayReport {
@@ -235,6 +237,7 @@ export interface DayReport {
   note?: string;
   crew?: string;
   who: string;
+  by?: string;
   at: string;
 }
 
@@ -317,6 +320,7 @@ export interface GrafikEvent<T extends GrafikEventType = GrafikEventType> {
   type: T;
   data: GrafikEventData[T];
   who: string;
+  by?: string;
   why?: string;
 }
 
@@ -543,7 +547,7 @@ const reducers: Reducer = {
   'grafik.priority': (s, e) => ({ ...s, priority: [...e.data.order] }),
   'grafik.elements': applyElements,
   'grafik.defect': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, defect: e.data.on ? (r.defect ?? { date: e.data.date, who: e.who, ...(e.data.note ? { note: e.data.note } : {}) }) : null })),
-  'grafik.doc': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, docs: [...r.docs, { ...e.data.doc, who: e.who }] })),
+  'grafik.doc': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, docs: [...r.docs, { ...e.data.doc, who: e.who, ...(e.by ? { by: e.by } : {}) }] })),
   'grafik.docRemoved': (s, e) => withRecs(s, e.data.project, e.data.ids, (r) => ({ ...r, docs: r.docs.filter((d) => d.file !== e.data.file) })),
   'grafik.move': (s, e) => ({ ...s, moves: { ...s.moves, [e.data.side]: moveKeyed(s.moves[e.data.side], e.data.project, e.data.type, e.data.start) } }),
   'grafik.first': (s, e) => ({ ...s, first: { ...s.first, [e.data.type]: [e.data.project, ...(s.first[e.data.type] ?? []).filter((p) => p !== e.data.project)] } }),
@@ -565,9 +569,9 @@ const reducers: Reducer = {
     return { ...s, planDates: { ...s.planDates, [e.data.side]: { ...s.planDates[e.data.side], [e.data.project]: of } } };
   },
   'grafik.planStep': (s, e) => ({ ...s, planSteps: { ...s.planSteps, [e.data.project]: e.data.step } }),
-  'grafik.planChange': (s, e) => ({ ...s, planChanges: [...s.planChanges, { ...e.data, who: e.who, at: e.at }] }),
-  'grafik.planAnswer': (s, e) => ({ ...s, planChanges: s.planChanges.map((c) => (c.id === e.data.id ? { ...c, accepted: { who: e.who, at: e.at } } : c)) }),
-  'grafik.report': (s, e) => ({ ...s, reports: [...s.reports.filter((r) => !(r.project === e.data.project && r.side === e.data.side && r.date === e.data.date)), { ...e.data, who: e.who, at: e.at }] }),
+  'grafik.planChange': (s, e) => ({ ...s, planChanges: [...s.planChanges, { ...e.data, who: e.who, at: e.at, ...(e.by ? { by: e.by } : {}) }] }),
+  'grafik.planAnswer': (s, e) => ({ ...s, planChanges: s.planChanges.map((c) => (c.id === e.data.id ? { ...c, accepted: { who: e.who, at: e.at, ...(e.by ? { by: e.by } : {}) } } : c)) }),
+  'grafik.report': (s, e) => ({ ...s, reports: [...s.reports.filter((r) => !(r.project === e.data.project && r.side === e.data.side && r.date === e.data.date)), { ...e.data, who: e.who, at: e.at, ...(e.by ? { by: e.by } : {}) }] }),
   'grafik.draft': (s, e) => {
     const why = e.data.why ?? s.draft?.why;
     return { ...s, draft: { by: s.draft?.by ?? e.who, at: s.draft?.at ?? e.at, notes: [...(s.draft?.notes ?? []), e.data.note], events: [...(s.draft?.events ?? []), ...e.data.events], ...(why ? { why } : {}) } };

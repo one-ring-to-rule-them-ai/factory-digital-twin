@@ -4,10 +4,12 @@
  * then each marks the day's work. Everything is saved as events; nothing lives only in the browser.
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
-import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Loader2, Maximize, Send, Sparkles, Truck, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Loader2, LogOut, Maximize, Send, Sparkles, Truck, Undo2, Users, X } from 'lucide-react';
 import type { TypeId } from '@/data/realPlant';
 import { typeName } from '@/data/realPlant';
 import { useAgent } from '@/agent/useAgent';
+import { ROLE_NAME, useMe } from '@/auth/useMe';
+import People from '@/auth/People';
 import { addDays, daysBetween, nextWorkday } from '@/plan/daily';
 import Model3D, { type Paint } from '@/grafik/Model3D';
 import { siteToday, STATUS, type Element } from '@/grafik/elements';
@@ -61,7 +63,8 @@ const ROLE_HOME: Record<Role, Key> = { factory: 'cast', site: 'install', ceo: 'p
 
 function readUrl() {
   const q = new URLSearchParams(window.location.search);
-  const as = q.get('as');
+  // The signed-in person's role; ?as= only before anyone is made.
+  const as = useMe.getState().me?.role ?? q.get('as');
   const role: Role | null = as === 'factory' || as === 'site' || as === 'ceo' ? as : null;
   let key = STEPS.find((x) => x.key === q.get('step'))?.key;
   if (role && (!key || !ROLE_STEPS[role].includes(key))) key = ROLE_HOME[role];
@@ -91,7 +94,8 @@ function Flow({ s }: { s: GrafikState }) {
   const [many, setMany] = useState(false);
   const [fly, setFly] = useState({ seq: 0, to: 'home' as 'home' | 'selection' });
   const [res, setRes] = useState<{ list: Element[]; whole: boolean } | null>(null);
-  const [reportSide, setReportSide] = useState<Side>('site');
+  // On the plant's link, its report is the plant's.
+  const [reportSide, setReportSide] = useState<Side>(() => (readUrl().role === 'factory' ? 'factory' : 'site'));
   const [projectSide, setProjectSide] = useState<Side>('site');
   const [pourOpen, setPourOpen] = useState(false);
   const key: Key = STEPS[step]!.key;
@@ -103,8 +107,16 @@ function Flow({ s }: { s: GrafikState }) {
     return () => window.clearTimeout(t);
   }, [toast?.seq]);
 
-  const projects = useMemo(() => (s?.projects ?? []).filter((p) => p.ref), [s]);
+  const me = useMe((x) => x.me);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const allProjects = useMemo(() => (s?.projects ?? []).filter((p) => p.ref), [s]);
+  // A site manager sees their own projects; the plant and the owner see all.
+  const projects = useMemo(() => (me?.role === 'site' && me.projects.length ? allProjects.filter((p) => me.projects.includes(p.id)) : allProjects), [allProjects, me]);
   const p: GrafikProject | undefined = projects.find((x) => x.id === projectId) ?? projects[0];
+  // With no project yet, the site starts by adding one.
+  useEffect(() => {
+    if (!projects.length && key !== 'import' && shown(0)) setStep(0);
+  }, [projects.length]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     q.set('flow', '');
@@ -345,6 +357,7 @@ function Flow({ s }: { s: GrafikState }) {
             {isView && <button type="button" className="dtoday" onClick={() => { setViewDay(null); closeAll(); home(); }}>დღეს</button>}
             <button type="button" className="icon" aria-label="მთელი შენობა" title="მთელი შენობა" onClick={home}><Maximize size={16} /></button>
             <button type="button" className={`ask${chat ? ' on' : ''}`} onClick={() => useAgent.getState().setOpen(!chat)}><Sparkles size={15} />Claude</button>
+            {me && <MeMenu name={me.name} role={ROLE_NAME[me.role]} canPeople={me.role === 'ceo'} onPeople={() => setPeopleOpen(true)} />}
           </div>
         </header>
 
@@ -357,7 +370,7 @@ function Flow({ s }: { s: GrafikState }) {
             <>
               {!(key === 'import') && <div className="who">{role === 'ceo' ? 'ხელმძღვანელობა' : WHO[side]} · {STEPS[step]!.title}</div>}
               {key === 'import' && s && <ImportStep s={s} onDone={(id) => { setProjectId(id); go(1); }} />}
-              {key !== 'import' && !p && <p className="lead">ჯერ დაამატეთ პროექტი.</p>}
+              {key !== 'import' && !p && <p className="lead">{shown(0) ? 'ჯერ დაამატეთ პროექტი.' : 'ჯერ პროექტი არ არის. მას ობიექტის მენეჯერი დაამატებს.'}</p>}
               {key === 'assembly' && f && s && p && <AssemblyPanel f={f} s={s} p={p} planStep={planStep} onSend={() => { void store.add([{ type: 'grafik.planStep', data: { project: p.id, step: 'sent' } }], 'ინახება', 'გეგმა საწარმოს გაეგზავნა'); go(2); }} />}
               {key === 'factory' && f && s && p && <FactoryPanel f={f} s={s} p={p} planStep={planStep} onReply={() => { void store.add([{ type: 'grafik.planStep', data: { project: p.id, step: 'replied' } }], 'ინახება', 'პასუხი გაიგზავნა'); go(3); }} />}
               {key === 'agree' && f && s && p && <AgreePanel f={f} s={s} p={p} planStep={planStep} onAgree={(pairs) => { const ev: NewGrafikEvent[] = []; if (pairs.length) ev.push(planEvent('site', groupsByDate(pairs))); ev.push({ type: 'grafik.planStep', data: { project: p.id, step: 'agreed' } }); void store.add(ev, 'ინახება', 'გეგმა შეთანხმდა'); go(4); }} onPriority={() => void store.add([{ type: 'grafik.priority', data: { order: [p.id, ...s.projects.filter((x) => x.id !== p.id).map((x) => x.id)] } }], 'ინახება', `${p.name} პირველია ჩამოსხმის რიგში`)} />}
@@ -376,6 +389,7 @@ function Flow({ s }: { s: GrafikState }) {
         {!isView && !res && key === 'agree' && f && s && p && <Gantt s={s} f={f} p={p} onOpen={(k) => (f.zones[k]!.length ? select(f.zones[k]!) : setPourOpen(true))} sel={sel} />}
         {!isView && !res && key === 'factory' && f && s && p && <Heat s={s} f={f} p={p} onCell={(t, w) => select(f.list.filter((e) => e.type === t && (() => { const d = f.cast(e); return d && mondayOf(d) === w; })()))} onType={(t) => select(f.list.filter((e) => e.type === t))} />}
 
+        {peopleOpen && <People projects={(s?.projects ?? []).map((x) => ({ id: x.id, name: x.name }))} onClose={() => setPeopleOpen(false)} />}
         {pourOpen && s && p && <PourPop s={s} p={p} onClose={() => setPourOpen(false)} />}
         {many && <div className="boxhint">დააჭირეთ სხვა ელემენტებს 3D-ში</div>}
         {selected.length > 0 && key !== 'import' && f && s && p && (
@@ -389,6 +403,22 @@ function Flow({ s }: { s: GrafikState }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function MeMenu({ name, role, canPeople, onPeople }: { name: string; role: string; canPeople: boolean; onPeople: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="memenu">
+      <button type="button" className="ask" aria-expanded={open} onClick={() => setOpen(!open)}><span className="avatar">{name.slice(0, 1)}</span><span className="mename">{name}</span></button>
+      {open && (
+        <div className="menu" role="menu">
+          <div className="mhead"><b>{name}</b><small>{role}</small></div>
+          {canPeople && <button type="button" role="menuitem" onClick={() => { setOpen(false); onPeople(); }}><Users size={15} />ხალხი</button>}
+          <button type="button" role="menuitem" onClick={() => void useMe.getState().logout()}><LogOut size={15} />გასვლა</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -535,10 +565,10 @@ function Feed({ changes, me, onAccept }: { changes: PlanChange[]; me: Side | 'ce
       {[...changes].reverse().slice(0, 12).map((c) => (
         <div key={c.id} className="chg">
           <b>{c.whole ? 'მთელი დღე: ' : ''}{c.what || 'ელემენტები'}</b>
-          <small>{when(c.from)} → {when(c.to)} · {c.reason} · {WHO[c.side]}</small>
+          <small>{when(c.from)} → {when(c.to)} · {c.reason} · {c.by ?? WHO[c.side]}</small>
           {c.note && <p>{c.note}</p>}
           {!!c.late && !c.accepted && (c.side === me || !onAccept ? <em className="chip late">ველოდებით პასუხს</em> : <><p className="warnline">ობიექტს {c.late} ელემენტი სჭირდება {when(c.needBy ?? null)}-მდე.</p><button type="button" className="primary sm" onClick={() => onAccept?.(c)}>ახალი თარიღების მიღება</button></>)}
-          {c.accepted && <em className="chip fine2">მიღებულია</em>}
+          {c.accepted && <em className="chip fine2">მიღებულია{c.accepted.by ? `: ${c.accepted.by}` : ''}</em>}
         </div>
       ))}
     </div>
@@ -629,7 +659,7 @@ function Dashboard({ f, s, p, Tf, Ts, changes, onSelect }: { f: FlowData; s: Gra
       <SideProgress f={f} side="factory" Tf={Tf} Ts={Ts} onSelect={onSelect} />
       <SideProgress f={f} side="site" Tf={Tf} Ts={Ts} onSelect={onSelect} />
       <Feed changes={changes} me="ceo" />
-      {(['factory', 'site'] as const).map((sd) => { const r = last(sd); return r ? <div key={sd} className="rep sidep"><h3>{WHO[sd]}: ბოლო ანგარიში, {formatKa(r.date)}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div> : null; })}
+      {(['factory', 'site'] as const).map((sd) => { const r = last(sd); return r ? <div key={sd} className="rep sidep"><h3>{WHO[sd]}: ბოლო ანგარიში, {formatKa(r.date)}{r.by ? ` · ${r.by}` : ''}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div> : null; })}
     </>
   );
 }
@@ -678,9 +708,9 @@ function SideDocs({ f, s, p, side, onSelect }: { f: FlowData; s: GrafikState; p:
     <div className="sidep">
       <div className="slabel">დოკუმენტები<em>{reports.length + fileList.length || ''}</em></div>
       {!reports.length && !fileList.length && <p className="fine">ჯერ არაფერია. დღის ანგარიშები და ელემენტების ფაილები აქ გამოჩნდება.</p>}
-      {shown.map((r) => <div key={r.date} className="rep"><h3>დღის ანგარიში, {formatKa(r.date)}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div>)}
+      {shown.map((r) => <div key={r.date} className="rep"><h3>დღის ანგარიში, {formatKa(r.date)}{r.by ? ` · ${r.by}` : ''}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div>)}
       {reports.length > 3 && <button type="button" className="quiet sm" onClick={() => setAll(!all)}>{all ? 'ნაკლები' : `ყველა ანგარიში (${reports.length})`}</button>}
-      {fileList.length > 0 && <div className="daylist">{fileList.slice(0, 12).map(({ doc, ids }) => <button key={doc.file} type="button" className="dln row1" onClick={() => onSelect(ids.map((id) => byId.get(id)!).filter(Boolean))}><span><b>{doc.name}</b><small>{kindName(doc.kind)} · {formatKa(doc.date)} · {ids.length === 1 ? byId.get(ids[0]!)?.mark : `${ids.length} ელემენტი`}</small></span><ChevronRight size={15} /></button>)}</div>}
+      {fileList.length > 0 && <div className="daylist">{fileList.slice(0, 12).map(({ doc, ids }) => <button key={doc.file} type="button" className="dln row1" onClick={() => onSelect(ids.map((id) => byId.get(id)!).filter(Boolean))}><span><b>{doc.name}</b><small>{kindName(doc.kind)} · {formatKa(doc.date)}{doc.by ? ` · ${doc.by}` : ''} · {ids.length === 1 ? byId.get(ids[0]!)?.mark : `${ids.length} ელემენტი`}</small></span><ChevronRight size={15} /></button>)}</div>}
     </div>
   );
 }

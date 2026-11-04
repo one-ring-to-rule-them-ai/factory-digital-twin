@@ -26,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { CompanyStore } from './company/store';
 import { handleCompany } from './company/api';
+import { doorKey, userOf } from './company/auth';
 import { DOORS, parseDoorCommand } from './company/doors';
 import { GRAFIK_LABELS, grafikApproval } from './grafik/doors';
 import { grafikPlan } from '@/grafik/model';
@@ -113,6 +114,8 @@ export async function runTurn(
   input: { message: string; sessionId?: string; context: AgentContext },
   send: (e: object) => void,
   abort: AbortController,
+  /** Lets its doors act as the person talking to it. */
+  doorKeyValue?: string,
 ) {
   const act = (action: AgentAction) => send({ t: 'action', action });
 
@@ -178,6 +181,7 @@ export async function runTurn(
         ...process.env,
         PATH: `${join(REPO, 'bin')}:${process.env.PATH ?? ''}`,
         AGENT_PORT: String(PORT),
+        ...(doorKeyValue ? { POURLINE_KEY: doorKeyValue } : {}),
         CLAUDE_AGENT_SDK_CLIENT_APP: 'pourline-agent/0.2.0',
       },
     },
@@ -247,6 +251,13 @@ function serve() {
       res.writeHead(404).end();
       return;
     }
+    // Claude works with the permissions of the person talking to it.
+    const user = userOf(company, req);
+    if (!user && company.hasUsers()) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'შედით სისტემაში' }));
+      return;
+    }
+    const key = user ? doorKey(user) : null;
     let input: { message: string; sessionId?: string; context: AgentContext };
     try {
       input = JSON.parse(await readBody(req));
@@ -263,13 +274,14 @@ function serve() {
     res.on('close', () => !res.writableEnded && abort.abort());
     const send = (e: object) => !res.writableEnded && res.write(`${JSON.stringify(e)}\n`);
     try {
-      await runTurn(company, input, send, abort);
+      await runTurn(company, input, send, abort, key?.key);
     } catch (err) {
       if (!abort.signal.aborted) {
         console.error(err);
         send({ t: 'error', message: 'Claude is not available right now.' });
       }
     }
+    key?.drop();
     send({ t: 'done' });
     res.end();
   });
