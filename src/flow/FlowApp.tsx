@@ -17,10 +17,10 @@ import { pollGrafik, setWho, useGrafik, type BuildableSummary } from '@/grafik/u
 import { DEFAULT_SEQUENCE, sequenceOf } from '@/grafik/sequence';
 import { useElementPlan, useModel } from '@/grafik/useModel';
 import { addWork, STAGE_KEY, loadGrid, mondayOf, prevWorkday, spreadDates, toWorkday, useFlow, zoneReady, type FlowData, type Side } from './compute';
-import { Files, guessKind, SLOTS, type Shown } from './Files';
+import { Files, guessKind, kindName, SLOTS, type Shown } from './Files';
 import './flow.css';
 
-const C = { pale: '#cfd3d8', done: '#c9c7c0', todo: '#f2a93b', ok: '#22a06b', bad: '#e5484d', sel: '#1f5eff', way: '#5b8def' };
+const C = { pale: '#cfd3d8', done: '#c9c7c0', todo: '#f2a93b', ok: '#22a06b', bad: '#e5484d', sel: '#1f5eff', way: '#5b8def', yard: '#8d7ce8' };
 const ZC = ['#5b7cfa', '#35b3a2', '#eaa64a', '#dc6f96', '#8d7ce8', '#6fb3e0', '#c7a04f', '#7fc57f', '#b08bd9', '#e08a6f'];
 const STEPS = [
   { key: 'import', title: 'ახალი პროექტი', side: 'site' },
@@ -31,6 +31,7 @@ const STEPS = [
   { key: 'ship', title: 'გაგზავნა', side: 'factory' },
   { key: 'install', title: 'მონტაჟი', side: 'site' },
   { key: 'report', title: 'დღის ანგარიში', side: 'site' },
+  { key: 'project', title: 'პროექტი', side: 'site' },
 ] as const;
 type Key = (typeof STEPS)[number]['key'];
 const WHO: Record<string, string> = { factory: 'საწარმოს მენეჯერი', site: 'პროექტის მენეჯერი', owner: 'მფლობელი', claude: 'Claude', planner: 'დამგეგმავი', vakho: 'საწარმოს მენეჯერი' };
@@ -53,10 +54,19 @@ const groupsByDate = (pairs: [string, string][]) => by(pairs, (x) => x[0]).map((
 const when = (d: string | null) => (d ? formatKa(d) : 'გეგმაში არ არის');
 const weekdayLong = (d: string) => formatKa(d, { weekday: true, long: true, year: false });
 
+/** Each side has its own link with only its own work; the owner's link is the whole project, to look at. */
+type Role = Side | 'ceo';
+const ROLE_STEPS: Record<Role, Key[]> = { factory: ['factory', 'cast', 'ship', 'report', 'project'], site: ['import', 'assembly', 'agree', 'install', 'report', 'project'], ceo: ['project'] };
+const ROLE_HOME: Record<Role, Key> = { factory: 'cast', site: 'install', ceo: 'project' };
+
 function readUrl() {
   const q = new URLSearchParams(window.location.search);
-  const step = Math.max(0, STEPS.findIndex((x) => x.key === q.get('step')));
-  return { step, project: q.get('project') };
+  const as = q.get('as');
+  const role: Role | null = as === 'factory' || as === 'site' || as === 'ceo' ? as : null;
+  let key = STEPS.find((x) => x.key === q.get('step'))?.key;
+  if (role && (!key || !ROLE_STEPS[role].includes(key))) key = ROLE_HOME[role];
+  const step = Math.max(0, STEPS.findIndex((x) => x.key === key));
+  return { step, project: q.get('project'), role };
 }
 
 export default function FlowApp() {
@@ -73,6 +83,8 @@ function Flow({ s }: { s: GrafikState }) {
   const chat = useAgent((a) => a.open);
 
   const [step, setStep] = useState(() => readUrl().step);
+  const [role] = useState(() => readUrl().role);
+  const shown = (i: number) => !role || ROLE_STEPS[role].includes(STEPS[i]!.key);
   const [projectId, setProjectId] = useState<string | null>(() => readUrl().project);
   const [viewDay, setViewDay] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -80,9 +92,10 @@ function Flow({ s }: { s: GrafikState }) {
   const [fly, setFly] = useState({ seq: 0, to: 'home' as 'home' | 'selection' });
   const [res, setRes] = useState<{ list: Element[]; whole: boolean } | null>(null);
   const [reportSide, setReportSide] = useState<Side>('site');
+  const [projectSide, setProjectSide] = useState<Side>('site');
   const [pourOpen, setPourOpen] = useState(false);
   const key: Key = STEPS[step]!.key;
-  const side: Side = key === 'report' ? reportSide : STEPS[step]!.side;
+  const side: Side = role && role !== 'ceo' ? role : key === 'report' ? reportSide : key === 'project' ? projectSide : STEPS[step]!.side;
   useEffect(() => setWho(side), [side]);
   useEffect(() => {
     if (!toast) return;
@@ -120,7 +133,9 @@ function Flow({ s }: { s: GrafikState }) {
     setPourOpen(false);
   };
   const go = (n: number) => {
-    setStep(n);
+    let k = n;
+    while (k < STEPS.length - 1 && !shown(k)) k++;
+    setStep(shown(k) ? k : step);
     setViewDay(null);
     closeAll();
     home();
@@ -170,6 +185,29 @@ function Flow({ s }: { s: GrafikState }) {
       return stNow >= STATUS.installed ? P(C.done) : P(C.pale, true);
     }
     if (key === 'import') return P(C.pale, true);
+    if (key === 'project' && role === 'factory') {
+      if (f.lateCast(e, Tf)) return P(C.bad);
+      const st = f.stNow(e, Tf), c = f.cast(e);
+      if (st >= STATUS.shipped) return P(C.way);
+      if (st >= STATUS.cast) return P(C.yard);
+      if (c && c < addDays(Tf, 7)) return P(C.todo);
+      return P(C.pale, true);
+    }
+    if (key === 'project' && role === 'site') {
+      if (f.lateInst(e, Ts)) return P(C.bad);
+      const i = f.inst(e);
+      if (f.stNow(e, Ts) >= STATUS.installed) return P(C.ok);
+      if (i && i < addDays(Ts, 7)) return P(C.todo);
+      return P(C.pale, true);
+    }
+    if (key === 'project') {
+      if (f.lateCast(e, Tf) || f.lateInst(e, Ts)) return P(C.bad);
+      const st = f.stNow(e, Ts);
+      if (st >= STATUS.installed) return P(C.ok);
+      if (st >= STATUS.shipped) return P(C.way);
+      if (f.stNow(e, Tf) >= STATUS.cast) return P(C.yard);
+      return P(C.pale, true);
+    }
     if (key === 'assembly' || key === 'agree' || key === 'factory') return P(ZC[f.zoneOf(e) % ZC.length]!);
     if (key === 'cast') {
       const st = f.stNow(e, Tf), c = f.cast(e);
@@ -264,6 +302,7 @@ function Flow({ s }: { s: GrafikState }) {
     ship: !!today2 && today2.trucks.length === 0 && today2.left.length > 0,
     install: !!today2 && today2.instAll.length > 0 && today2.instAll.every((e) => f!.stNow(e, Ts) >= STATUS.installed),
     report: !!s && !!p && s.reports.some((r) => r.project === p.id),
+    project: false,
   };
 
   return (
@@ -281,19 +320,20 @@ function Flow({ s }: { s: GrafikState }) {
               </select>
             ) : 'პროექტი'}
           </div>
-          <nav className="phases" aria-label="ეტაპები">
-            {([['გეგმა', 0, 4], ['მშენებლობა', 4, 7], ['ანგარიში', 7, 8]] as const).map(([name, a, b]) => (
+          {role === 'ceo' ? <div className="phases"><span className="plabel">დაფა</span></div> : <nav className="phases" aria-label="ეტაპები">
+            {([['გეგმა', 0, 4], ['მშენებლობა', 4, 7], ['ანგარიში', 7, 9]] as const).filter(([, a, b]) => STEPS.slice(a, b).some((_, j) => shown(a + j))).map(([name, a, b]) => (
               <div key={name} className={`phase${step >= a && step < b ? ' on' : ''}`}>
                 <span className="plabel">{name}</span>
                 <div className="bars">
                   {STEPS.slice(a, b).map((t, j) => {
                     const i = a + j;
+                    if (!shown(i)) return null;
                     return <button key={t.key} type="button" className={`st${i === step ? ' on' : ''}${stepsDone[t.key] ? ' done' : ''}`} onClick={() => go(i)} aria-label={t.title} aria-current={i === step ? 'step' : undefined}><span className="tip">{t.title}</span></button>;
                   })}
                 </div>
               </div>
             ))}
-          </nav>
+          </nav>}
           <div className="tright">
             {s && p && (
               <div className="datef">
@@ -315,7 +355,7 @@ function Flow({ s }: { s: GrafikState }) {
           {!isView && res && f && s && <Resched list={res.list} whole={res.whole} side={key === 'install' ? 'site' : 'factory'} today={key === 'install' ? Ts : Tf} s={s} f={f} onCancel={() => setRes(null)} onMove={doMove} onLost={lostDay} />}
           {!isView && !res && (
             <>
-              {!(key === 'import') && <div className="who">{WHO[side]} · {STEPS[step]!.title}</div>}
+              {!(key === 'import') && <div className="who">{role === 'ceo' ? 'ხელმძღვანელობა' : WHO[side]} · {STEPS[step]!.title}</div>}
               {key === 'import' && s && <ImportStep s={s} onDone={(id) => { setProjectId(id); go(1); }} />}
               {key !== 'import' && !p && <p className="lead">ჯერ დაამატეთ პროექტი.</p>}
               {key === 'assembly' && f && s && p && <AssemblyPanel f={f} s={s} p={p} planStep={planStep} onSend={() => { void store.add([{ type: 'grafik.planStep', data: { project: p.id, step: 'sent' } }], 'ინახება', 'გეგმა საწარმოს გაეგზავნა'); go(2); }} />}
@@ -324,7 +364,10 @@ function Flow({ s }: { s: GrafikState }) {
               {key === 'cast' && today2 && f && p && <><h1>{weekdayLong(Tf)}</h1><DayList list={today2.castAll} late={today2.castLate} lateFrom={today2.castLate.length ? f.cast(today2.castLate[0]!) : null} done={(e) => f.stNow(e, Tf) >= STATUS.cast} doneWord="ყველა ჩამოსხმულია" onAll={(l) => void store.setElements({ side: 'factory', project: p.id, ids: l.map((e) => e.id), status: STATUS.cast })} onSelect={select} onResched={(l, w) => setRes({ list: l, whole: w })} onLateDone={(l) => void store.setElements({ side: 'factory', project: p.id, ids: l.map((e) => e.id), status: STATUS.cast })} /><Feed changes={changes} me="factory" onAccept={accept} /></>}
               {key === 'ship' && today2 && f && p && <><h1>ხვალინდელი მანქანები</h1><div className="trucks">{today2.trucks.map((t, i) => <div key={t[0]!.id} className="truck"><button type="button" className="tbody" onClick={() => select(t)}><Truck size={17} /><span><b>მანქანა {i + 1}</b><small>{words(t)} · {t.reduce((a, e) => a + e.weightT, 0).toFixed(1)} ტ</small></span></button><button type="button" className="ghost sm" onClick={() => void store.setElements({ side: 'factory', project: p.id, ids: t.map((e) => e.id), status: STATUS.shipped })}>გავიდა</button></div>)}{!today2.trucks.length && <p className="fine pad">{today2.left.length ? `დღეს გავიდა: ${words(today2.left)}.` : 'ხვალისთვის გასაგზავნი არაფერია.'}</p>}</div></>}
               {key === 'install' && today2 && f && p && <><h1>{weekdayLong(Ts)}</h1>{s && (() => { const set = s.planDates.site[p.id] ?? {}; const st = set[STAGE_KEY.start], en = set[STAGE_KEY.end]; return st && !set[STAGE_KEY.done] && st <= Ts ? <div className="overdue"><div className="ohead" style={{ color: 'var(--ink)' }}><b>საძირკველი</b><span>{formatKa(st)} - {when(en ?? null)}</span></div><div className="dacts"><button type="button" className="ghost sm" onClick={() => void store.add([planEvent('site', [{ date: Ts, ids: [STAGE_KEY.done] }])], 'ინახება', 'საძირკველი დასრულდა')}>დასრულდა</button></div></div> : null; })()}<DayList list={today2.instAll} late={today2.instLate} lateFrom={today2.instLate.length ? f.inst(today2.instLate[0]!) : null} done={(e) => f.stNow(e, Ts) >= STATUS.installed} doneWord="ყველა დამონტაჟებულია" onAll={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} onSelect={select} onResched={(l, w) => setRes({ list: l, whole: w })} onLateDone={(l) => void store.setElements({ side: 'site', project: p.id, ids: l.map((e) => e.id), status: STATUS.installed })} /><Feed changes={changes} me="site" onAccept={accept} /></>}
-              {key === 'report' && f && s && p && today2 && <Report f={f} s={s} p={p} side={reportSide} setSide={setReportSide} today={reportSide === 'factory' ? Tf : Ts} today2={today2} changes={changes} onSend={sendReport} />}
+              {key === 'project' && f && s && p && role === 'ceo' && <Dashboard f={f} s={s} p={p} Tf={Tf} Ts={Ts} changes={changes} onSelect={select} />}
+              {key === 'project' && f && s && p && (role === 'factory' || role === 'site') && <><h1>{p.name}</h1><SideProgress f={f} side={role} Tf={Tf} Ts={Ts} mine onSelect={select} /><Feed changes={changes} me={role} onAccept={accept} /><SideDocs f={f} s={s} p={p} side={role} onSelect={select} /></>}
+              {key === 'project' && f && s && p && !role && <ProjectView f={f} s={s} p={p} side={projectSide} setSide={setProjectSide} Tf={Tf} Ts={Ts} changes={changes} onSelect={select} onAccept={accept} />}
+              {key === 'report' && f && s && p && today2 && <Report f={f} s={s} p={p} side={role && role !== 'ceo' ? role : reportSide} setSide={role ? undefined : setReportSide} today={reportSide === 'factory' ? Tf : Ts} today2={today2} changes={changes} onSend={sendReport} />}
             </>
           )}
         </aside>
@@ -484,7 +527,7 @@ function DayList({ list, late, lateFrom, done, doneWord, onAll, onSelect, onResc
   );
 }
 
-function Feed({ changes, me, onAccept }: { changes: PlanChange[]; me: Side; onAccept: (c: PlanChange) => void }) {
+function Feed({ changes, me, onAccept }: { changes: PlanChange[]; me: Side | 'ceo'; onAccept?: (c: PlanChange) => void }) {
   if (!changes.length) return null;
   return (
     <div className="feed">
@@ -494,7 +537,7 @@ function Feed({ changes, me, onAccept }: { changes: PlanChange[]; me: Side; onAc
           <b>{c.whole ? 'მთელი დღე: ' : ''}{c.what || 'ელემენტები'}</b>
           <small>{when(c.from)} → {when(c.to)} · {c.reason} · {WHO[c.side]}</small>
           {c.note && <p>{c.note}</p>}
-          {!!c.late && !c.accepted && (c.side === me ? <em className="chip late">ველოდებით პასუხს</em> : <><p className="warnline">ობიექტს {c.late} ელემენტი სჭირდება {when(c.needBy ?? null)}-მდე.</p><button type="button" className="primary sm" onClick={() => onAccept(c)}>ახალი თარიღების მიღება</button></>)}
+          {!!c.late && !c.accepted && (c.side === me || !onAccept ? <em className="chip late">ველოდებით პასუხს</em> : <><p className="warnline">ობიექტს {c.late} ელემენტი სჭირდება {when(c.needBy ?? null)}-მდე.</p><button type="button" className="primary sm" onClick={() => onAccept?.(c)}>ახალი თარიღების მიღება</button></>)}
           {c.accepted && <em className="chip fine2">მიღებულია</em>}
         </div>
       ))}
@@ -556,7 +599,93 @@ function DayView({ f, s, p, day, today, onSelect, changes }: { f: FlowData; s: G
   );
 }
 
-function Report({ f, s, p, side, setSide, today, today2, changes, onSend }: { f: FlowData; s: GrafikState; p: GrafikProject; side: Side; setSide: (x: Side) => void; today: string; today2: { castAll: Element[]; instAll: Element[]; castLate: Element[]; instLate: Element[] }; changes: PlanChange[]; onSend: (note: string, crew: string, done: string, notDone: Element[]) => void }) {
+/** Who wrote a file or report, as a side: the plant's people are the factory. */
+const sideOfWho = (w: string): Side | null => (w === 'site' ? 'site' : w === 'factory' || w === 'vakho' || w === 'planner' ? 'factory' : null);
+
+/** One project, two sides: each sees its own progress and documents first, and the other side's progress beside it. */
+function ProjectView({ f, s, p, side, setSide, Tf, Ts, changes, onSelect, onAccept }: { f: FlowData; s: GrafikState; p: GrafikProject; side: Side; setSide: (x: Side) => void; Tf: string; Ts: string; changes: PlanChange[]; onSelect: (l: Element[]) => void; onAccept: (c: PlanChange) => void }) {
+  const other: Side = side === 'site' ? 'factory' : 'site';
+  return (
+    <>
+      <div className="seg"><button type="button" className={side === 'site' ? 'on' : ''} onClick={() => setSide('site')}>ობიექტი</button><button type="button" className={side === 'factory' ? 'on' : ''} onClick={() => setSide('factory')}>საწარმო</button></div>
+      <h1>{p.name}</h1>
+      <SideProgress f={f} side={side} Tf={Tf} Ts={Ts} mine onSelect={onSelect} />
+      <SideProgress f={f} side={other} Tf={Tf} Ts={Ts} onSelect={onSelect} />
+      <Feed changes={changes} me={side} onAccept={onAccept} />
+      <SideDocs f={f} s={s} p={p} side={side} onSelect={onSelect} />
+    </>
+  );
+}
+
+/** The owner's link: the whole project at a glance, both sides, nothing to press but to look closer. */
+function Dashboard({ f, s, p, Tf, Ts, changes, onSelect }: { f: FlowData; s: GrafikState; p: GrafikProject; Tf: string; Ts: string; changes: PlanChange[]; onSelect: (l: Element[]) => void }) {
+  const last = (sd: Side) => s.reports.filter((r) => r.project === p.id && r.side === sd).at(-1);
+  const legend: [string, string][] = [[C.ok, 'დამონტაჟებული'], [C.way, 'გაგზავნილი'], [C.yard, 'საწყობში'], [C.bad, 'ჩამორჩება']];
+  return (
+    <>
+      <h1>{p.name}</h1>
+      {p.due && <p className="lead">ხელშეკრულება: {formatKa(p.due)}</p>}
+      <div className="legend">{legend.map(([c, t]) => <span key={t}><i className="sw round2" style={{ background: c }} />{t}</span>)}</div>
+      <SideProgress f={f} side="factory" Tf={Tf} Ts={Ts} onSelect={onSelect} />
+      <SideProgress f={f} side="site" Tf={Tf} Ts={Ts} onSelect={onSelect} />
+      <Feed changes={changes} me="ceo" />
+      {(['factory', 'site'] as const).map((sd) => { const r = last(sd); return r ? <div key={sd} className="rep sidep"><h3>{WHO[sd]}: ბოლო ანგარიში, {formatKa(r.date)}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div> : null; })}
+    </>
+  );
+}
+
+function SideProgress({ f, side, Tf, Ts, mine, onSelect }: { f: FlowData; side: Side; Tf: string; Ts: string; mine?: boolean; onSelect: (l: Element[]) => void }) {
+  const factory = side === 'factory';
+  const T = factory ? Tf : Ts;
+  const week = addDays(T, 7);
+  const goal = factory ? STATUS.cast : STATUS.installed;
+  const dayOf = factory ? f.cast : f.inst;
+  const done = f.list.filter((e) => f.stNow(e, T) >= goal);
+  const late = f.list.filter((e) => (factory ? f.lateCast(e, T) : f.lateInst(e, T)));
+  const soon = f.list.filter((e) => { const d = dayOf(e); return !!d && d >= T && d < week && f.stNow(e, T) < goal; });
+  const lateFrom = late.map((e) => dayOf(e)!).sort()[0];
+  const end = f.list.map((e) => dayOf(e)).reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null);
+  const rows: [Element[], string, string, string][] = factory
+    ? [[late, 'ჩამორჩება', lateFrom ? `${when(lateFrom)}-დან` : '', C.bad], [soon, 'ჩამოისხმება 7 დღეში', '', C.todo], [done.filter((e) => f.stNow(e, Tf) < STATUS.shipped), 'საწყობშია', '', C.yard], [done.filter((e) => f.stNow(e, Tf) >= STATUS.shipped), 'გაგზავნილია', '', C.way]]
+    : [[late, 'ჩამორჩება', lateFrom ? `${when(lateFrom)}-დან` : '', C.bad], [soon, 'დამონტაჟდება 7 დღეში', '', C.todo], [done, 'დამონტაჟებულია', '', C.ok]];
+  const pct = Math.round((done.length / Math.max(1, f.list.length)) * 100);
+  return (
+    <div className={`sidep${mine ? ' mine' : ''}`}>
+      <div className="slabel">{factory ? 'საწარმო: ჩამოსხმა' : 'ობიექტი: მონტაჟი'}</div>
+      <div className="prog"><div className="pnum"><b>{pct}%</b><span>{done.length} / {f.list.length}{end ? ` · დასრულდება ${when(end)}` : ''}</span></div><div className="pbar"><i style={{ width: `${pct}%` }} /></div></div>
+      <div className="daylist">
+        {rows.filter(([l]) => l.length).map(([l, name, sub, col]) => <button key={name} type="button" className="dln row1" onClick={() => onSelect(l)}><i className="sw round2" style={{ background: col }} /><span><b>{name}</b><small>{sub ? `${sub} · ` : ''}{words(l)}</small></span><span className="dlc">{l.length}</span><ChevronRight size={15} /></button>)}
+      </div>
+    </div>
+  );
+}
+
+function SideDocs({ f, s, p, side, onSelect }: { f: FlowData; s: GrafikState; p: GrafikProject; side: Side; onSelect: (l: Element[]) => void }) {
+  const [all, setAll] = useState(false);
+  const reports = s.reports.filter((r) => r.project === p.id && r.side === side).slice().reverse();
+  const recs = s.elements[p.id] ?? {};
+  const files = new Map<string, { doc: ElementDoc; ids: string[] }>();
+  for (const e of f.list) for (const d of recs[e.id]?.docs ?? []) {
+    if (sideOfWho(d.who) !== side) continue;
+    const x = files.get(d.file);
+    if (x) x.ids.push(e.id);
+    else files.set(d.file, { doc: d, ids: [e.id] });
+  }
+  const fileList = [...files.values()].sort((a, b) => b.doc.date.localeCompare(a.doc.date));
+  const byId = new Map(f.list.map((e) => [e.id, e]));
+  const shown = all ? reports : reports.slice(0, 3);
+  return (
+    <div className="sidep">
+      <div className="slabel">დოკუმენტები<em>{reports.length + fileList.length || ''}</em></div>
+      {!reports.length && !fileList.length && <p className="fine">ჯერ არაფერია. დღის ანგარიშები და ელემენტების ფაილები აქ გამოჩნდება.</p>}
+      {shown.map((r) => <div key={r.date} className="rep"><h3>დღის ანგარიში, {formatKa(r.date)}</h3><p>{r.done}</p>{r.notDone && <p>არ შესრულდა: {r.notDone}</p>}{r.crew && <p>{r.crew}</p>}{r.note && <p>{r.note}</p>}</div>)}
+      {reports.length > 3 && <button type="button" className="quiet sm" onClick={() => setAll(!all)}>{all ? 'ნაკლები' : `ყველა ანგარიში (${reports.length})`}</button>}
+      {fileList.length > 0 && <div className="daylist">{fileList.slice(0, 12).map(({ doc, ids }) => <button key={doc.file} type="button" className="dln row1" onClick={() => onSelect(ids.map((id) => byId.get(id)!).filter(Boolean))}><span><b>{doc.name}</b><small>{kindName(doc.kind)} · {formatKa(doc.date)} · {ids.length === 1 ? byId.get(ids[0]!)?.mark : `${ids.length} ელემენტი`}</small></span><ChevronRight size={15} /></button>)}</div>}
+    </div>
+  );
+}
+
+function Report({ f, s, p, side, setSide, today, today2, changes, onSend }: { f: FlowData; s: GrafikState; p: GrafikProject; side: Side; setSide?: (x: Side) => void; today: string; today2: { castAll: Element[]; instAll: Element[]; castLate: Element[]; instLate: Element[] }; changes: PlanChange[]; onSend: (note: string, crew: string, done: string, notDone: Element[]) => void }) {
   const [note, setNote] = useState('');
   const [crew, setCrew] = useState('');
   const st = side === 'factory' ? STATUS.cast : STATUS.installed;
@@ -569,7 +698,7 @@ function Report({ f, s, p, side, setSide, today, today2, changes, onSend }: { f:
   const prev = s.reports.filter((r) => r.project === p.id && r.side === side).at(-1);
   return (
     <>
-      <div className="seg"><button type="button" className={side === 'site' ? 'on' : ''} onClick={() => setSide('site')}>ობიექტი</button><button type="button" className={side === 'factory' ? 'on' : ''} onClick={() => setSide('factory')}>საწარმო</button></div>
+      {setSide && <div className="seg"><button type="button" className={side === 'site' ? 'on' : ''} onClick={() => setSide('site')}>ობიექტი</button><button type="button" className={side === 'factory' ? 'on' : ''} onClick={() => setSide('factory')}>საწარმო</button></div>}
       <h1>დღის ანგარიში</h1>
       <p className="lead">{weekdayLong(today)}. დაწერილია დღევანდელი ნიშნებიდან.</p>
       <div className="rep">

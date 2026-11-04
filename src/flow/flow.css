@@ -254,6 +254,8 @@
 .fl .overdue .dln:hover b { color: var(--acc); }
 
 .fl .feed { display: grid; gap: 8px; flex: none; border-top: 1px solid var(--line); padding-top: 13px; }
+.fl .sidep { display: grid; gap: 10px; flex: none; border-top: 1px solid var(--line); padding-top: 13px; }
+.fl .sidep.mine { border-top: 0; padding-top: 0; }
 
 .fl .slabel { font-weight: 500; font-size: 13px; display: flex; justify-content: space-between; }
 
@@ -837,3 +839,5 @@
 
 .fl .gnote.can { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .fl .gnote.can:hover { color: var(--ink); }
+.fl .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--mut); flex: none; }
+.fl .legend span { display: inline-flex; align-items: center; gap: 6px; }
