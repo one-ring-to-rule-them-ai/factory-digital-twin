@@ -11,6 +11,7 @@ Research from 4 November 2026. The question: Palantir solves a problem close to 
 | 5 minutes | This page |
 | 25 minutes | [report.md](report.md), the full report with sources |
 | Deeper | The five research notes below, one topic each |
+| ქართულად | [ka.md](ka.md), how Palantir works, simply, for print |
 
 ## The ten things to know
 
