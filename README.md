@@ -30,6 +30,14 @@ Each side has its own link with only its own work, and its own 3D colors on a pr
 
 People sign in: each has a personal link (`?flow&login=…`) and stays signed in. Their role (plant, site, owner) picks the screens above, and the server lets each change only their own side's work; a site manager can be given their projects. Every change keeps the person's name. The first person to open the app gives their name and becomes the owner; the owner adds the others (menu, top right: ხალხი), copies their links, gives new ones or turns people off. Claude works with the permissions of the person talking to it. Before anyone is made, `?as=` and plain `?flow` (every step) still work. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
 
+## The interviews (`?interview`)
+
+Claude interviews each person about their work, in Georgian, one question at a time with answers to tap: their job, team, daily report, the sheets they keep, handoffs, documents, where time is lost. It starts from what we already know (docs, `files/`, earlier interviews) and asks them to confirm it. Their picture fills in beside the chat. People they name wait for the owner's yes.
+
+- The owner adds a person (ხალხი: name, job title, access) and sends them `?interview&login=…`; the page opens on its own.
+- `?interview&all` (menu: ინტერვიუები): who is done, what each said, the people named, to add with a link or skip.
+- Files are read with names, personal numbers, pay and bank details hidden (`server/interview/files.ts`). The plan: [docs/product.md](docs/product.md) section 16.
+
 ## How to run
 
 ```
