@@ -28,7 +28,7 @@ Each side has its own link with only its own work, and its own 3D colors on a pr
 - `?flow&as=site`: the site: new project, assembly plan, agree, assembly, the day's report, progress.
 - `?flow&as=ceo`: the owner's dashboard, to look at: both sides' progress, what is late, what moved and why, the last reports.
 
-Plain `?flow` still shows every step. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
+People sign in: each has a personal link (`?flow&login=…`) and stays signed in. Their role (plant, site, owner) picks the screens above, and the server lets each change only their own side's work; a site manager can be given their projects. Every change keeps the person's name. The first person to open the app gives their name and becomes the owner; the owner adds the others (menu, top right: ხალხი), copies their links, gives new ones or turns people off. Claude works with the permissions of the person talking to it. Before anyone is made, `?as=` and plain `?flow` (every step) still work. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
 
 ## How to run
 

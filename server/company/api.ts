@@ -5,9 +5,11 @@
  *   POST /api/company/doors { argv: [door, ...args] }   Claude's doors (bin/pourline); see doors.ts
  */
 import type http from 'node:http';
-import type { CompanyStore } from './store';
+import type { CompanyStore, User } from './store';
 import { parseArgv, runDoor } from './doors';
 import { GrafikError, handleGrafik } from '../grafik/api';
+import { handleAuth, userOf } from './auth';
+import { asPerson } from './person';
 
 async function readJson(req: http.IncomingMessage): Promise<{ argv?: unknown }> {
   let body = '';
@@ -32,7 +34,21 @@ export async function handleCompany(store: CompanyStore, req: http.IncomingMessa
   const url = new URL(req.url ?? '/', 'http://x');
   if (!url.pathname.startsWith('/api/company/')) return false;
   const path = url.pathname.slice('/api/company'.length);
-  if (await handleGrafik(store, req, res, path, url)) return true;
+  const user = userOf(store, req);
+  if (path.startsWith('/auth/')) {
+    await handleAuth(store, req, res, path, user);
+    return true;
+  }
+  // Once people are made, everything asks who is there.
+  if (!user && store.hasUsers()) {
+    send(res, 401, { error: 'შედით სისტემაში' });
+    return true;
+  }
+  return asPerson(user?.name ?? null, () => handleRest(store, req, res, path, url, user));
+}
+
+async function handleRest(store: CompanyStore, req: http.IncomingMessage, res: http.ServerResponse, path: string, url: URL, user: User | null): Promise<boolean> {
+  if (await handleGrafik(store, req, res, path, url, user)) return true;
   if (req.method !== 'POST' || path !== '/doors') {
     send(res, 404, { error: 'Not found' });
     return true;

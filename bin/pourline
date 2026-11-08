@@ -5,7 +5,7 @@
 const api = process.env.POURLINE_API ?? `http://127.0.0.1:${process.env.AGENT_PORT ?? 8787}/api/company`;
 const argv = process.argv.slice(2);
 try {
-  const r = await fetch(`${api}/doors`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ argv }) });
+  const r = await fetch(`${api}/doors`, { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.POURLINE_KEY ? { 'x-pourline-key': process.env.POURLINE_KEY } : {}) }, body: JSON.stringify({ argv }) });
   const text = await r.text();
   let out = text;
   try {

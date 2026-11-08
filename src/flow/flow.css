@@ -841,3 +841,28 @@
 .fl .gnote.can:hover { color: var(--ink); }
 .fl .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--mut); flex: none; }
 .fl .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Signing in, the person's menu, the owner's list of people. */
+.fl .gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.fl .gate > form, .fl .gate > div { width: min(360px, 100%); display: grid; gap: 12px; }
+.fl .gate input.inp, .fl .people input.inp { color: var(--ink); border: 0; outline-offset: 0; width: 100%; }
+.fl .err { color: var(--bad); }
+.fl .memenu { position: relative; }
+.fl .avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.fl .menu { position: absolute; right: 0; top: 48px; z-index: 20; min-width: 200px; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 2px 4px rgba(17,19,23,.06), 0 24px 70px rgba(17,19,23,.24); display: grid; }
+.fl .menu .mhead { padding: 8px 10px; display: grid; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.fl .menu .mhead small { color: var(--mut); }
+.fl .menu button { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; text-align: left; }
+.fl .menu button:hover { background: var(--tint); }
+.fl .people .phead { display: flex; justify-content: space-between; align-items: center; }
+.fl .people .plist { display: grid; }
+.fl .people .person { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.fl .people .person:first-child { border-top: 0; }
+.fl .people .person small { display: block; color: var(--mut); }
+.fl .people .person.off b { color: var(--mut); }
+.fl .people .link { width: 100%; font-size: 12px; color: var(--mut); background: var(--tint); border: 0; border-radius: 6px; padding: 6px 8px; }
+.fl .people .dacts { flex-wrap: wrap; }
+.fl .people .padd { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.fl .people .checks { display: grid; gap: 6px; }
+.fl .people .checks label { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 700px) { .fl .mename { display: none; } }

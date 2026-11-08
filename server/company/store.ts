@@ -6,6 +6,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { personNow } from './person';
 import { GRAFIK_EVENTS, applyGrafik, buildGrafik, type GrafikEvent, type GrafikState, type NewGrafikEvent } from '@/grafik/model';
 
 interface Row {
@@ -16,9 +17,28 @@ interface Row {
   data: string;
   who: string;
   why: string | null;
+  by: string | null;
 }
 
-const grafikRow = (r: Row): GrafikEvent => ({ id: r.id, at: r.at, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}) }) as GrafikEvent;
+const grafikRow = (r: Row): GrafikEvent => ({ id: r.id, at: r.at, type: r.type, data: JSON.parse(r.data), who: r.who, ...(r.why ? { why: r.why } : {}), ...(r.by ? { by: r.by } : {}) }) as GrafikEvent;
+
+export type Role = 'factory' | 'site' | 'ceo';
+
+/** A person who can sign in. Their role decides what they see and may change. */
+export interface User {
+  id: string;
+  name: string;
+  role: Role;
+  /** A site manager's projects; empty means all. */
+  projects: string[];
+  /** The secret in their sign-in link. */
+  token: string;
+  active: boolean;
+  at: string;
+}
+
+interface UserRow { id: string; name: string; role: Role; projects: string; token: string; active: number; at: string }
+const userRow = (r: UserRow): User => ({ ...r, projects: JSON.parse(r.projects), active: !!r.active });
 
 /** A Buildable share link, read and checked when it was given. */
 export interface BuildableLink {
@@ -72,6 +92,20 @@ export class CompanyStore {
         at    TEXT NOT NULL,
         who   TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS users (
+        id       TEXT PRIMARY KEY,
+        name     TEXT NOT NULL,
+        role     TEXT NOT NULL,
+        projects TEXT NOT NULL,
+        token    TEXT NOT NULL UNIQUE,
+        active   INTEGER NOT NULL,
+        at       TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        user  TEXT NOT NULL,
+        at    TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS buildable_sheets (
         ref  TEXT NOT NULL,
         rev  INTEGER NOT NULL,
@@ -81,7 +115,50 @@ export class CompanyStore {
         PRIMARY KEY (ref, rev, occ)
       );
     `);
+    // The person behind each change, added after the first files were made.
+    if (!(this.db.prepare(`PRAGMA table_info(events)`).all() as { name: string }[]).some((c) => c.name === 'by')) this.db.exec(`ALTER TABLE events ADD COLUMN by TEXT`);
     this.grafikCurrent = buildGrafik(this.grafikEvents());
+  }
+
+  users(): User[] {
+    return (this.db.prepare(`SELECT * FROM users ORDER BY at`).all() as UserRow[]).map(userRow);
+  }
+
+  hasUsers(): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM users LIMIT 1`).get();
+  }
+
+  user(id: string): User | null {
+    const r = this.db.prepare(`SELECT * FROM users WHERE id = ?`).get(id) as UserRow | undefined;
+    return r ? userRow(r) : null;
+  }
+
+  userByToken(token: string): User | null {
+    const r = this.db.prepare(`SELECT * FROM users WHERE token = ? AND active = 1`).get(token) as UserRow | undefined;
+    return r ? userRow(r) : null;
+  }
+
+  saveUser(u: User) {
+    this.db.prepare(`INSERT OR REPLACE INTO users (id, name, role, projects, token, active, at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(u.id, u.name, u.role, JSON.stringify(u.projects), u.token, u.active ? 1 : 0, u.at);
+    // A new link, or a person turned off, signs them out everywhere.
+    this.db.prepare(`DELETE FROM sessions WHERE user = ? AND ? = 0`).run(u.id, u.active ? 1 : 0);
+  }
+
+  dropSessions(user: string) {
+    this.db.prepare(`DELETE FROM sessions WHERE user = ?`).run(user);
+  }
+
+  addSession(token: string, user: string) {
+    this.db.prepare(`INSERT INTO sessions (token, user, at) VALUES (?, ?, ?)`).run(token, user, new Date().toISOString());
+  }
+
+  sessionUser(token: string): User | null {
+    const r = this.db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND u.active = 1`).get(token) as UserRow | undefined;
+    return r ? userRow(r) : null;
+  }
+
+  dropSession(token: string) {
+    this.db.prepare(`DELETE FROM sessions WHERE token = ?`).run(token);
   }
 
   /** The plant calendar's events since its newest start, oldest first. */
@@ -96,14 +173,15 @@ export class CompanyStore {
 
   /** Add plant calendar events (in one transaction). */
   addGrafik(events: NewGrafikEvent[], who: string): GrafikEvent[] {
-    const ins = this.db.prepare(`INSERT INTO events (at, t, type, data, who, why) VALUES (?, ?, ?, ?, ?, ?)`);
+    const ins = this.db.prepare(`INSERT INTO events (at, t, type, data, who, why, by) VALUES (?, ?, ?, ?, ?, ?, ?)`);
     const at = new Date().toISOString();
+    const by = personNow();
     const out: GrafikEvent[] = [];
     this.db.transaction(() => {
       for (const e of events) {
         if (!(GRAFIK_EVENTS as readonly string[]).includes(e.type)) throw new Error(`Not a calendar event: ${e.type}`);
-        const r = ins.run(at, 0, e.type, JSON.stringify(e.data), who, e.why ?? null);
-        const ev = { id: Number(r.lastInsertRowid), at, type: e.type, data: e.data, who, ...(e.why ? { why: e.why } : {}) } as GrafikEvent;
+        const r = ins.run(at, 0, e.type, JSON.stringify(e.data), who, e.why ?? null, by);
+        const ev = { id: Number(r.lastInsertRowid), at, type: e.type, data: e.data, who, ...(e.why ? { why: e.why } : {}), ...(by ? { by } : {}) } as GrafikEvent;
         this.grafikCurrent = e.type === 'grafik.started' ? applyGrafik(buildGrafik([]), ev) : applyGrafik(this.grafikCurrent, ev);
         out.push(ev);
       }
