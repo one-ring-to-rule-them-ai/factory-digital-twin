@@ -1,5 +1,5 @@
 /**
- * The owner's list of people: add someone with a role (and a site manager's projects), copy their
+ * The owner's list of people: add someone with a job title and an access role (and a site manager's projects), copy their
  * sign-in link to send, give a new link (the old one stops working), or turn someone off.
  */
 import { useEffect, useState } from 'react';
@@ -11,6 +11,7 @@ export default function People({ projects, onClose }: { projects: { id: string; 
   const [list, setList] = useState<Person[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [title, setTitle] = useState('');
   const [role, setRole] = useState<Role>('site');
   const [mine, setMine] = useState<string[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -38,7 +39,7 @@ export default function People({ projects, onClose }: { projects: { id: string; 
       <div className="plist">
         {list?.map((p) => (
           <div key={p.id} className={`person${p.active ? '' : ' off'}`}>
-            <div><b>{p.name}{p.id === me?.id ? ' (თქვენ)' : ''}</b><small>{ROLE_NAME[p.role]}{p.role === 'site' ? ` · ${projectNames(p.projects)}` : ''}{p.active ? '' : ' · გამორთულია'}</small></div>
+            <div><b>{p.name}{p.id === me?.id ? ' (თქვენ)' : ''}</b><small>{p.title ? `${p.title} · ` : ''}{ROLE_NAME[p.role]}{p.role === 'site' ? ` · ${projectNames(p.projects)}` : ''}{p.active ? '' : ' · გამორთულია'}</small></div>
             {p.active && <input readOnly className="link" aria-label={`${p.name}: ბმული`} value={loginLink(p)} onFocus={(e) => e.target.select()} />}
             <div className="dacts">
               {p.active && <button type="button" className="ghost sm" onClick={() => void copy(p)}>{copied === p.id ? <><Check size={13} /> დაკოპირდა</> : <><Copy size={13} /> ბმულის კოპირება</>}</button>}
@@ -48,9 +49,11 @@ export default function People({ projects, onClose }: { projects: { id: string; 
           </div>
         ))}
       </div>
-      <form className="padd" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await people.add({ name: name.trim(), role, projects: role === 'site' ? mine : [] }); setName(''); setMine([]); }); }}>
+      <form className="padd" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await people.add({ name: name.trim(), role, title: title.trim(), projects: role === 'site' ? mine : [] }); setName(''); setTitle(''); setMine([]); }); }}>
         <div className="slabel">ახალი ადამიანი</div>
         <input className="inp" aria-label="სახელი" placeholder="სახელი" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="inp" aria-label="თანამდებობა" placeholder="თანამდებობა (მაგ. დამფუძნებელი, პროექტის მენეჯერი)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <div className="slabel">წვდომა</div>
         <div className="seg">{(['factory', 'site', 'ceo'] as const).map((r) => <button key={r} type="button" className={role === r ? 'on' : ''} onClick={() => setRole(r)}>{ROLE_NAME[r]}</button>)}</div>
         {role === 'site' && projects.length > 0 && (
           <div className="checks">

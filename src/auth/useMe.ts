@@ -9,6 +9,8 @@ export interface Me {
   id: string;
   name: string;
   role: Role;
+  /** Their job, free text (Founder, Project Manager). */
+  title: string;
   /** A site manager's projects; empty means all. */
   projects: string[];
 }
@@ -77,6 +79,6 @@ export const useMe = create<State>((set, get) => ({
 
 export const people = {
   list: () => call<{ users: Person[] }>('/users').then((r) => r.users),
-  add: (p: { name: string; role: Role; projects: string[] }) => call<{ user: Person }>('/users', p).then((r) => r.user),
-  change: (id: string, p: Partial<Pick<Person, 'name' | 'role' | 'projects' | 'active'>> & { renew?: boolean }) => call<{ user: Person }>(`/users/${id}`, p).then((r) => r.user),
+  add: (p: { name: string; role: Role; title: string; projects: string[] }) => call<{ user: Person }>('/users', p).then((r) => r.user),
+  change: (id: string, p: Partial<Pick<Person, 'name' | 'role' | 'title' | 'projects' | 'active'>> & { renew?: boolean }) => call<{ user: Person }>(`/users/${id}`, p).then((r) => r.user),
 };

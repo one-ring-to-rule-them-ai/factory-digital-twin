@@ -29,6 +29,8 @@ export interface User {
   id: string;
   name: string;
   role: Role;
+  /** Their job in their own company's words (Founder, Project Manager); free text. */
+  title: string;
   /** A site manager's projects; empty means all. */
   projects: string[];
   /** The secret in their sign-in link. */
@@ -37,8 +39,8 @@ export interface User {
   at: string;
 }
 
-interface UserRow { id: string; name: string; role: Role; projects: string; token: string; active: number; at: string }
-const userRow = (r: UserRow): User => ({ ...r, projects: JSON.parse(r.projects), active: !!r.active });
+interface UserRow { id: string; name: string; role: Role; title: string | null; projects: string; token: string; active: number; at: string }
+const userRow = (r: UserRow): User => ({ ...r, title: r.title ?? '', projects: JSON.parse(r.projects), active: !!r.active });
 
 /** A Buildable share link, read and checked when it was given. */
 export interface BuildableLink {
@@ -117,6 +119,8 @@ export class CompanyStore {
     `);
     // The person behind each change, added after the first files were made.
     if (!(this.db.prepare(`PRAGMA table_info(events)`).all() as { name: string }[]).some((c) => c.name === 'by')) this.db.exec(`ALTER TABLE events ADD COLUMN by TEXT`);
+    // Job titles, added after the first people were made.
+    if (!(this.db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[]).some((c) => c.name === 'title')) this.db.exec(`ALTER TABLE users ADD COLUMN title TEXT`);
     this.grafikCurrent = buildGrafik(this.grafikEvents());
   }
 
@@ -139,7 +143,7 @@ export class CompanyStore {
   }
 
   saveUser(u: User) {
-    this.db.prepare(`INSERT OR REPLACE INTO users (id, name, role, projects, token, active, at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(u.id, u.name, u.role, JSON.stringify(u.projects), u.token, u.active ? 1 : 0, u.at);
+    this.db.prepare(`INSERT OR REPLACE INTO users (id, name, role, title, projects, token, active, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(u.id, u.name, u.role, u.title, JSON.stringify(u.projects), u.token, u.active ? 1 : 0, u.at);
     // A new link, or a person turned off, signs them out everywhere.
     this.db.prepare(`DELETE FROM sessions WHERE user = ? AND ? = 0`).run(u.id, u.active ? 1 : 0);
   }

@@ -8,8 +8,8 @@
  *   POST /auth/login  { token }       from a sign-in link
  *   POST /auth/logout
  *   GET  /auth/users                  the owner: everyone, with their links
- *   POST /auth/users  { name, role, projects }
- *   POST /auth/users/:id  { name?, role?, projects?, active?, renew? }
+ *   POST /auth/users  { name, role, title?, projects }
+ *   POST /auth/users/:id  { name?, role?, title?, projects?, active?, renew? }
  */
 import type http from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -18,7 +18,7 @@ import type { CompanyStore, Role, User } from './store';
 
 const COOKIE = 'pl_s';
 const secret = () => randomBytes(24).toString('base64url');
-const pub = (u: User) => ({ id: u.id, name: u.name, role: u.role, projects: u.projects });
+const pub = (u: User) => ({ id: u.id, name: u.name, role: u.role, title: u.title, projects: u.projects });
 
 /** Claude works with the permissions of the person talking to it: its doors carry a key for them. */
 const doorKeys = new Map<string, User>();
@@ -70,6 +70,7 @@ async function body(req: http.IncomingMessage): Promise<unknown> {
 
 const role = z.enum(['factory', 'site', 'ceo']);
 const name = z.string().trim().min(1).max(80);
+const title = z.string().trim().max(80);
 const projects = z.array(z.string().max(60)).max(200);
 
 /** Handles /auth/*. */
@@ -80,7 +81,7 @@ export async function handleAuth(store: CompanyStore, req: http.IncomingMessage,
     if (route === 'POST /auth/setup') {
       if (store.hasUsers()) return send(res, 403, { error: 'უკვე შექმნილია' });
       const b = z.object({ name }).parse(await body(req));
-      const u: User = { id: secret().slice(0, 10), name: b.name, role: 'ceo', projects: [], token: secret(), active: true, at: new Date().toISOString() };
+      const u: User = { id: secret().slice(0, 10), name: b.name, role: 'ceo', title: '', projects: [], token: secret(), active: true, at: new Date().toISOString() };
       store.saveUser(u);
       return send(res, 200, { user: pub(u) }, signIn(store, req, u));
     }
@@ -98,18 +99,18 @@ export async function handleAuth(store: CompanyStore, req: http.IncomingMessage,
     if (!user || user.role !== 'ceo') return send(res, 403, { error: 'მხოლოდ ხელმძღვანელობისთვის' });
     if (route === 'GET /auth/users') return send(res, 200, { users: store.users() });
     if (route === 'POST /auth/users') {
-      const b = z.object({ name, role, projects: projects.default([]) }).parse(await body(req));
-      const u: User = { id: secret().slice(0, 10), name: b.name, role: b.role as Role, projects: b.role === 'site' ? b.projects : [], token: secret(), active: true, at: new Date().toISOString() };
+      const b = z.object({ name, role, title: title.default(''), projects: projects.default([]) }).parse(await body(req));
+      const u: User = { id: secret().slice(0, 10), name: b.name, role: b.role as Role, title: b.title, projects: b.role === 'site' ? b.projects : [], token: secret(), active: true, at: new Date().toISOString() };
       store.saveUser(u);
       return send(res, 200, { user: u });
     }
     if (route === 'POST /auth/users/:id') {
       const was = store.user(path.split('/').pop()!);
       if (!was) return send(res, 404, { error: 'Not found' });
-      const b = z.object({ name: name.optional(), role: role.optional(), projects: projects.optional(), active: z.boolean().optional(), renew: z.boolean().optional() }).parse(await body(req));
+      const b = z.object({ name: name.optional(), role: role.optional(), title: title.optional(), projects: projects.optional(), active: z.boolean().optional(), renew: z.boolean().optional() }).parse(await body(req));
       if (was.id === user.id && (b.active === false || (b.role && b.role !== 'ceo'))) return send(res, 400, { error: 'საკუთარ თავს ვერ გამორთავთ' });
       const r = b.role ?? was.role;
-      const u: User = { ...was, name: b.name ?? was.name, role: r, projects: r === 'site' ? (b.projects ?? was.projects) : [], active: b.active ?? was.active, token: b.renew ? secret() : was.token };
+      const u: User = { ...was, name: b.name ?? was.name, role: r, title: b.title ?? was.title, projects: r === 'site' ? (b.projects ?? was.projects) : [], active: b.active ?? was.active, token: b.renew ? secret() : was.token };
       store.saveUser(u);
       if (b.renew || b.role) store.dropSessions(u.id);
       return send(res, 200, { user: u });
