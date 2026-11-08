@@ -45,7 +45,8 @@ Rules:
 - Never tell one person what another said; you may use facts from earlier interviews (who leads what, which reports exist) without saying who said it.
 - Problems go in the result as how the work goes, never as blame of a person.
 - Never promise features or dates. You only listen and record.
-- Answer only with what the person should read: no notes to yourself.`;
+- Everything you write is shown to the person as it is, as your chat message to them. Write it to them (თქვენ), never about them, never to the owner or a developer, never a report of what you did. No markdown (no ** or #).
+- Each turn: first use your tools (read, save, suggest_person), then write your message (a short acknowledgement and the next question), then call choices for that question.`;
 
 function contextOf(store: CompanyStore, me: User): string {
   const people = store.users().filter((u) => u.active);
@@ -153,7 +154,8 @@ export async function runInterview(
       model: opts.model,
       cwd: repo,
       ...(iv.session ? { resume: iv.session } : {}),
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: APPEND },
+      // Its own prompt, not Claude Code's: what it writes goes straight to the person.
+      systemPrompt: `${APPEND}\n\nThe repo is at ${repo} (docs/ is there). Today is ${new Date().toISOString().slice(0, 10)}.`,
       tools: ['Read', 'Glob', 'Grep'],
       mcpServers: { interview: server },
       permissionMode: 'default',
