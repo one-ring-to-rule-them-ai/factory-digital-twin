@@ -88,6 +88,7 @@ export async function runInterview(
   let said = '';
   /** Text Claude wrote outside ask: shown only if it never called ask. */
   let loose = '';
+  let sent = false;
   let choices: string[] | undefined;
   const keep = () => store.saveInterview(iv);
 
@@ -106,6 +107,7 @@ export async function runInterview(
       }),
       tool('ask', 'Your message to the person (what they read) and, for a question, 2 to 5 short answers to tap. Call it once per turn.', { message: z.string().min(1), choices: z.array(z.string()).max(5).optional() }, async (a) => {
         const text = a.message.trim();
+        sent = true;
         said = said ? `${said}\n\n${text}` : text;
         send({ t: 'text', d: said === text ? text : `\n\n${text}` });
         if (a.choices?.length) {
@@ -187,10 +189,10 @@ export async function runInterview(
       else if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && loose) loose += '\n\n';
     } else if (m.type === 'result' && m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });
   }
-  if (!said && loose.trim()) {
-    said = loose.trim();
-    send({ t: 'text', d: said });
-  }
+  if (!said && loose.trim()) said = loose.trim();
+  // It finished without a word: the person still gets a closing line.
+  if (!said && iv.status === 'done') said = 'მადლობა, ეს ყველაფერი ჩავწერე. შედეგს მფლობელი ნახავს. თუ რამე გაგახსენდებათ, აქვე შეგიძლიათ დაწეროთ.';
+  if (said && !sent) send({ t: 'text', d: said });
   const text = said.trim();
   if (text) iv.messages.push({ role: 'claude', text, ...(choices ? { choices } : {}) });
   keep();
