@@ -1,0 +1,73 @@
+/* Layout: one calm column for the chat on a phone; on a wide screen the picture sits beside it. */
+.iv { --ink: #111317; --ink2: #3c4048; --mut: #737985; --line: rgba(17,19,23,.09); --solid: #fff; --tint: #f4f5f7; --acc: #1f5eff; --accs: #e8eeff; --ok: #137a4f; --oks: #e3f3ea; --warn: #94650a; --warns: #f8efdc;
+  --font: 'Inter', 'Noto Sans Georgian', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--tint); color: var(--ink); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; color-scheme: light; }
+.iv * { box-sizing: border-box; }
+.iv button, .iv input, .iv textarea { font: inherit; color: inherit; }
+.iv button { cursor: pointer; border: 0; background: none; padding: 0; }
+.iv :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 6px; }
+.iv h2, .iv h3, .iv p { margin: 0; }
+.iv small { display: block; font-size: 12.5px; color: var(--mut); }
+
+.ivtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left)) 12px max(16px, env(safe-area-inset-right)); padding-top: calc(12px + env(safe-area-inset-top)); background: var(--solid); border-bottom: 1px solid var(--line); }
+.ivwho { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ivwho b { font-weight: 600; }
+.ivav { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-weight: 600; flex: none; }
+.iv .ivtag { font-size: 12.5px; font-weight: 600; color: var(--acc); background: var(--accs); padding: 4px 10px; border-radius: 999px; text-decoration: none; }
+
+.ivbody { flex: 1; min-height: 0; display: flex; }
+.ivchat { flex: 1; min-width: 0; overflow-y: auto; padding: 20px max(16px, env(safe-area-inset-left)) 12px; display: flex; flex-direction: column; gap: 10px; max-width: 760px; margin: 0 auto; width: 100%; }
+.ivside { width: 360px; flex: none; overflow-y: auto; border-left: 1px solid var(--line); background: var(--solid); padding: 20px; }
+.iv .ivpicbtn { display: none; }
+@media (max-width: 900px) {
+  .ivside { display: none; }
+  .iv .ivpicbtn { display: inline-block; }
+  .ivwide { display: none; }
+  .ivbody.pic .ivchat { display: none; }
+  .ivbody.pic .ivside { display: block; width: 100%; border-left: 0; }
+}
+
+.ivmsg { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ivmsg.claude { background: var(--solid); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 6px; }
+.ivmsg.person { background: var(--ink); color: #fff; align-self: flex-end; border-bottom-right-radius: 6px; }
+.ivdoing { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 13.5px; }
+.spin { animation: ivspin 1s linear infinite; }
+@keyframes ivspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.ivpicks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.iv .ivpicks button { border: 1px solid var(--acc); color: var(--acc); background: var(--solid); padding: 8px 14px; border-radius: 999px; font-weight: 500; }
+.ivpicks button:hover { background: var(--accs); }
+.ivdone { display: flex; gap: 8px; align-items: flex-start; background: var(--oks); color: var(--ok); padding: 12px 14px; border-radius: 12px; }
+.iverr { background: #fdeceb; color: #a1251f; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
+
+.ivsend { display: flex; gap: 8px; align-items: flex-end; padding: 10px max(16px, env(safe-area-inset-left)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: var(--solid); border-top: 1px solid var(--line); }
+.ivsend textarea { flex: 1; resize: none; border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; background: var(--tint); max-height: 140px; min-width: 0; }
+.iv .ivsend button { width: 42px; height: 42px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; flex: none; }
+.ivsend button:disabled { opacity: .3; cursor: default; }
+
+.ivpic { display: flex; flex-direction: column; gap: 16px; }
+.ivpic h2 { font-size: 15px; font-weight: 600; }
+.ivsum { color: var(--ink2); }
+.ivfine { color: var(--mut); font-size: 13.5px; }
+.ivsec h3 { font-size: 11.5px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+.ivsec ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ivrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ivrow small { text-align: right; }
+.ivnote { text-align: left !important; }
+.struck { text-decoration: line-through; color: var(--mut); }
+.ivst { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.ivst.confirmed { background: var(--oks); color: var(--ok); }
+.ivst.new { background: var(--warns); color: var(--warn); }
+.ivst.unused, .ivst.open { background: var(--tint); color: var(--mut); }
+
+.ivall .ivlist { flex: 1; overflow-y: auto; padding: 20px max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 24px; max-width: 760px; margin: 0 auto; width: 100%; }
+.ivlist section { display: flex; flex-direction: column; gap: 8px; }
+.ivlist h2 { font-size: 13px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .05em; }
+.ivcard { background: var(--warns); border: 1px solid rgba(148,101,10,.35); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ivacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
+.iv .ivprimary { background: var(--ink); color: #fff !important; padding: 8px 14px; border-radius: 10px; font-weight: 600; }
+.iv .ivghost { border: 1px solid var(--line); background: var(--solid); padding: 7px 12px; border-radius: 10px; display: inline-flex; gap: 6px; align-items: center; }
+.ivperson { background: var(--solid); border: 1px solid var(--line); border-radius: 12px; }
+.ivphead { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; }
+.ivpbody { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+.ivlink { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--tint); font-size: 13px; }

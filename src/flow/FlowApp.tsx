@@ -4,7 +4,7 @@
  * then each marks the day's work. Everything is saved as events; nothing lives only in the browser.
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
-import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Loader2, LogOut, Maximize, Send, Sparkles, Truck, Undo2, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Loader2, LogOut, Maximize, MessagesSquare, Send, Sparkles, Truck, Undo2, Users, X } from 'lucide-react';
 import type { TypeId } from '@/data/realPlant';
 import { typeName } from '@/data/realPlant';
 import { useAgent } from '@/agent/useAgent';
@@ -416,6 +416,7 @@ function MeMenu({ name, role, canPeople, onPeople }: { name: string; role: strin
         <div className="menu" role="menu">
           <div className="mhead"><b>{name}</b><small>{role}</small></div>
           {canPeople && <button type="button" role="menuitem" onClick={() => { setOpen(false); onPeople(); }}><Users size={15} />ხალხი</button>}
+          {canPeople && <a role="menuitem" href="?interview&all"><MessagesSquare size={15} />ინტერვიუები</a>}
           <button type="button" role="menuitem" onClick={() => void useMe.getState().logout()}><LogOut size={15} />გასვლა</button>
         </div>
       )}
