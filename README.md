@@ -20,7 +20,15 @@ Claude says so. The product: [docs/product.md](docs/product.md). Everything we h
 
 ## The project flow (`?flow`)
 
-One screen for a project from the day it arrives to the daily report: the 3D, a date, and click anything to open it. The site plans assembly stage by stage (foundations, columns, beams and up), the plant checks its load, both agree; then each marks the day's work, with reasons and new dates for what slips. Files go on elements. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
+One screen for a project from the day it arrives to the daily report: the 3D, a date, and click anything to open it. The site plans assembly stage by stage (foundations, columns, beams and up), the plant checks its load, both agree; then each marks the day's work, with reasons and new dates for what slips. Files go on elements.
+
+Each side has its own link with only its own work, and its own 3D colors on a progress page with its reports and files:
+
+- `?flow&as=factory`: the plant: check the load, cast, ship, the day's report, progress.
+- `?flow&as=site`: the site: new project, assembly plan, agree, assembly, the day's report, progress.
+- `?flow&as=ceo`: the owner's dashboard, to look at: both sides' progress, what is late, what moved and why, the last reports.
+
+Plain `?flow` still shows every step. Test: `scripts/e2e-flow.mjs`, against a dev server with its own `HOME`, never the live one.
 
 ## How to run
 

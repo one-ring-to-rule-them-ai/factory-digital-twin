@@ -49,6 +49,10 @@ export interface FlowData {
   stNow: (e: Element, today: string) => number;
   stAt: (e: Element, date: string, today: string) => number;
   bad: (e: Element, date: string) => boolean;
+  /** Should have been cast before this day and is not. */
+  lateCast: (e: Element, today: string) => boolean;
+  /** Should have gone up before this day and has not. */
+  lateInst: (e: Element, today: string) => boolean;
 }
 
 export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, model: Model | null, plan: ProjectElementPlan | null): FlowData | null {
@@ -139,7 +143,7 @@ export function useFlow(s: GrafikState | null, p: GrafikProject | undefined, mod
       if (i && i <= date) st = Math.max(st, 5);
       return st;
     };
-    return { list: model.idx.list, zoneOf, zoneNames: names, project: p.id, stageOf: order, axesOf, zones, cast, inst, ship, stNow, stAt, bad: (e, date) => isDefective(recs[e.id], date) };
+    return { list: model.idx.list, zoneOf, zoneNames: names, project: p.id, stageOf: order, axesOf, zones, cast, inst, ship, stNow, stAt, bad: (e, date) => isDefective(recs[e.id], date), lateCast: (e, today) => { const d = cast(e); return !!d && d < today && stNow(e, today) < STATUS.cast; }, lateInst: (e, today) => { const d = inst(e); return !!d && d < today && stNow(e, today) < STATUS.installed; } };
   }, [s, p, model, plan]);
 }
 
