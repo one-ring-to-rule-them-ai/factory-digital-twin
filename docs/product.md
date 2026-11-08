@@ -8,6 +8,13 @@ It is for the team. It holds Elcrete's data and open questions, so it does not g
 
 An operating system for a construction company. The first company and design partner is Elcrete, then others.
 
+**The big goal: the company's data, well organized.** Today every team (design, factory, warehouse, transport, site, finance, the client)
+keeps its own files and passes things on by phone and chat. No one sees the whole project, changes do not reach everyone, the same element
+is written differently in different places, and decisions rest on memory and margins. We make one record of every element and project,
+where each team writes its own work, quickly, and everyone, from the worker to the CEO, sees the same picture. On that record come
+simulation (what if: a new project, a delay, another mold) and AI that proposes better plans, with a person deciding. It is only as good
+as the data, so writing it has to stay quick and simple. The factory and the site are the first two teams.
+
 Everyone reports their work in one place, on a short structured form for their module. The system links this to the elements and builds one
 picture. The digital twin is the result of this: when everything is written in one place, the simulation runs on real data.
 
