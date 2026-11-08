@@ -286,3 +286,101 @@ Until the answers come we work with our own version: on mock data, clearly marke
 
 1. What role does Khvichia have? Who finally decides priority?
 2. How does the materials warehouse work? We have the yard as part of the plant, the warehouse is in the backlog.
+
+## 16. Company interviews
+
+The plan from 2026-11-08 (live copy: https://claude.ai/artifact/X6CNDZmSzzh3kbeugxSEdJ).
+
+### Goal
+
+Make Elcrete the most efficient construction company, measured on real data: projects on time, fewer days per project, less waiting, lower cost. Then take the same system to other construction companies.
+
+How:
+
+1. Interview everyone: who does what, what they report.
+2. They fill those short reports in the app every day, so we see the whole company at once.
+3. Find where days and money are lost, test fixes in the plan first, then measure again.
+
+The interviews are step one: they tell us who does what and what each person reports every day.
+
+### What we build
+
+A simple web page where Claude interviews each person in Georgian, one short question at a time.
+
+- Each person opens their own personal link, on a phone or a computer. Nothing to install.
+- Claude starts from a draft of their daily report, built from our real files (the casting log, the site daily report).
+- They correct the draft by talking: what's wrong, what's missing, what they never use.
+- At the end Claude saves their role, their daily report form and the people under them.
+- You see all interviews and results in one place.
+
+What we already know (files, past talks, docs) is filled in first: Claude only asks them to confirm it. Each open question comes with clues: an example answer or a few choices to pick from.
+
+### Who first
+
+Top down. Each interview names the next people.
+
+1. George Beradze, Founder: the goals, what matters most, who leads each part. Short.
+2. Kakauridze, CEO: how the company runs, what he wants to see every day.
+3. Vakho, Factory Manager: the plant's daily work and report.
+4. Project Managers: each project's plan and report.
+5. Everyone they name, until the whole company is mapped.
+
+### What each interview gives
+
+| Output | What it is |
+| --- | --- |
+| Role | What the person is responsible for, in their words |
+| Team | Who works under them, with roles |
+| Daily report | The fields they fill each day, short, from the draft they corrected |
+| Plans and sheets | The schedules and Excel files they keep |
+| Handoffs | Who asks whom for what, and where it waits |
+| Documents and approvals | Acts, photos, sign-offs each step needs |
+| Problems | Where they wait or lose days, as they see it |
+| Next people | Names to interview next |
+
+All of it moves into the app, so the whole company's work is visible in one place. Then the real data shows where days and money are lost, and we fix the biggest one first. What people say is checked against the real files where we have them.
+
+### Nothing hardcoded
+
+Coding agents work like Palantir's forward-deployed engineers. They interview the people, then set up that company's roles, forms and screens from what they heard, by talk, not by new code per company.
+
+So a second company gets the same page and its own interviews, and ends up with its own roles and reports.
+
+### What the OS looks like
+
+One layer on top that connects everything, like Palantir, not one big replacement.
+
+- The core is the company's real things (people, projects, elements, molds, trucks), the links between them, and the actions people take, with approval. Apps and Claude sit on top.
+- People keep the tools that work, like Buildable and accounting; we connect them.
+- We replace only paper, scattered Excel and phone calls, with our simple forms.
+
+### Steps
+
+1. Draft daily report forms from the real files, one per role.
+2. Build the interview page on the existing personal links.
+3. Test it ourselves: three full runs in the browser, in Georgian.
+4. Send George Beradze his link, then go down the list.
+5. Turn the finished forms into the real daily reports in the app.
+
+Done when the four first roles have finished interviews and each has a daily report form they agree with.
+
+### Gaps
+
+What we still need to find out to get there. Kept up to date.
+
+| Gap | How we close it |
+| --- | --- |
+| Who all the people are | Interviews, top down; each names the next |
+| How work and data really move between them | Interviews: handoffs, plans, documents |
+| Will they fill reports every day | Make it fast: short forms, maybe voice in Georgian; test with the first managers |
+| Their Excel sheets and Buildable feed the app without double work | Read their real files; import, not retype |
+| The OS's name | Not chosen yet |
+
+### At the end
+
+We are Elcrete's digital engine, its operating system: the place where its work is planned, recorded and improved every day.
+
+- Everyone works in the app; the whole company is visible live.
+- Claude points out what is late and the best fix.
+- Projects finish faster and cheaper, with numbers to prove it.
+- The same engine then runs other construction companies.
