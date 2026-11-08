@@ -42,6 +42,50 @@ export interface User {
 interface UserRow { id: string; name: string; role: Role; title: string | null; projects: string; token: string; active: number; at: string }
 const userRow = (r: UserRow): User => ({ ...r, title: r.title ?? '', projects: JSON.parse(r.projects), active: !!r.active });
 
+export type InterviewStatus = 'going' | 'done';
+
+/** What one person's interview found, kept as Claude fills it in. */
+export interface InterviewResult {
+  /** Their job, in their words. */
+  role?: string;
+  team?: { name: string; title: string }[];
+  /** Their daily report: each field and where it stands. */
+  report?: { field: string; state: 'confirmed' | 'new' | 'unused' | 'open'; note?: string }[];
+  /** The schedules and Excel files they keep. */
+  sheets?: string[];
+  /** Who asks whom for what, and where it waits. */
+  handoffs?: string[];
+  /** Acts, photos, sign-offs each step needs. */
+  documents?: string[];
+  /** Where they wait or lose days. */
+  problems?: string[];
+  /** One or two lines for the owner. */
+  summary?: string;
+}
+
+export interface Interview {
+  user: string;
+  /** Claude's conversation, to continue it. */
+  session: string | null;
+  status: InterviewStatus;
+  result: InterviewResult;
+  /** The chat as the person saw it. */
+  messages: { role: 'claude' | 'person'; text: string; choices?: string[] }[];
+  at: string;
+}
+
+export interface Suggestion {
+  id: string;
+  /** The person whose interview named them. */
+  by: string;
+  name: string;
+  title: string;
+  role: Role;
+  note: string;
+  status: 'ask' | 'added' | 'skipped';
+  at: string;
+}
+
 /** A Buildable share link, read and checked when it was given. */
 export interface BuildableLink {
   ref: string;
@@ -107,6 +151,24 @@ export class CompanyStore {
         token TEXT PRIMARY KEY,
         user  TEXT NOT NULL,
         at    TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS interviews (
+        user     TEXT PRIMARY KEY,
+        session  TEXT,
+        status   TEXT NOT NULL,
+        result   TEXT NOT NULL,
+        messages TEXT NOT NULL,
+        at       TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS suggestions (
+        id     TEXT PRIMARY KEY,
+        by     TEXT NOT NULL,
+        name   TEXT NOT NULL,
+        title  TEXT NOT NULL,
+        role   TEXT NOT NULL,
+        note   TEXT NOT NULL,
+        status TEXT NOT NULL,
+        at     TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS buildable_sheets (
         ref  TEXT NOT NULL,
@@ -232,6 +294,29 @@ export class CompanyStore {
 
   keepSheet(ref: string, rev: number, occ: string, svg: Buffer) {
     this.db.prepare(`INSERT OR REPLACE INTO buildable_sheets (ref, rev, occ, at, svg) VALUES (?, ?, ?, ?, ?)`).run(ref, rev, occ, new Date().toISOString(), svg);
+  }
+
+  /** A person's interview (server/interview), or null before it starts. */
+  interview(user: string): Interview | null {
+    const r = this.db.prepare(`SELECT * FROM interviews WHERE user = ?`).get(user) as { user: string; session: string | null; status: InterviewStatus; result: string; messages: string; at: string } | undefined;
+    return r ? { user: r.user, session: r.session, status: r.status, result: JSON.parse(r.result), messages: JSON.parse(r.messages), at: r.at } : null;
+  }
+
+  interviews(): Interview[] {
+    return (this.db.prepare(`SELECT user FROM interviews`).all() as { user: string }[]).map((r) => this.interview(r.user)!);
+  }
+
+  saveInterview(i: Interview) {
+    this.db.prepare(`INSERT OR REPLACE INTO interviews (user, session, status, result, messages, at) VALUES (?, ?, ?, ?, ?, ?)`).run(i.user, i.session, i.status, JSON.stringify(i.result), JSON.stringify(i.messages), new Date().toISOString());
+  }
+
+  /** People an interview named, waiting for the owner's yes. */
+  suggestions(): Suggestion[] {
+    return this.db.prepare(`SELECT * FROM suggestions ORDER BY at`).all() as Suggestion[];
+  }
+
+  saveSuggestion(s: Suggestion) {
+    this.db.prepare(`INSERT OR REPLACE INTO suggestions (id, by, name, title, role, note, status, at) VALUES (@id, @by, @name, @title, @role, @note, @status, @at)`).run(s);
   }
 
   close() {

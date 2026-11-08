@@ -16,6 +16,7 @@
  *      { t: 'action', action }     something for the app (open a screen, read the state again)
  *      { t: 'error', message }     and { t: 'done' }
  * POST /api/agent/answer { id, allow }   the user's answer to an approval
+ * /api/interview...   Claude interviews each person about their work (server/interview)
  *
  * Runs behind the site's password (Caddy proxies /api to it). Port: AGENT_PORT (8787).
  */
@@ -26,6 +27,7 @@ import { join, resolve } from 'node:path';
 import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { CompanyStore } from './company/store';
 import { handleCompany } from './company/api';
+import { handleInterview } from './interview/api';
 import { doorKey, userOf } from './company/auth';
 import { DOORS, parseDoorCommand } from './company/doors';
 import { GRAFIK_LABELS, grafikApproval } from './grafik/doors';
@@ -227,6 +229,7 @@ function serve() {
       await handleCompany(company, req, res);
       return;
     }
+    if (await handleInterview(company, req, res, { repo: REPO, model: MODEL })) return;
     if (req.method === 'GET' && req.url === '/api/agent/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, model: MODEL }));
