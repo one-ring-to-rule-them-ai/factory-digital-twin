@@ -2,11 +2,12 @@
  * The interviewer: Claude talks with one person, in Georgian, to learn how their part of the
  * company works: their job, team, daily report, the sheets they keep, handoffs, documents and
  * problems. It starts from what we already know (docs/, files/, earlier interviews) and asks them
- * to confirm it; each open question comes with choices. As it goes it keeps the picture in the
+ * to confirm it; it speaks only through the ask tool (a message and answers to tap), so what the
+ * person reads is exactly one message, never its working notes. As it goes it keeps the picture in the
  * store, and people the person names wait for the owner's yes.
  *
  * Events, newline-delimited JSON like /api/agent:
- *   { t: 'text', d } · { t: 'choices', options } · { t: 'result', result } · { t: 'suggested', name }
+ *   { t: 'text', d } (whole messages) · { t: 'choices', options } · { t: 'result', result } · { t: 'suggested', name }
  *   { t: 'finished' } · { t: 'tool', label } · { t: 'error', message } · { t: 'done' }
  */
 import { randomUUID } from 'node:crypto';
@@ -35,7 +36,7 @@ Adapt to the person: a founder or CEO gets fewer daily-report questions and more
 How to ask:
 - One question per message, 1 to 3 sentences. Never two questions at once.
 - Start from what we already know and ask them to confirm it ("ჩასხმების ჟურნალში ჩანს, რომ დღეში დაახლოებით 3 სვეტი ისხმება. ასეა?"). Before the first question read docs/README.md (what each file in files/ holds), the sections "Elcrete today", "Their files and terms" and "Open questions" of docs/product.md, and the files that fit this person with read_file. Earlier interviews are in the context.
-- Every open question gets choices: call the choices tool with 2 to 5 short options (a few words each) right after you write the question. The person may tap one or type their own.
+- You speak to the person only through the ask tool: its message is exactly what they read (a short acknowledgement and one question), and its choices are 2 to 5 short answers (a few words each) they can tap; they may also type their own. Text you write outside ask is not shown.
 - After each answer, call save with the whole picture so far (all fields you know, not only the new one). report: each field with state confirmed (they said it is right), new (they added it), unused (in the draft, they do not use it), open (not asked yet). Write the fields and lists in Georgian.
 - When they name someone who works with or under them, call suggest_person once for each (the owner decides whether to add them). Not for people already in the system.
 - When you have covered it, or they want to stop: thank them in one sentence, say the owner will see the result, and call finish. If they come back later, continue where you stopped.
@@ -45,8 +46,8 @@ Rules:
 - Never tell one person what another said; you may use facts from earlier interviews (who leads what, which reports exist) without saying who said it.
 - Problems go in the result as how the work goes, never as blame of a person.
 - Never promise features or dates. You only listen and record.
-- Everything you write is shown to the person as it is, as your chat message to them. Write it to them (თქვენ), never about them, never to the owner or a developer, never a report of what you did. No markdown (no ** or #).
-- Each turn: first use your tools (read, save, suggest_person), then write your message (a short acknowledgement and the next question), then call choices for that question.`;
+- The ask message is written to the person (თქვენ), never about them, never to the owner or a developer, never a report of what you did. No markdown (no ** or #).
+- Each turn: first read, save and suggest_person as needed, then call ask exactly once, then stop. The last turn: ask with the thanks and no choices, then finish.`;
 
 function contextOf(store: CompanyStore, me: User): string {
   const people = store.users().filter((u) => u.active);
@@ -83,7 +84,10 @@ export async function runInterview(
   const was = store.interview(me.id);
   const iv: Interview = was ?? { user: me.id, session: null, status: 'going', result: {}, messages: [], at: new Date().toISOString() };
   if (message) iv.messages.push({ role: 'person', text: message });
+  /** What the person reads this turn: the ask messages. */
   let said = '';
+  /** Text Claude wrote outside ask: shown only if it never called ask. */
+  let loose = '';
   let choices: string[] | undefined;
   const keep = () => store.saveInterview(iv);
 
@@ -100,10 +104,15 @@ export async function runInterview(
           return { content: [{ type: 'text', text: (e as Error).message }], isError: true };
         }
       }),
-      tool('choices', 'Show the person 2 to 5 short answers to tap for the question you just asked.', { options: z.array(z.string()).min(2).max(5) }, async (a) => {
-        choices = a.options.map((o) => o.slice(0, 80));
-        send({ t: 'choices', options: choices });
-        return { content: [{ type: 'text', text: 'Shown.' }] };
+      tool('ask', 'Your message to the person (what they read) and, for a question, 2 to 5 short answers to tap. Call it once per turn.', { message: z.string().min(1), choices: z.array(z.string()).max(5).optional() }, async (a) => {
+        const text = a.message.trim();
+        said = said ? `${said}\n\n${text}` : text;
+        send({ t: 'text', d: said === text ? text : `\n\n${text}` });
+        if (a.choices?.length) {
+          choices = a.choices.map((o) => o.slice(0, 80));
+          send({ t: 'choices', options: choices });
+        }
+        return { content: [{ type: 'text', text: 'Shown. Now stop.' }] };
       }),
       tool(
         'save',
@@ -174,14 +183,13 @@ export async function runInterview(
       keep();
     } else if (m.type === 'stream_event' && m.parent_tool_use_id === null) {
       const ev = m.event;
-      if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
-        said += ev.delta.text;
-        send({ t: 'text', d: ev.delta.text });
-      } else if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && said) {
-        said += '\n\n';
-        send({ t: 'text', d: '\n\n' });
-      }
+      if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') loose += ev.delta.text;
+      else if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && loose) loose += '\n\n';
     } else if (m.type === 'result' && m.subtype !== 'success') send({ t: 'error', message: 'Claude could not finish this answer.' });
+  }
+  if (!said && loose.trim()) {
+    said = loose.trim();
+    send({ t: 'text', d: said });
   }
   const text = said.trim();
   if (text) iv.messages.push({ role: 'claude', text, ...(choices ? { choices } : {}) });
